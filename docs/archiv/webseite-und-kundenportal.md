@@ -4624,7 +4624,7 @@ Fünf kleine Versionen nach dem Bauplan W1c Stufe 2, Abschnitt 4 (Antwort W2-7).
   (Postbote, Notfallskripte über `configure_logging()`; die Abholung der Webanfragen über systemd).
 - Die vorhandenen `erp.log*` und `outlook_sync.log` löscht der Betrieb einmal von Hand (Server-Schritt); in den Sicherungen fallen sie mit deren Frist.
 
-#### Festlegungen 1.11.49 (Bitte bestätigen)
+#### Festlegungen 1.11.49 (bestätigt am 28.11.2026)
 
 1. Im Betrieb (jede `ERP_ENV` außer development und test, auch ohne) schreibt das ERP kein Protokoll als Datei, nur nach stderr (Journal); lokal und in Tests
    bleibt `data/erp.log`.
@@ -4657,7 +4657,7 @@ dokumentierten Zeile geprüft (diff genau eine Zeile, Ergebnis gleich der Zeile 
   Ansprechpartner stehen). `downgrade()` nimmt Index, Fremdschlüssel und Spalten (unter SQLite über `batch_alter_table`, nur ohne Zeilen, die auf
   `properties` zeigen, oder ohne Prüfung -- lokal).
 
-#### Festlegungen 1.11.50 (Bitte bestätigen)
+#### Festlegungen 1.11.50 (bestätigt am 28.11.2026)
 
 1. Setzt das Übernehmen am Objekt Ansprechpartner vor Ort oder Telefon, hält das Objekt den Eingang und einen Prüfwert der gesetzten Werte fest -- nicht die
    Werte selbst ein zweites Mal.
@@ -4690,7 +4690,7 @@ Prüfwert; Prüfwert ohne Trennzeichen; Prüfwert in der Historie; SQLite über 
   Nein“ (Art „Kunde“, Feld `portal_aktiv`); nie an, wieder an oder ohne Eintrag: leer. Mit Core (Archivschutz). `downgrade()` nimmt die Spalte -- unter SQLite
   über `ALTER TABLE … DROP COLUMN` statt `batch_alter_table` (der baute `customers` neu, auf die viele Tabellen zeigen).
 
-#### Festlegungen 1.11.51 (Bitte bestätigen)
+#### Festlegungen 1.11.51 (bestätigt am 28.11.2026)
 
 1. „Portal aus seit“ entsteht nur beim Wechsel von an auf aus und ist leer, solange das Portal an ist oder nie an war; ein zweites „aus“ ändert ihn nicht.
 2. Der Bestand kommt aus dem jüngsten Eintrag „Kundenportal an: Nein“ der Änderungshistorie, nur für Kunden mit ausgeschaltetem Portal.
@@ -4716,7 +4716,7 @@ Kunden mit späterem „Nein“ in einem anderen Feld; Kunde 6 nachgezogen, dana
   Funktion der Datenbank, die „Portal aus“ nicht kennt. Das ging über W2-6 hinaus und widersprach dem Bestand -- zurückgenommen, als Frage im Bericht: soll eine
   Zeile bei „Portal aus“ (und im Archiv) statt „wird vorbereitet“ etwas anderes zeigen?
 
-#### Festlegungen 1.11.52 (Bitte bestätigen)
+#### Festlegungen 1.11.52 (bestätigt am 28.11.2026)
 
 1. Eine Kopie gibt es nur für Kunden mit eingeschaltetem Portal (und nicht im Archiv): „Portal aus“ entfernt sie im nächsten vollen Lauf, „Portal an“ legt
    sie neu an; die Freigabe bleibt.
@@ -4740,7 +4740,7 @@ als Kindprozess, nicht „Portal aus“; meine gezielten Läufe hatten ihn nicht
   `delete(Modell)`, `DELETE FROM`, `query(...).delete()`, `db.delete(dispatch …)`); der eine Fund ist dieser Weg. CLAUDE.md, Regel 21, nennt die Ausnahme.
 - Bestand auf dem Server: die erste Mail des Portals ging am 25.11.2026 hinaus -- gelöscht wird frühestens ab dem 25.11.2028.
 
-#### Festlegungen 1.11.53 (Bitte bestätigen)
+#### Festlegungen 1.11.53 (bestätigt am 28.11.2026)
 
 1. Der Postbote löscht Einträge der Mails des Portals (Link, Code) 24 Monate nach dem Versand, von selbst, ohne Bestätigung.
 2. Nur diese beiden Arten und nur Einträge ohne Ablage und ohne Zeile, die auf sie zeigt; jede andere Mail bleibt (Regel 21).
@@ -4752,6 +4752,22 @@ Neu `tests/test_v844_portal_mails_nach_24_monaten.py` (5, gegen PostgreSQL: Code
 zweiter Lauf löscht nichts; gebundene Einträge bleiben -- Auftrag des Postboten, Versandergebnis, Kopie an, Vollmacht, Ablage; Wächter; die Arten und die Frist).
 **Angepasste Erwartung:** `test_v805::test_pg_aufraeumen_nach_den_fristen` -- alt `{"codes": 1, "sitzungen": 1, "bremsen": 1, "zugriffe": 1}`, neu dazu
 `"versand": 0` (ein Schlüssel mehr, die Zahlen gleich). Gegenproben 7 von 7 rot -- kein Löschen; Frist 12 statt 24 Monate; jede Art (auch Angebot und Aufgabe weg); ohne Rücksicht auf den Auftrag des Postboten (der Fremdschlüssel bricht ab); ohne Rücksicht auf Ergebnis, Kopie, Vollmacht; auch mit Ablage; ein weiterer Weg löscht (der Wächter findet ihn).
+
+### Antworten des Betriebs zu den Berichten 1.11.49 bis 1.11.53 (28.11.2026)
+
+- Bestätigt: 1.11.49-1 bis -5, 1.11.50-1 bis -5, 1.11.51-1 bis -3, 1.11.52-1 bis -2, 1.11.53-1 bis -3, auch die Abweichungen (Cron des Outlook-Abgleichs, ein
+  Prüfwert über Name und Telefon). Berichte und die Datei der Server-Schritte P2d/P2e seit 28.11.2026 im Archiv der Berichte.
+- 1.11.52-F1: so lassen („wird vorbereitet“) -- sonst zählt „Ab dem Einladen sieht der Kunde“ vor der Einladung nichts.
+- 1.11.51-F1: ja, das Löschen des Zugangs 6 Monate nach „Portal aus“ vorziehen, falls der Rechtsberater bis April 2027 nicht geantwortet hat.
+- Server, 28.11.2026 vor N2: P2d-1 bis P2e-2 alles wie erwartet (10 Auslöser, 0|0, t t t / f f f, vier Funktionen |t|t, 0|0, t). Betreff gezählt: 8|0|5 --
+  8 Aufträge, keiner ohne Titel, bei 5 ist der Titel der Name des Projekts (Befund P2-10: Schnellauftrag bzw. Kranvermietung, dort ist der Betreff zugleich der
+  interne Titel, steht aber so auf Angebot und Auftragsbestätigung).
+- W2-2 (NAS), Stand des Betriebs: das NAS war vom 06.10. bis 28.11. ausgeschaltet, keine Sicherung außer Haus; am 28.11. von Hand nachgeholt (384 Dateien),
+  „Automatisch einschalten bei Stromzufuhr“ ist jetzt an. Die Aufgabe ist „Schrittweise Sicherung“ per rsync über SSH und löscht auf dem NAS nie etwas -- dort
+  liegt alles seit 14.09., auch die unverschlüsselten Dumps. Das NAS meldet sich am Server mit Passwort an („Accepted password for nasbackup“). Die Frist auf
+  dem NAS legt der Betrieb noch fest.
+- Danach: 1.11.54 (Klicktest „fremde Seite“ am Netzprotokoll, Archiv „Testablauf“) und, ohne Code, Befund und Bauplan „NAS-Sicherung absichern und
+  überwachen“ (`bildgrundlage/bauplan_nas_<commit>.txt`); danach anhalten.
 
 ### Server-Schritte P2b (nach dem Einspielen von 1.11.32 bis 1.11.35)
 

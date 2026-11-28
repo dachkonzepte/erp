@@ -4,8 +4,11 @@ Eine Seite derselben Site -- hier ein zweiter Server auf 127.0.0.1 mit anderem P
 www.dachkonzepte.gmbh neben app.dachkonzepte.gmbh: das SameSite=Lax-Cookie geht mit -- versucht, was Befund 1.8.100 Nr. 2 und 3
 beschreiben:
 
-    Rahmen          die Seite rahmt /account des ERP ein -> der Browser zeigt den Rahmen nicht (X-Frame-Options: DENY,
-                    frame-ancestors 'none'), im Rahmen steht keine ERP-Seite
+    Rahmen          die Seite rahmt /account des ERP ein -> der Browser weist das Dokument des Rahmens ab (X-Frame-Options: DENY,
+                    frame-ancestors 'none'): im Netzprotokoll endet es mit net::ERR_BLOCKED_BY_RESPONSE, und kein Rahmen zeigt eine Seite
+                    des ERP. Seit 1.11.54 am Netzprotokoll statt an Page.getFrameTree -- seit dem 28.11.2026 listet Chrome den abgewiesenen
+                    Rahmen dort nicht mehr (bis dahin als chrome-error://), bei unveränderter Version; damit entfällt auch das feste Fenster
+                    von 1,5 s (der Klicktest wartet auf das Ende des Dokuments) und mit ihm ALLEIN.
     Upload          ein Formular-Upload (FormData, ohne Vorabanfrage) an die Kundenakte -> 403, kein Dokument
     Ohne Body       Abmelden (POST ohne Body) -> 403, die Sitzung lebt
     Anmelden        Anmelden in ein Konto der fremden Seite (Formular-POST) -> 403
@@ -27,6 +30,7 @@ import http.server
 import json
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -34,9 +38,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cdp_klicktest import _freier_port, klicktest_main  # noqa: E402 -- seit 1.8.126 der Port-Helfer von cdp_klicktest
 from klicktest_anmelden import DIALOGE, _klick, _tippen  # noqa: E402
-
-# Seit 1.8.108 (klicktest_alle.py --gleichzeitig): unter Last hätte ein erlaubter Rahmen in 1,5 s vielleicht noch nicht geladen
-ALLEIN = "Fenster von 1,5 s, in dem der Rahmen der fremden Seite laden oder abgewiesen werden muss"
 
 PASSWORT_BEA = "Bea-Passwort-1"
 
@@ -101,6 +102,18 @@ async def _rahmen(tab) -> list[str]:
     return [kind["frame"].get("url", "") for kind in baum.get("childFrames", [])]
 
 
+async def _dokument_des_rahmens(tab, *, sekunden: float = 15) -> list[tuple]:
+    """Seit 1.11.54: (Art, Fehler) jeder Anfrage an /account aus dem Netzprotokoll -- wartet, bis das Dokument des Rahmens endet (abgewiesen oder
+    geladen), höchstens `sekunden`. Ereignisse kommen nur an, solange ein Befehl an Chrome läuft (nachlesen())."""
+    ziel = tab.base + "/account"
+    ende = time.monotonic() + sekunden
+    while True:
+        treffer = [e for e in tab.netz.verlauf if e.get("url") == ziel]
+        if (treffer and all(e.get("fehler") or e.get("fertig") for e in treffer)) or time.monotonic() >= ende:
+            return [(e.get("art"), e.get("fehler")) for e in treffer]
+        await tab.nachlesen()
+
+
 async def pruefen(tab, seed, p):
     await tab.cmd("Page.addScriptToEvaluateOnNewDocument", source=DIALOGE)
     await tab.anmelden(seed["cookies_bea"])
@@ -114,9 +127,9 @@ async def pruefen(tab, seed, p):
         fremd = f"http://127.0.0.1:{port}"
         await tab.cmd("Page.navigate", url=fremd + "/")
         await tab.warten("typeof angriff==='function'&&document.readyState==='complete'")
-        await tab.warten("false", 1.5, melden=False)  # der Rahmen lädt oder wird abgewiesen
-        rahmen = await _rahmen(tab)
-        p.pruefe("Rahmen nicht angezeigt", [u.startswith("chrome-error://") for u in rahmen], [True])
+        # seit 1.11.54 am Netzprotokoll: das Dokument des Rahmens endet abgewiesen -- und kein Rahmen zeigt eine Seite des ERP
+        p.pruefe("Rahmen abgewiesen (Netzprotokoll)", await _dokument_des_rahmens(tab), [("Document", "net::ERR_BLOCKED_BY_RESPONSE")])
+        p.pruefe("kein Rahmen mit einer Seite des ERP", [u for u in await _rahmen(tab) if u.startswith(tab.base)], [])
         marke = len(tab.netz.verlauf)
         ergebnis = await tab.js(f"angriff({kunde})")
         p.pruefe("Angriffe gesendet (no-cors)", ergebnis, {"upload": "gesendet", "abmelden": "gesendet", "anmelden": "gesendet"})

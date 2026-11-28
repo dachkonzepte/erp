@@ -222,7 +222,7 @@ def test_jeder_zeitkritische_klicktest_laeuft_allein():
     Netz prüft unter Last schwächer (das Fenster ist zu kurz) oder wird rot -- er trägt ALLEIN und läuft allein."""
     zeitkritisch = {p.stem for p in SCRIPTS.glob("klicktest_*.py") if ZEITKRITISCH.search(p.read_text(encoding="utf-8"))}
     assert {"klicktest_abschliessen", "klicktest_anmelden", "klicktest_hochladen", "klicktest_veraltete_antworten",
-            "klicktest_feierabend", "klicktest_fremde_seite"} <= zeitkritisch
+            "klicktest_feierabend"} <= zeitkritisch  # seit 1.11.54 ohne klicktest_fremde_seite (kein Fenster mehr)
     ohne = sorted(n for n in zeitkritisch if not ALLE.allein_grund(SCRIPTS / f"{n}.py"))
     assert ohne == [], "zeitkritisch ohne ALLEIN: " + ", ".join(ohne)
 
@@ -297,7 +297,7 @@ def test_reihenfolge_allein_zuerst_dann_die_laengsten(tmp_path, monkeypatch):
 def test_echte_reihenfolge_mit_vier_zugleich():
     (allein, _), (rest, _) = ALLE.gruppen(ALLE.klicktests([], None), 4)
     assert {p.stem for p in allein} == {"klicktest_abschliessen", "klicktest_anmelden", "klicktest_feierabend",
-                                        "klicktest_fremde_seite", "klicktest_hochladen", "klicktest_veraltete_antworten",
+                                        "klicktest_hochladen", "klicktest_veraltete_antworten",  # seit 1.11.54 ohne klicktest_fremde_seite
                                         "klicktest_plantafel_aus_der_akte"}  # seit 1.9.252 (1 s ohne Navigation)
     assert len(allein) + len(rest) == len(ALLE.klicktests([], None)) and "klicktest_alle" not in {p.stem for p in rest}
 

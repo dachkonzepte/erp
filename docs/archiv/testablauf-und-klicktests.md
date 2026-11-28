@@ -1516,6 +1516,11 @@ Ein Test oder Klicktest, der rot war und auf demselben Stand ohne Änderung grü
 - **`klicktest_mahnen_endrechnung`** -- 28.11.2026, Endlauf von 1.11.48 auf 8c99ad2c (frische Arbeitskopie, zu zweit): „Anfrage nicht angekommen: GET
   /api/reminder-levels“, im Verbindungsprotokoll eine stille Verbindung (angenommen, keine Anfrage, nach 29,8 s geschlossen); `klicktest_alle.py` wiederholte
   ihn einmal, zweiter Lauf 18 von 18. Stand: abgefangen durch die Wiederholung, Ursache offen (Abschnitt „Stille Verbindungen (1.11.25)“).
+- **`klicktest_fremde_seite`** -- 28.11.2026, Endlauf von 1.11.53 auf 3f9dbe17 (zu zweit, in der Gruppe ALLEIN): „Rahmen nicht angezeigt: []“ (erwartet eine
+  Fehlerseite im Rahmen). Kein Wackler: danach dreimal einzeln auf 3f9dbe17 und einmal auf 8c99ad2c -- dort im Endlauf um 10:48 grün -- jedes Mal rot;
+  Chrome 158.0.8127.38 seit 24.11. unverändert (Dateiversion). Der Schutz griff: das Dokument des Rahmens endete mit `net::ERR_BLOCKED_BY_RESPONSE`, das
+  Bild zeigte den abgewiesenen Rahmen; nur `Page.getFrameTree` listete ihn nicht mehr. Ursache in Chrome offen. Stand: behoben mit 1.11.54 (Abschnitt
+  „Klicktest fremde Seite am Netzprotokoll (1.11.54)“).
 
 ## Umsetzung 1.11.25: `_waits_for()` wartet an der Sperre und auf beide Fäden
 
@@ -1856,3 +1861,28 @@ Ereignis neu -- `test_ereignisse_verlaengern_die_grenze_nicht` rot; G3 ohne „s
 des `try`); G5 Meldung ohne Seite -- `test_grenze_mit_meldung` und `[oeffnen]` rot; G5b ohne Ausdruck -- `test_grenze_mit_meldung` rot; G6 `klicktest_alle.py` ohne die
 Prüfung -- `test_keine_wiederholung` rot; G7 900 s statt 60 -- `test_vorgabe_sechzig_sekunden` rot; G8 (echtes Chrome) `klicktest_main()` ohne das `except` -- Traceback
 `cdp_klicktest.ChromeAntwortetNicht: …` statt der Schlusszeile. 9 von 9 rot.
+
+## Klicktest fremde Seite am Netzprotokoll (1.11.54)
+
+**Anlass.** Wackler-Liste oben, `klicktest_fremde_seite` (28.11.2026): seit dem Nachmittag listet Chrome den abgewiesenen Rahmen nicht mehr in
+`Page.getFrameTree` (bis dahin als `chrome-error://chromewebdata/`), bei unveränderter Version. Vorgabe des Betriebs vom 28.11.2026: die Blockade am
+Netzprotokoll prüfen.
+
+**Umsetzung** (`scripts/klicktest_fremde_seite.py`). `_dokument_des_rahmens()` wartet (über `tab.nachlesen()`, höchstens 15 s), bis jede Anfrage an `/account`
+geendet hat, und gibt je Anfrage Art und Fehler zurück; geprüft wird `[("Document", "net::ERR_BLOCKED_BY_RESPONSE")]` -- „blockiert durch die Antwort“ heißt:
+der Server hat geantwortet, der Browser hat das Dokument wegen der Kopfzeilen (X-Frame-Options, frame-ancestors) abgewiesen. Dazu „kein Rahmen mit einer Seite des
+ERP“ (`Page.getFrameTree` ohne Adresse des ERP) -- ob Chrome den abgewiesenen Rahmen listet oder nicht. Das feste Fenster von 1,5 s entfällt (gewartet wird auf
+das Ende des Dokuments), mit ihm `ALLEIN`. Klicktest danach 10 von 10 (bis 1.11.53: 9 Prüfungen).
+
+**Festlegungen 1.11.54 zu Werkzeug und Testablauf (Bitte bestätigen)**
+
+1. `klicktest_fremde_seite` prüft die Blockade am Netzprotokoll: das Dokument des Rahmens endet mit `net::ERR_BLOCKED_BY_RESPONSE`; dazu zeigt kein Rahmen
+   eine Seite des ERP.
+2. Ohne festes Fenster ist der Klicktest nicht mehr zeitkritisch -- kein `ALLEIN`, er läuft in der Gruppe zu zweit.
+
+**Tests und Prüfung.** Angepasste Erwartungen: `test_v413::test_jeder_zeitkritische_klicktest_laeuft_allein` -- alt enthielt die Menge der zeitkritischen
+Klicktests `klicktest_fremde_seite`, neu nicht; `test_v413::test_echte_reihenfolge_mit_vier_zugleich` -- alt stand `klicktest_fremde_seite` in der Gruppe
+ALLEIN, neu nicht. Klicktest `klicktest_fremde_seite` alt „Rahmen nicht angezeigt“ (Rahmen als `chrome-error://` in `Page.getFrameTree`), neu „Rahmen
+abgewiesen (Netzprotokoll)“ und „kein Rahmen mit einer Seite des ERP“. Gegenprobe (`gegenprobe_11154.py` außerhalb des Repos, Datei danach byte-gleich): in
+`app/anmeldeschranke.py::_schutzkoepfe()` ohne X-Frame-Options und frame-ancestors -- der Rahmen lädt, beide neuen Prüfungen rot (`[("Document", None)]`,
+`['http://127.0.0.1:…/account']`), dazu die alte „Anmeldeseite ohne Rahmen“; 7 von 10.
