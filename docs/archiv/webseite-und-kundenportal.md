@@ -4769,6 +4769,26 @@ zweiter Lauf löscht nichts; gebundene Einträge bleiben -- Auftrag des Postbote
 - Danach: 1.11.54 (Klicktest „fremde Seite“ am Netzprotokoll, Archiv „Testablauf“) und, ohne Code, Befund und Bauplan „NAS-Sicherung absichern und
   überwachen“ (`bildgrundlage/bauplan_nas_<commit>.txt`); danach anhalten.
 
+### Server-Schritte S2-0 und Antworten zu 1.11.54 und zum Bauplan NAS (28. und 29.11.2026, nachgetragen mit 1.11.55)
+
+- **S2-0 eingespielt (28.11.2026), Ausgaben des Betriebs:** Schritt 4 „0|0|1“ (keine Übernahme von vor 1.11.50 ohne Herkunft, der Fremdschlüssel ist da) und
+  „2|0|0“ (zwei Kunden mit ausgeschaltetem Portal, Zeitpunkt aus der Historie); Schritt 5 „7|2026-11-25“ (sieben Mails des Portals seit P1f, gelöscht wird
+  frühestens ab dem 25.11.2028). Alles wie erwartet.
+- **29.11.2026:** 1.11.54-1 und -2 bestätigt, c0c77f00 gepusht; Bericht 1.11.54 und Bauplan NAS (Fassung 1) im Archiv der Berichte. Die Datenschutz-Stichpunkte
+  P2 bleiben so; die Frist der Sicherungen kommt erst mit N-3 hinein.
+- **NAS, Angaben des Betriebs (29.11.2026):** W3 erledigt -- `10-dachkonzepte.conf` mit „PasswordAuthentication no“, die Ausnahme in `nasbackup.conf`
+  unverändert. Im `auth.log` (rund 15 Tage) 36 874 „Failed password“ und 12 699 „Invalid user“; fail2ban mit maxretry 5, findtime 600, bantime 600, 877 Sperren.
+  `nasbackup` hat `/bin/bash` und liest nur `/home/tobias/backups`; rrsync liegt unter `/usr/bin/rrsync`. UGOS kann keinen SSH-Schlüssel, Quelle
+  „home/tobias/backups“; der Lauf um 05:30 meldet sich einmal an, „Jetzt sichern“ achtmal. Im Ordner 147 Dateien; `backup.log` 76 Zeilen, nur „Backup fertig“;
+  `backup.sh` um 02:00 UTC, das Passwort der Datenbank aus `~/.pgpass` (nicht aus `.env`).
+- **Antworten NAS:** NAS-1 kein Schlüssel, also kein Container -- W2 und W6 mit einem neuen, langen, zufälligen Passwort für `nasbackup`, auf dem Server
+  erzeugt, nie in Bericht oder Chat (der Betrieb trägt es im NAS ein); NAS-2 unbekannt, W4 vorerst nicht; NAS-3 ja, `backup.sh` kommt als
+  `scripts/server/backup.sh` ins Repo, die Kopie in `bildgrundlage/` danach weg, `~/.pgpass` bleibt außerhalb des Repos und ändert sich beim Wechsel des
+  Passworts der Datenbank (vor dem Echtbetrieb) mit; NAS-8 Hinweis auf „Start“ und eine Mail an den Admin nur bei einem Problem; NAS-4, -5, -6, -7, -9 erst vor
+  N-3. Ergänzungen: Pfad unter rrsync mit Probelauf, erst beobachten, als Abholung zählt nur die Übertragung, längere Sperren für Wiederholer ohne stille
+  Dauersperre des NAS, jede Änderung an sshd mit `sshd -t` und `sshd -T` vorher und nachher, `backup.log` ins Journal.
+- Bauplan NAS Fassung 2 und die Server-Schritte N-1a (nur Beobachtung, mit Rückweg) liegen in `bildgrundlage/`; die Beobachtung läuft beim Betrieb.
+
 ### Server-Schritte P2b (nach dem Einspielen von 1.11.32 bis 1.11.35)
 
 Reihenfolge wie hier; jeder Schritt mit Erwartung, Abbruch und Rückweg. Als tobias, wenn nicht anders gesagt. Keine Freigabe nötig: es gibt noch keine (P2c).

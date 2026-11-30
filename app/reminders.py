@@ -342,7 +342,8 @@ def create_block_reason(db: Session, invoice: Invoice, *, state=_UNSET, levels: 
 
 
 def compute_reminder_status(db: Session, invoice: Invoice, *, state=_UNSET,
-                            levels: dict[int, ReminderLevel] | None = None, reached: dict[int, date] | None = None) -> dict:
+                            levels: dict[int, ReminderLevel] | None = None, reached: dict[int, date] | None = None,
+                            andere: set[int] | None = None) -> dict:
     """Auf welcher Mahnstufe die Rechnung steht, welche aktive Stufe als Nächstes kommt und ab wann (seit 1.8.79: ab dem Tag
     nach der Fälligkeit bzw. nach dem Ende der Frist der vorigen Mahnung). Deaktivierte Stufen werden übersprungen.
 
@@ -350,7 +351,8 @@ def compute_reminder_status(db: Session, invoice: Invoice, *, state=_UNSET,
     entsteht -- die Oberfläche zeigt den Grund statt des Knopfs. pending (seit 1.8.80): eine festgeschriebene Mahnung, die nie
     hinausging -- mit dispatch_block, falls sie auch nicht mehr hinausgehen kann (dann ist eine neue fällig, die sie ersetzt).
     Seit 1.8.89 dunning (app/final_dunning.py): angemahnter Betrag samt den offenen abgezogenen Rechnungen bzw. die Endrechnung, in
-    der die Rechnung abgezogen ist."""
+    der die Rechnung abgezogen ist. Seit 1.11.55 (N2) nennt pending, ob sie per E-Mail nur an eine andere Adresse als die des Kunden ging
+    (an_andere_adresse; andere: schon geladen, app/email_dispatch.py::mails_an_andere_adresse())."""
     if state is _UNSET:
         state = dunning_state(db, invoice)
     if levels is None:
@@ -362,8 +364,12 @@ def compute_reminder_status(db: Session, invoice: Invoice, *, state=_UNSET,
     pending = pending_reminder(invoice, reached)
     pending_dict = None
     if pending is not None:
+        if andere is None:
+            from .email_dispatch import mails_an_andere_adresse
+            andere = mails_an_andere_adresse(db, "mahnung", [pending.id])
         pending_dict = {"id": pending.id, "reminder_number": pending.reminder_number, "level": pending.level,
                         "label": _label(levels, pending.level), "reminder_date": pending.reminder_date,
+                        "an_andere_adresse": pending.id in andere,
                         "dispatch_block": dispatch_block_reason(db, pending, state=state, levels=levels, reached=reached),
                         # seit 1.8.81: was beim Ersetzen gegengebucht würde
                         "charges": replaces_info(db, [pending])[0]["charges"]}
@@ -1034,8 +1040,8 @@ def _block_of(db: Session, reminder: Reminder, state, levels: dict[int, Reminder
 
 
 def reminder_to_dict(reminder: Reminder, *, state=_UNSET, levels: dict[int, ReminderLevel] | None = None,
-                     reached: dict[int, date] | None = None) -> dict:
-    """state/levels/reached: schon geladen (Listen, reminders_to_dicts()), sonst frisch."""
+                     reached: dict[int, date] | None = None, andere: set[int] | None = None) -> dict:
+    """state/levels/reached/andere: schon geladen (Listen, reminders_to_dicts()), sonst frisch."""
     invoice = reminder.invoice
     db = object_session(reminder)
     if db is not None and state is _UNSET:
@@ -1045,6 +1051,13 @@ def reminder_to_dict(reminder: Reminder, *, state=_UNSET, levels: dict[int, Remi
     if db is not None and reached is None:
         reached = reached_map(db, invoice.reminders)
     reached = reached or {}
+    # Seit 1.11.55 (N2): festgeschrieben, nicht hinausgegangen, aber per E-Mail an eine andere Adresse als die des Kunden versendet.
+    an_andere = False
+    if reminder.status == FINALIZED and reminder.id not in reached:
+        if andere is None and db is not None:
+            from .email_dispatch import mails_an_andere_adresse
+            andere = mails_an_andere_adresse(db, "mahnung", [reminder.id])
+        an_andere = reminder.id in (andere or set())
     reminder_date, new_due_date = effective_dates(reminder, levels or {})
     breakdown = amounts(reminder)
     replaced_by = db.get(Reminder, reminder.replaced_by_id) if db is not None and reminder.replaced_by_id else None
@@ -1075,6 +1088,7 @@ def reminder_to_dict(reminder: Reminder, *, state=_UNSET, levels: dict[int, Remi
         "amounts": breakdown,
         # Seit 1.8.80: hinausgegangen (versendet oder zugestellt) am, ersetzt durch, Nebenforderungen und Vorschläge.
         "reached_on": reached.get(reminder.id),
+        "an_andere_adresse": an_andere,
         "replaced_by_id": reminder.replaced_by_id,
         "replaced_by_number": replaced_by.reminder_number if replaced_by else None,
         "fee_accepted": bool(reminder.fee_accepted),
@@ -1107,7 +1121,15 @@ def reminders_to_dicts(db: Session, reminders: list[Reminder]) -> list[dict]:
     states = dunning_states(db, invoices.values())
     levels = _levels(db)
     reached = reached_map(db, [r for inv in invoices.values() for r in inv.reminders])
-    return [reminder_to_dict(r, state=states.get(r.invoice_id), levels=levels, reached=reached) for r in reminders]
+    andere = _andere(db, reminders)
+    return [reminder_to_dict(r, state=states.get(r.invoice_id), levels=levels, reached=reached, andere=andere) for r in reminders]
+
+
+def _andere(db: Session, reminders) -> set[int]:
+    """Seit 1.11.55 (N2): welche festgeschriebenen dieser Mahnungen per E-Mail an eine andere Adresse als die des Kunden gingen -- eine Abfrage."""
+    from .email_dispatch import mails_an_andere_adresse
+
+    return mails_an_andere_adresse(db, "mahnung", [r.id for r in reminders if r.status == FINALIZED])
 
 
 def list_invoices_needing_attention(db: Session) -> list[dict]:
@@ -1124,12 +1146,13 @@ def list_invoices_needing_attention(db: Session) -> list[dict]:
     states = dunning_states(db, overdue)
     levels = _levels(db)
     reached = reached_map(db, [r for inv in overdue for r in inv.reminders])
+    andere = _andere(db, [r for inv in overdue for r in inv.reminders])
     rows = []
     for invoice in overdue:
         state = states[invoice.id]
         if state.dunnable <= 0:
             continue
-        status = compute_reminder_status(db, invoice, state=state, levels=levels, reached=reached)
+        status = compute_reminder_status(db, invoice, state=state, levels=levels, reached=reached, andere=andere)
         rows.append({
             "invoice_id": invoice.id,
             "invoice_number": invoice.invoice_number,

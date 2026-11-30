@@ -2714,6 +2714,7 @@ class ReminderPendingOut(BaseModel):
     reminder_date: date
     dispatch_block: str | None = None
     charges: list[ReplacedChargeOut] = []  # seit 1.8.81: was beim Ersetzen gegengebucht würde
+    an_andere_adresse: bool = False  # seit 1.11.55 (N2): per E-Mail nur an eine andere Adresse als die des Kunden
 
 
 class ReminderOut(BaseModel):
@@ -2743,6 +2744,7 @@ class ReminderOut(BaseModel):
     send_block: str | None = None  # seit 1.8.72: Rechnung storniert oder bezahlt -- kein Versand (app/reminders.py)
     # Seit 1.8.80 (Z2b): hinausgegangen am, ersetzt durch, Gebühr/Pauschale übernommen, Nebenforderungen, Vorschläge.
     reached_on: date | None = None
+    an_andere_adresse: bool = False  # seit 1.11.55 (N2): nicht hinausgegangen, aber per E-Mail an eine andere Adresse als die des Kunden
     replaced_by_id: int | None = None
     replaced_by_number: str | None = None
     fee_accepted: bool = False

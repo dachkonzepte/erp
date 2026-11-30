@@ -999,3 +999,101 @@ nur, solange er aus ist -- vor dem Einschalten neu ansehen und entscheiden (Vorg
 Solange der Schalter aus ist, entstehen keine Nebenforderungen -- keine Gebühr, keine Pauschale und keine Verzugszinsen (der Schalter
 heißt im Protokoll "Mahngebühren und Verzugszinsen", `app/dunning_charges.py::draft_proposals()`); beide Festlegungen betreffen dann
 keine Daten.
+
+## Umsetzung 1.11.55: eine Mahnung per E-Mail zählt nur an die Adresse des Kunden (Nebenbefund N2)
+
+Vorgabe vom 30.11.2026 (wie vorgemerkt im Bauplan P2, Nebenbefund N2, Entscheidung P2-19 „erst nach P2“): eine Mahnstufe gilt nur als erreicht, wenn die
+Mahnung per Mail an die Adresse des Kunden ging. Erst Befund, dann die Regel als Festlegung, gebaut mit Tests und Gegenproben.
+
+### Befund (Stand c0c77f00)
+
+- **Wo die Stufe als erreicht gilt:** `app/email_dispatch.py::reached_client()` über `document_reached_on()`, für die Mahnung `app/reminders.py::reached_map()`:
+  ein gesendeter Eintrag des Versandprotokolls, nicht als unzustellbar vermerkt; **per E-Mail jeder** -- die Adresse unter An ist frei (das Mahnwesen schlägt
+  das Feld „E-Mail“ des Kunden der Rechnung vor, `get_reminder_recipient_email()`, das Büro darf sie überschreiben, `send_reminder_email(to_email=…)`); eine
+  nachgetragene Zustellung nur an den Auftraggeber oder einen empfangsbevollmächtigten Beteiligten (seit 1.8.41); Bestand ohne Versandprotokoll über
+  `email_sent_at`. Tag des Zugangs: Abschluss des Versands in Berlin bzw. das Zustelldatum.
+- **Was daran hängt:** aktuelle und nächste Stufe und ab wann (`_step()`: die Frist der zuletzt hinausgegangenen), „zur Mahnung fällig“, der Ersatz einer nie
+  hinausgegangenen Mahnung (`pending_reminder()`, `replaceable()`), `{vorheriges_mahndatum}`; der Vorschlag für den Verzugsbeginn „Zugang der ersten Mahnung“
+  (`app/dunning_charges.py::_first_reminder_reach()`) -- über den bestätigten Verzugsbeginn auch Pauschale und Zinsbeginn (ein schon bestätigter bleibt); im
+  Kundenportal gibt die Regel eine Mahnung nur frei, wenn sie erreicht ist (`app/portal_freigaben.py::kandidaten()`). **Nicht** daran: der Zahlstand
+  (`payment_state()` liest keine Mahnung), die Nebenforderungen (entstehen beim Festschreiben), das Mahnen nach der Endrechnung.
+- **Dieselbe Lesart bei der Rechnung:** `document_reached_on("rechnung")` -- Zugang der Rechnung für die 30-Tage-Regel des Verzugsbeginns und die Freigabe im
+  Portal. Nicht Teil der Vorgabe, unverändert (Frage F1).
+
+### Was gebaut ist
+
+- `app/email_dispatch.py`: `NUR_AN_DEN_KUNDEN` (heute nur „mahnung“, je Art die Funktion, die die Adresse des Kunden zum Dokument liefert);
+  `dispatch_email()` schlägt sie beim Anlegen des Eintrags selbst nach und hält in `delivered_to_client` fest, ob unter An eine Adresse des Kunden stand
+  (`adresse_unter_an()`: das Feld „E-Mail“, mehrere Adressen mit Komma oder Semikolon, ohne Groß- und Kleinschreibung, „Name <adresse>“ wie beim Versand;
+  leer oder ungültig: nein). Kein Aufrufer kann es vergessen -- jeder Versand einer Mahnung geht durch `dispatch_email()` (Regel 21).
+  `reached_client()`: per E-Mail zählt ein Eintrag mit `delivered_to_client` falsch nicht; leer (andere Art, Bestand) wie bisher.
+  `mails_an_andere_adresse()`: die Dokumente mit einer gesendeten Mail an eine andere Adresse (eine Abfrage).
+- Keine Migration: die Spalte `email_dispatches.delivered_to_client` gibt es seit 1.8.41 (Empfängerauswahl einer nachgetragenen Zustellung, „ging an den
+  Auftraggeber“); sie trägt jetzt auch den Vermerk der Mail einer Mahnung. Mails von vor 1.11.55 bleiben leer und zählen wie bisher.
+- `app/reminders.py`: `an_andere_adresse` an jeder Mahnung (festgeschrieben, nicht hinausgegangen, mit Mail an eine andere Adresse) und an `pending` des Status
+  und der überfälligen Rechnungen; in Listen eine Abfrage für alle (`_andere()`). Schemas `ReminderOut`, `ReminderPendingOut`.
+- Oberfläche: Mahnwesen fragt vor dem Senden (`confirm`, Regel 4), wenn keine Adresse des Kunden unter An steht (`kundeUnterAn()`, dieselbe Lesart wie der
+  Server; ohne Adresse im Kundenstamm ein eigener Text); Status „nur an eine andere Adresse – noch nicht hinaus“, unter „versendet … an …“ „nicht an die
+  Adresse des Kunden – zählt nicht“, „Weitere überfällige“ mit Grund und Weg. Rechnungsseite: Hinweis an der Mahnung und im Status. Versandverlauf (jede Seite,
+  `_email_dispatch.html`): „Nicht an die Adresse des Kunden aus dem Kundenstamm – zählt nicht als Zugang.“
+- `scripts/pruefabfrage_mahnungen_an_kunden.sql` (nur lesend): wie viele Mails von Mahnungen von vor 1.11.55 die Adresse des Kunden von heute nicht unter An
+  haben (Näherung: Adresse von heute, Teiltext), dazu ihre Nummern ohne Namen.
+
+### Festlegungen 1.11.55 (Bitte bestätigen)
+
+1. Eine Mahnung per E-Mail zählt als hinausgegangen (die Stufe ist erreicht) nur, wenn unter An eine Adresse des Kunden stand -- das Feld „E-Mail“ des Kunden
+   der Rechnung im Kundenstamm; mehrere Adressen dort zählen je einzeln, Groß- und Kleinschreibung und „Name <adresse>“ spielen keine Rolle.
+2. CC zählt nicht, „E-Mail 2“ des Kunden zählt nicht.
+3. Ohne E-Mail im Kundenstamm zählt eine Mail nie; der Weg ist die Adresse im Kundenstamm und ein neuer Versand oder „Zustellung nachtragen“.
+4. Festgehalten beim Versand am Eintrag des Versandprotokolls; eine spätere Änderung im Kundenstamm ändert daran nichts.
+5. Mails von vor 1.11.55 tragen keinen Vermerk und zählen wie bisher; die Prüfabfrage zählt, ob es dabei welche an eine andere Adresse gibt.
+6. „Empfang bestätigt“ macht eine Mail an eine andere Adresse nicht zum Zugang.
+7. Eine nachgetragene Zustellung (Einschreiben, Übergabe, Bote, Fax) bleibt, wie sie ist.
+8. Nur die Mahnung; Rechnung und jede andere Dokumentart bleiben, wie sie sind.
+9. Was am Erreichen hängt, folgt ohne eigene Änderung: aktuelle und nächste Stufe, Frist der vorigen, „zur Mahnung fällig“, Ersatz, Vorschlag für den
+   Verzugsbeginn, Freigabe im Kundenportal.
+10. Das Mahnwesen fragt vor dem Senden, wenn keine Adresse des Kunden unter An steht; der Server entscheidet unabhängig davon.
+11. Eine Mahnung, die nur an eine andere Adresse ging, zeigt das im Mahnwesen (Status, E-Mail-Spalte, „Weitere überfällige“), auf der Rechnungsseite und im
+    Versandverlauf, mit dem Weg.
+12. Keine Migration: der Vermerk steht in der vorhandenen Spalte `delivered_to_client`.
+
+### Fragen
+
+- F1: Dieselbe Regel für die Rechnung (Zugang für die 30-Tage-Regel des Verzugsbeginns, Freigabe im Portal)? Vorschlag: ja, als eigene kleine Version.
+- F2: „Empfang bestätigt“ an einer Mail an eine andere Adresse -- weiter kein Zugang (Festlegung 6) oder Zugang ab dem bestätigten Tag?
+- F3: „E-Mail 2“ des Kunden mitzählen?
+- F4: Die Prüfabfrage auf dem Server nach dem Einspielen -- ist die zweite Zahl größer als 0, entscheidet der Betrieb, ob es beim Bestand bleibt.
+
+### Tests und Prüfung
+
+Neu `tests/test_v845_mahnung_an_kunden.py` (41): die Regel (`adresse_unter_an()` in zehn Fällen), Mail an den Kunden erreicht, an eine andere Adresse nicht
+(Status, `pending`, Listen, überfällige Rechnungen), nur CC, ohne E-Mail, festgehalten beim Versand (Kundenstamm danach geändert in beide Richtungen), erneut an
+den Kunden, „Empfang bestätigt“, Ersatz, Bestand, nachgetragene Zustellung, Rechnung unverändert, Verzugsbeginn, Portal, Folgestufe, Router (Mahnung, Status,
+Versandprotokoll, überfällige), Prüfabfrage unter SQLite und PostgreSQL, Regel und Prüfabfrage gegen PostgreSQL (Wegwerf-Schema), `kundeUnterAn()` in node
+gegen die Lesart des Servers (elf Fälle), Aufbau der Seiten. Neu `scripts/klicktest_mahnung_an_kunden.py` (21 Prüfungen): Rückfrage mit Nein (keine Mail, kein
+Eintrag) und Ja, Status, E-Mail-Spalte, „Weitere überfällige“, Versandverlauf, Rechnungsseite, Adresse des Kunden in anderer Schreibweise ohne Rückfrage ->
+hinausgegangen, „Erreicht: Stufe 1“, 412 px dunkel. Keine bestehende Erwartung angepasst.
+
+**Gegenproben** (Regel 24, Marker `GEGENPROBE`, je Datei byte-genau zurück, Prüfsumme verglichen) -- 16 von 16 rot:
+
+| Festlegung | Gegenprobe | Ergebnis |
+|---|---|---|
+| 1 (nur an den Kunden) | `reached_client()` zählt jede Mail | rot, 11 Tests (andere Adresse, CC, ohne E-Mail, festgehalten, Empfang, Ersatz, Verzugsbeginn, Portal …) |
+| 2 (nicht CC) | An und CC zusammen verglichen | rot, `test_kunde_nur_unter_cc_zaehlt_nicht` |
+| 1 (Schreibweise) | Vergleich mit Groß- und Kleinschreibung | rot, 3 (Regel, PostgreSQL, node) |
+| 4 (festgehalten) | Lesart live gegen den Kundenstamm von heute | rot, festgehalten und Bestand |
+| 5 (Bestand) | leer zählt nicht | rot, `test_bestand_ohne_vermerk_zaehlt_wie_bisher` |
+| 8 (nur Mahnung) | auch die Rechnung gebunden | rot, 2 |
+| 7 (Zustellung) | nachgetragene Zustellung zählt nie | rot, `test_nachgetragene_zustellung_unveraendert[True-True]` |
+| 6 (Empfang) | „Empfang bestätigt“ zählt als Zugang | rot, 1 |
+| 11 (Hinweis nur bei anderer Adresse) | `mails_an_andere_adresse()` ohne Filter auf den Vermerk | rot, 2 (SQLite, PostgreSQL) |
+| 11 (Status nennt es) | `pending` immer ohne andere Adresse | rot, 2 (Status, Router) |
+| 5 (Prüfabfrage) | Prüfabfrage ohne Einschränkung auf den Bestand | rot, 2 (SQLite, PostgreSQL) |
+| 3 (ohne E-Mail) | ohne Adresse im Kundenstamm zählt jede Mail | rot, 3 |
+| 10 (Rückfrage) | keine Rückfrage | rot, Klicktest: bei „Nein“ ging die Mail hinaus |
+| 11 (Status im Mahnwesen) | ohne Hinweis im Status | rot, Klicktest |
+| 11 (Versandverlauf) | ohne Hinweis | rot, Klicktest |
+| 11 (Rechnungsseite) | ohne Hinweis an der Mahnung | rot, Klicktest |
+
+Festlegung 9 hat keine eigene Gegenprobe: sie baut nichts, sie folgt aus 1 -- die Gegenprobe zu 1 macht Ersatz, Verzugsbeginn, Portal und Folgestufe rot.
+Festlegung 12 (keine Migration) ist Bauweise, ohne Prüfung.

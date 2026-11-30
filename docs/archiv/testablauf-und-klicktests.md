@@ -1521,6 +1521,9 @@ Ein Test oder Klicktest, der rot war und auf demselben Stand ohne Änderung grü
   Chrome 158.0.8127.38 seit 24.11. unverändert (Dateiversion). Der Schutz griff: das Dokument des Rahmens endete mit `net::ERR_BLOCKED_BY_RESPONSE`, das
   Bild zeigte den abgewiesenen Rahmen; nur `Page.getFrameTree` listete ihn nicht mehr. Ursache in Chrome offen. Stand: behoben mit 1.11.54 (Abschnitt
   „Klicktest fremde Seite am Netzprotokoll (1.11.54)“).
+- **`klicktest_plantafel_auftraege`** -- 28.11.2026, Endlauf von 1.11.54 auf c0c77f00 (frische Arbeitskopie, zu zweit): „Anfrage nicht angekommen: GET
+  /api/planning“, im Verbindungsprotokoll eine stille Verbindung (angenommen, keine Anfrage, nach 44,7 s geschlossen); `klicktest_alle.py` wiederholte ihn
+  einmal, zweiter Lauf 71 von 71. Stand: abgefangen durch die Wiederholung, Ursache offen (Abschnitt „Stille Verbindungen (1.11.25)“).
 
 ## Umsetzung 1.11.25: `_waits_for()` wartet an der Sperre und auf beide Fäden
 

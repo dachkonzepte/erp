@@ -41,6 +41,10 @@ Was danach bekannt wird (seit 1.8.41, record_dispatch_outcome()): "Empfang best�
 optional Beleg) oder "unzustellbar" (Datum, Pflicht-Notiz) -- höchstens eines je Eintrag (DispatchOutcome,
 UNIQUE), danach unveränderlich, für jede Dokumentart, nie für Aufgaben-Benachrichtigungen.
 
+An die Adresse des Kunden (seit 1.11.55, Nebenbefund N2): bei einer Mahnung (NUR_AN_DEN_KUNDEN) hält der Eintrag beim Anlegen fest, ob unter An
+eine Adresse des Kunden aus dem Kundenstamm stand (delivered_to_client); eine Mail an eine andere Adresse kam nicht beim Auftraggeber an
+(reached_client()) -- die Mahnstufe ist damit nicht erreicht.
+
 Regel 18: im Protokoll stehen Empfänger und Betreff (vom Betreiber für den Nachweis verlangt), nie
 der Mailtext und nie der Fehlertext -- vom Fehler nur Klassenname und Code (HTTP-Status bzw.
 SMTP-Antwortcode). Der Fehlertext geht wie bisher nur an den Menschen, der gerade sendet. Die
@@ -87,6 +91,11 @@ NUR_MICROSOFT_365 = ("Mails des Kundenportals gehen nur über Microsoft 365 -- �
                      "Stell den Versand unter Einstellungen → E-Mail-Versand auf Microsoft 365 um. Es wurde nichts versendet.")
 # Seit 1.11.8: die Mails des Kundenportals gehen als HTML (app/portal_mails.py, nach dem Entwurf), alle anderen weiter als Text.
 NUR_PORTAL_HTML = "Als HTML gehen nur die Mails des Kundenportals, und die nur als HTML -- es wurde nichts versendet."
+# Seit 1.11.55 (Nebenbefund N2): Dokumentarten, deren Mail nur dann beim Auftraggeber ankam, wenn unter An eine Adresse des Kunden aus dem Kundenstamm
+# (Feld „E-Mail“) stand. dispatch_email() schlägt sie beim Anlegen des Eintrags selbst nach und hält das Ergebnis in delivered_to_client fest -- danach
+# fest wie alles am Eintrag, eine spätere Änderung im Kundenstamm ändert nichts. Eine Mail an eine andere Adresse zählt in reached_client() nicht.
+# Je Art die Funktion, die die Adresse des Kunden zum Dokument liefert (None: keine hinterlegt).
+NUR_AN_DEN_KUNDEN: dict[str, Callable[[Session, int | None], str | None]] = {}
 DISPATCH_ENTITY_TYPE = "Versand"  # Änderungshistorie (app/audit.py) für die Klärung eines Eintrags
 # Versandergebnis (seit 1.8.41, record_dispatch_outcome())
 OUTCOMES = {"empfangen": "Empfang bestätigt", "unzustellbar": "Unzustellbar"}
@@ -171,6 +180,29 @@ def parse_recipients(text: str | None, *, label: str) -> list[str]:
             seen.add(address.lower())
             result.append(address)
     return result
+
+
+def adresse_unter_an(kunden_adresse: str | None, an: list[str]) -> bool:
+    """Steht eine Adresse des Kunden unter An? (seit 1.11.55, N2) kunden_adresse ist das Feld „E-Mail“ des Kundenstamms -- mehrere Adressen mit Komma
+    oder Semikolon wie beim Versand; Groß- und Kleinschreibung zählt nicht. Leer oder ungültig: nein."""
+    try:
+        kunde = {a.lower() for a in parse_recipients(kunden_adresse, label="E-Mail des Kunden")}
+    except ValueError:
+        return False
+    return bool(kunde & {a.lower() for a in an})
+
+
+def _mahnung_kunden_adresse(db: Session, reminder_id: int | None) -> str | None:
+    """Adresse des Kunden einer Mahnung: das Feld „E-Mail“ des Kunden ihrer Rechnung (app/reminders.py::get_reminder_recipient_email(), dieselbe Adresse,
+    die das Mahnwesen unter An vorschlägt)."""
+    from .models import Reminder
+    from .reminders import get_reminder_recipient_email  # lokal: app/reminders.py ruft den Versand
+
+    reminder = db.get(Reminder, reminder_id) if reminder_id is not None else None
+    return get_reminder_recipient_email(reminder) if reminder is not None else None
+
+
+NUR_AN_DEN_KUNDEN["mahnung"] = _mahnung_kunden_adresse
 
 
 def _error_info(exc: BaseException) -> tuple[str, str | None]:
@@ -318,12 +350,16 @@ def dispatch_email(
     now = datetime.utcnow()
     if lock_key is not None:
         _release_stale_lock(db, lock_key, now)
+    # Seit 1.11.55 (N2): ging die Mail an die Adresse des Kunden? Beim Anlegen festgehalten, nur für NUR_AN_DEN_KUNDEN, sonst leer wie bisher.
+    kunde = NUR_AN_DEN_KUNDEN.get(document_type)
+    an_den_kunden = adresse_unter_an(kunde(db, document_id), to_list) if kunde is not None else None
     dispatch = EmailDispatch(
         dispatch_key=key, message_ref=str(uuid.uuid4()), status="in_arbeit", channel=settings.send_method,
         document_type=document_type, document_id=document_id, document_number=document_number,
         to_recipients=", ".join(to_list), cc_recipients=", ".join(cc_list) or None, subject=subject,
         sent_document_id=archived_document.id if archived_document is not None else None,
         created_at=now, created_by_user_id=user_id, created_by_name=user_name or "System", lock_key=lock_key,
+        delivered_to_client=an_den_kunden,
     )
     try:
         with db.begin_nested():
@@ -702,12 +738,27 @@ def reached_client(dispatch: EmailDispatch, outcome: DispatchOutcome | None, has
     """Kam dieser Eintrag beim Auftraggeber an? (seit 1.8.41 für die Briefe der Anzeigen, seit 1.8.80 hier für jede
     Dokumentart) Gesendet, nicht als unzustellbar vermerkt, und: per E-Mail (An ist immer der Auftraggeber), oder nachgetragen
     an den Auftraggeber, an einen empfangsbevollmächtigten Beteiligten (festgehaltene Vollmacht) oder ohne Empfängerauswahl
-    (wie vor 1.8.41)."""
+    (wie vor 1.8.41).
+
+    Seit 1.11.55 (N2): per E-Mail nicht, wenn beim Versand festgehalten ist, dass unter An keine Adresse des Kunden stand (delivered_to_client falsch,
+    nur NUR_AN_DEN_KUNDEN -- die Mahnung). Leer -- eine andere Art oder eine Mahnung von vor 1.11.55 -- zählt wie bisher; auch „Empfang bestätigt“
+    macht eine Mail an eine andere Adresse nicht zum Zugang."""
     if dispatch.status != "gesendet" or (outcome is not None and outcome.outcome == "unzustellbar"):
         return False
     if dispatch.channel not in MANUAL_CHANNELS:
-        return True
+        return dispatch.delivered_to_client is not False
     return dispatch.delivered_to_client is not False or has_authorization
+
+
+def mails_an_andere_adresse(db: Session, document_type: str, ids) -> set[int]:
+    """Seit 1.11.55 (N2): die Dokumente dieser Art, zu denen eine Mail gesendet wurde, die nicht an die Adresse des Kunden ging (delivered_to_client
+    falsch) -- für den Hinweis, warum eine Mahnung trotz Versand nicht als hinausgegangen zählt. Eine Abfrage."""
+    ids = sorted({i for i in ids if i is not None})
+    if not ids:
+        return set()
+    return set(db.scalars(select(EmailDispatch.document_id).where(
+        EmailDispatch.document_type == document_type, EmailDispatch.document_id.in_(ids), EmailDispatch.status == "gesendet",
+        EmailDispatch.channel.not_in(list(MANUAL_CHANNELS)), EmailDispatch.delivered_to_client.is_(False)).distinct()))
 
 
 def document_reached_on(db: Session, document_type: str, documents) -> dict[int, date]:

@@ -6161,8 +6161,10 @@ class EmailDispatch(Base):
     delivery_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     receipt_document_id: Mapped[int | None] = mapped_column(ForeignKey("sent_documents.id"), nullable=True)
     # Empfängerauswahl einer nachgetragenen Zustellung (seit 1.8.41): ging sie an den Auftraggeber? Wahr/falsch,
-    # sobald Empfänger gewählt wurden; leer bei E-Mail und bei einer Zustellung ohne Auswahl (vor 1.8.41 oder nur
-    # Freitext). Beim Anlegen gesetzt, danach fest wie alles am Eintrag.
+    # sobald Empfänger gewählt wurden; leer bei einer Zustellung ohne Auswahl (vor 1.8.41 oder nur Freitext). Bei E-Mail
+    # seit 1.11.55 (N2) für eine Mahnung: stand unter An eine Adresse des Kunden aus dem Kundenstamm? (app/email_dispatch.py::
+    # NUR_AN_DEN_KUNDEN); bei jeder anderen Mail und bei Mahnungen von vor 1.11.55 leer. Beim Anlegen gesetzt, danach fest wie
+    # alles am Eintrag.
     delivered_to_client: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     sent_document: Mapped["SentDocument | None"] = relationship(foreign_keys=[sent_document_id])

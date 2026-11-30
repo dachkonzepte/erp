@@ -2849,3 +2849,18 @@ ergänzt: bei 1280 px mit 3 Wochen 56 px je Tag, kein Chip gekürzt, der Kran nu
 Neu: `tests/test_v695_geraet_endzahl.py` (in node mit dem Code der Seite: elf Fälle aus Name, Art und Zeitraum; der Chip mit der Zahl und dem Namen im title).
 `scripts/klicktest_plantafel_auftraege.py` ergänzt: bei 1440 px mit 2 Wochen die Geräte „202“, „204“, „Kr“, Personen zwei Zeichen. Gegenproben: Archiv
 `gegenproben-geraete.md`, „1.9.295“.
+
+## Test des Kran-Abgleichs beim Betrieb (30.11.2026, nachgetragen mit 1.11.55)
+
+Der Betrieb hat den Abgleich der Plantafel mit dem Kalender des Krans (Gerät mit Postfach `kran@`) auf dem Server getestet:
+
+- Outlook → ERP: ein Termin im Kran-Kalender erscheint mit dem nächsten Lauf des Abgleichs (Cron, Festlegung 1.9.161 Nr. 1).
+- ERP → Outlook: ein Einsatz mit dem Kran steht sofort beim Speichern im Kran-Kalender, auch „vorläufig“ (mit „vorläufig:“ vor dem Titel und dem Hinweis
+  „Aus der Plantafel – bitte dort ändern …“ im Text).
+- Löschen in beide Richtungen in Ordnung; beim Planen die Warnung „Gerät doppelt“ für einen Termin am Kran in Ordnung.
+- Ursache des Fehlers vom 28.11.2026: `kran@` war noch nicht Mitglied der Gruppe `ERP-Zugriff` (Regel 17 -- Graph antwortet dann 403, das Postfach ist nicht
+  freigegeben).
+
+Zwei Wünsche aus diesem Test, nur als Befund (nichts gebaut): Kranvermietung mit Uhrzeit von–bis und Kran vorauswählen; ein Einsatz auch im Kalender einer
+eingeteilten Person mit eigenem Postfach. Befund mit Vorschlägen und Fragen: `bildgrundlage/befund_kran_kalender_c0c77f00.txt` (nach der Bestätigung im Archiv
+der Berichte).

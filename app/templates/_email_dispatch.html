@@ -235,6 +235,8 @@ function _dhRow(d, containerId, canRecord, mitDokument = false) {
   if (d.resolved) extra += `<div class="dh-note">Von Hand geklärt · ${_dhEsc(d.resolved_by_name)}, ${_dhLocal(d.resolved_at_local)}: ${_dhEsc(d.resolution_note)}</div>`;
   if (d.status === 'fehlgeschlagen' && d.error_class) extra += `<div class="dh-muted">${_dhEsc(d.error_class)}${d.error_code ? ' · ' + _dhEsc(d.error_code) : ''}</div>`;
   if (d.stuck) extra += '<div class="dh-muted">Ausgang unklar – im Versandprotokoll klären.</div>';
+  // Seit 1.11.55 (N2): eine Mahnung per E-Mail an eine andere Adresse als die des Kunden (beim Versand festgehalten) zählt nicht als Zugang.
+  if (!d.manual && d.delivered_to_client === false) extra += '<div class="dh-warn" data-nicht-an-kunden>Nicht an die Adresse des Kunden aus dem Kundenstamm – zählt nicht als Zugang.</div>';
   // Seit 1.8.40: beim Versand festgehaltene Empfangsvollmachten (Brief an den Auftraggeber).
   for (const a of d.authorizations || []) {
     extra += `<div class="dh-muted">Empfangsbevollmächtigt: ${_dhEsc(a.contact_name)} (${_dhEsc(a.role_label)})${a.recipient_email ? '' : ' – ohne E-Mail'} – `
