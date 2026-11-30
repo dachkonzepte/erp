@@ -538,12 +538,15 @@ class Kandidat:
     gruppe: tuple | None = None  # nur die jüngste Fassung einer Gruppe gilt (Angebot, Auftragsbestätigung, Vertrag je Dokument; Abnahmeprotokoll je Checkliste)
 
 
-def _an_den_kunden(d, email: str | None) -> bool:
-    """Ging dieser Versand an den Kunden? Nachgetragen: an den Auftraggeber (delivered_to_client); per Mail: seine Adresse steht unter An (P2-4)."""
-    from .email_dispatch import MANUAL_CHANNELS, parse_recipients
+def _an_den_kunden(d, email: str | None, ergebnis, mit_vollmacht: bool) -> bool:
+    """Ging dieser Versand an den Kunden? Seit 1.11.58 (Entscheidung F2, 30.11.2026) dieselbe Zugangsregel wie für Mahnung und Rechnung
+    (app/email_dispatch.py::zugang_am(): Vermerk und Vollmacht beim Versand festgehalten, eine andere Adresse ab „Empfang bestätigt“, nachgetragen an den
+    Auftraggeber, einen Empfangsbevollmächtigten oder ohne Empfängerauswahl). Eine Mail ohne Vermerk (vor 1.11.58) bleibt, wie sie war (P2-4): sie zählt,
+    wenn die Adresse aus „E-Mail“ des Kunden von heute unter An steht."""
+    from .email_dispatch import MANUAL_CHANNELS, parse_recipients, zugang_am
 
-    if d.channel in MANUAL_CHANNELS:
-        return d.delivered_to_client is True
+    if d.channel in MANUAL_CHANNELS or d.delivered_to_client is not None:
+        return zugang_am(d, ergebnis, mit_vollmacht) is not None
     if not email:
         return False
     try:
@@ -559,7 +562,7 @@ def _ablage(db: Session, kunde: Customer) -> tuple[list[Kandidat], list[dict], d
     from sqlalchemy import and_, or_
 
     from .email_dispatch import MANUAL_CHANNELS, dispatch_outcomes
-    from .models import EmailDispatch
+    from .models import DispatchAuthorization, EmailDispatch
 
     angebote = select(Quote.id).join(Project, Project.id == Quote.project_id).where(Project.customer_id == kunde.id)
     auftraege = select(Order.id).where(Order.customer_id == kunde.id)
@@ -572,6 +575,8 @@ def _ablage(db: Session, kunde: Customer) -> tuple[list[Kandidat], list[dict], d
             and_(SentDocument.document_type == "vertrag", SentDocument.document_id.in_(vertraege))))
         .order_by(EmailDispatch.created_at, EmailDispatch.id)).all()
     ergebnisse = dispatch_outcomes(db, [d.id for d, _s in zeilen])
+    vollmachten = set(db.scalars(select(DispatchAuthorization.dispatch_id).where(  # seit 1.11.58: festgehaltene Vollmachten, eine Abfrage
+        DispatchAuthorization.dispatch_id.in_([d.id for d, _s in zeilen])))) if zeilen else set()
     juengste: dict[tuple, tuple] = {}
     for d, s in zeilen:
         e = ergebnisse.get(d.id)
@@ -580,7 +585,7 @@ def _ablage(db: Session, kunde: Customer) -> tuple[list[Kandidat], list[dict], d
         juengste[(s.document_type, s.document_id)] = (d, s)  # aufsteigend sortiert: die letzte gewinnt
     liste, vorschlaege_ = [], []
     for gruppe, (d, s) in juengste.items():
-        if _an_den_kunden(d, kunde.email):
+        if _an_den_kunden(d, kunde.email, ergebnisse.get(d.id), d.id in vollmachten):
             liste.append(Kandidat("sent_documents", s.id, s.document_type, gruppe))
         else:
             vorschlaege_.append({"quelle": "sent_documents", "quelle_id": s.id, "art": s.document_type, "am": _tag(d.finished_at or d.created_at),

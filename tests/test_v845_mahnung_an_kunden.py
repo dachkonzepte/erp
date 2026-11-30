@@ -64,8 +64,9 @@ def _senden(db, reminder, an, cc=None):
 
 # --- Regel ---------------------------------------------------------------------------------------------------------------------
 
-def test_mahnung_und_seit_1_11_57_rechnung_sind_an_den_kunden_gebunden():
-    assert set(NUR_AN_DEN_KUNDEN) == {"mahnung", "rechnung"}  # bis 1.11.56 nur die Mahnung
+def test_an_den_kunden_gebundene_dokumentarten():
+    # bis 1.11.56 nur die Mahnung, 1.11.57 dazu die Rechnung, seit 1.11.58 Angebot, Auftragsbestätigung und Vertrag (Freigabe im Kundenportal)
+    assert set(NUR_AN_DEN_KUNDEN) == {"mahnung", "rechnung", "angebot", "auftrag", "vertrag"}
 
 
 @pytest.mark.parametrize("kunde, an, erwartet", [
@@ -198,20 +199,20 @@ def test_nachgetragene_zustellung_unveraendert(an_den_auftraggeber, erreicht):
 
 
 def test_andere_dokumentarten_wie_bisher():
-    """Die Auftragsbestätigung: eine Mail an eine andere Adresse kommt wie bisher an. Bis 1.11.56 prüfte der Test die Rechnung -- seit 1.11.57 gilt für
-    sie dieselbe Regel wie für die Mahnung (tests/test_v847_zugang_rechnung.py)."""
-    from app.orders import send_order_email
+    """Eine Checkliste: eine Mail an eine andere Adresse kommt wie bisher an (kein Vermerk). Bis 1.11.56 prüfte der Test die Rechnung, 1.11.57 die
+    Auftragsbestätigung -- seit 1.11.57 bzw. 1.11.58 gilt für sie dieselbe Regel wie für die Mahnung (test_v847, test_v848)."""
+    from types import SimpleNamespace
+
+    from app.email_dispatch import dispatch_email
 
     db = db_session()
     _smtp(db)
-    invoice = make_sent_overdue_invoice(db)
-    invoice_customer(invoice).email = KUNDE
-    db.commit()
     with _postausgang():
-        send_order_email(db, invoice.order, to_email=ANDERE)
-    d = db.scalars(select(EmailDispatch).where(EmailDispatch.document_type == "auftrag")).one()
+        dispatch_email(db, dispatch_key="checkliste-test-0001", document_type="checkliste", document_id=1, document_number="1",
+                       to=ANDERE, cc=None, subject="Checkliste", body_text="Anbei.")
+    d = db.scalars(select(EmailDispatch).where(EmailDispatch.document_type == "checkliste")).one()
     assert d.delivered_to_client is None
-    assert invoice.order.id in document_reached_on(db, "auftrag", [invoice.order])
+    assert 1 in document_reached_on(db, "checkliste", [SimpleNamespace(id=1, email_sent_at=None)])
 
 
 # --- Was daran hängt -----------------------------------------------------------------------------------------------------------

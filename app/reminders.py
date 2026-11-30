@@ -194,6 +194,16 @@ def deadline_of(reminder: Reminder, levels: dict[int, ReminderLevel]) -> date:
     return reminder.reminder_date + timedelta(days=cfg.days_after_previous_step if cfg is not None else 0)
 
 
+def frist_ab_zugang(reminder: Reminder, levels: dict[int, ReminderLevel], zugang: date | None) -> date:
+    """Seit 1.11.58 (Entscheidung F1, 30.11.2026): bis wann die Frist dieser Mahnung für die nächste Stufe läuft -- das gedruckte Fristende
+    (deadline_of(), unverändert auf der Mahnung), aber frühestens die volle Frist ab dem Zugang: so viele Tage nach dem Zugang, wie zwischen Mahndatum und
+    gedrucktem Fristende liegen. Ging sie am Mahndatum hinaus, ist beides gleich. zugang: der Tag aus reached_map()."""
+    gedruckt = deadline_of(reminder, levels)
+    if zugang is None or reminder.reminder_date is None:
+        return gedruckt
+    return max(gedruckt, zugang + (gedruckt - reminder.reminder_date))
+
+
 def payment_days(reminder: Reminder, levels: dict[int, ReminderLevel]) -> int:
     """Zahlungsfrist eines Entwurfs in Tagen: der Abstand von Frist und Mahndatum; fehlt die Frist (Altbestand), die Tage
     seiner Stufe."""
@@ -265,7 +275,7 @@ def replaces_info(db: Session, reminders: list[Reminder]) -> list[dict]:
 
 def _step(invoice: Invoice, levels: dict[int, ReminderLevel], reached: dict[int, date]) -> dict:
     """Aktuelle Stufe (höchste erreichte -- seit 1.8.80 nur eine versendete oder zugestellte Mahnung), ihre letzte Mahnung,
-    nächste aktive Stufe und ab wann sie möglich ist."""
+    nächste aktive Stufe und ab wann sie möglich ist -- seit 1.11.58 frühestens nach der vollen Frist ab dem Zugang der letzten (frist_ab_zugang())."""
     sent = [r for r in _finalized(invoice) if r.id in reached]
     current = max((r.level for r in sent), default=0)
     last = max((r for r in sent if r.level == current), key=lambda r: (r.reminder_date, r.id)) if current else None
@@ -275,7 +285,7 @@ def _step(invoice: Invoice, levels: dict[int, ReminderLevel], reached: dict[int,
     elif last is None:
         next_due_on = invoice.due_date + timedelta(days=1)
     else:
-        next_due_on = deadline_of(last, levels) + timedelta(days=1)
+        next_due_on = frist_ab_zugang(last, levels, reached.get(last.id)) + timedelta(days=1)
     return {"current_level": current, "last": last, "next_level": next_level, "next_due_on": next_due_on}
 
 
@@ -322,7 +332,8 @@ def create_block_reason(db: Session, invoice: Invoice, *, state=_UNSET, levels: 
     if other is not None:
         return (f"Zu dieser Rechnung besteht schon ein Mahnungsentwurf ({_label(levels, other.level)}) -- erst festschreiben "
                 "oder löschen.")
-    step = _step(invoice, levels, _reached_of(db, invoice, reached))
+    reached = _reached_of(db, invoice, reached)
+    step = _step(invoice, levels, reached)
     if step["next_level"] is None:
         if step["last"] is None:
             return "Keine Mahnstufe ist aktiv (Einstellungen → Mahnstufen)."
@@ -336,8 +347,13 @@ def create_block_reason(db: Session, invoice: Invoice, *, state=_UNSET, levels: 
         return f"Nur die nächste Stufe ist möglich: {_label(levels, step['next_level'])}."
     if today < step["next_due_on"]:
         last = step["last"]
+        gedruckt, ende = deadline_of(last, levels), step["next_due_on"] - timedelta(days=1)
+        # seit 1.11.58: später zugegangen -- die volle Frist ab dem Zugang (frist_ab_zugang())
+        frist = (f"läuft bis zum {_de(gedruckt)}" if ende == gedruckt else
+                 f"endet laut Mahnung am {_de(gedruckt)}, ab dem Zugang am {_de(reached[last.id])} läuft die volle Frist von "
+                 f"{(gedruckt - last.reminder_date).days} Tagen bis zum {_de(ende)}")
         return (f"Die {_label(levels, step['next_level'])} ist erst ab dem {_de(step['next_due_on'])} möglich -- die Frist der "
-                f"{_label(levels, last.level)} {last.reminder_number or ''} läuft bis zum {_de(deadline_of(last, levels))}.")
+                f"{_label(levels, last.level)} {last.reminder_number or ''} {frist}.")
     return None
 
 

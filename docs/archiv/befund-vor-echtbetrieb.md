@@ -4948,3 +4948,12 @@ Festgehalten, nicht gebaut; vor dem Echtbetrieb zu entscheiden bzw. zu bauen.
 - **„Abschließen ohne Rechnung“** (13.10.2026, siehe "Entscheidungen Rechnungen", Ergänzung nach Nachfrage 10 zu 1.8.95): für einen
   Auftrag ohne Rechnung -- nur Büro, nur solange keine Rechnung existiert, mit Pflichtbegründung und Hinweis auf nicht abgerechnete
   Stunden.
+
+## Arbeitsliste (seit 30.11.2026)
+
+Kleine Punkte, festgehalten, nicht gebaut -- bei Gelegenheit oder auf Vorgabe des Betriebs.
+
+- **N3 Versandverlauf rollt seitlich** (Nebenbefund 1.11.57, 30.11.2026): auf der Rechnungsseite steht der Versandverlauf in der schmalen rechten Spalte; eine
+  lange Adresse unter An (über rund 20 Zeichen, ohne Umbruch) macht die Zeile breiter als die Spalte -- die Spalte rollt seitlich, das Kennzeichen „Gesendet“ ist
+  angeschnitten. Die Adresse bestimmt die Breite (schon vor 1.11.57 so). Weg z. B.: Adressen im Versandverlauf umbrechen lassen (`overflow-wrap:anywhere`) oder
+  das Kennzeichen unter die Zeile.

@@ -655,7 +655,8 @@ def _authorized_snapshot(db: Session, dispatch: EmailDispatch, *, kind: str, che
                   if a.strip()}
     for p in participant_rows(db, project_id):
         info = participant_info(p)
-        if not info["authorized"] or not info["email"] or info["email"].lower() not in recipients:
+        # Seit 1.11.58: ein archivierter Beteiligter zählt nicht als empfangsbevollmächtigt (Entscheidung 30.11.2026).
+        if not info["authorized"] or info["archived"] or not info["email"] or info["email"].lower() not in recipients:
             continue
         freeze_authorization(db, dispatch, p, recipient_email=info["email"], user_id=user_id, user_name=user_name)
     db.flush()

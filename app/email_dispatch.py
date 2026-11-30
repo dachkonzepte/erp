@@ -46,7 +46,9 @@ eine Adresse des Kunden aus dem Kundenstamm stand (delivered_to_client); eine Ma
 (reached_client()) -- die Mahnstufe ist damit nicht erreicht. Seit 1.11.56 (Entscheidung 30.11.2026): auch „E-Mail 2“ des Kunden; steht ein
 empfangsbevollmächtigter Beteiligter des Projekts unter An, wird seine Vollmacht wie bei der nachgetragenen Zustellung festgehalten und die Mail
 zählt; eine Mail an eine andere Adresse zählt ab „Empfang bestätigt“ (zugang_am()). CC zählt nie. Seit 1.11.57 dieselbe Regel für die Rechnung
-(auch ihren Storno) -- ihr Zugang zählt für die 30-Tage-Regel des Verzugsbeginns und die Freigabe im Kundenportal.
+(auch ihren Storno) -- ihr Zugang zählt für die 30-Tage-Regel des Verzugsbeginns und die Freigabe im Kundenportal. Seit 1.11.58 auch für Angebot,
+Auftragsbestätigung und Vertrag (ihr Zugang zählt für die Freigabe im Kundenportal), und ein archivierter Beteiligter zählt nicht als empfangsbevollmächtigt
+-- weder per E-Mail noch bei der nachgetragenen Zustellung (Stand beim Versand bzw. Nachtragen; eine festgehaltene Vollmacht bleibt).
 
 Regel 18: im Protokoll stehen Empfänger und Betreff (vom Betreiber für den Nachweis verlangt), nie
 der Mailtext und nie der Fehlertext -- vom Fehler nur Klassenname und Code (HTTP-Status bzw.
@@ -99,7 +101,8 @@ NUR_PORTAL_HTML = "Als HTML gehen nur die Mails des Kundenportals, und die nur a
 # Eintrag, eine spätere Änderung im Kundenstamm ändert nichts. Eine Mail an eine andere Adresse zählt in reached_client() nicht.
 # Seit 1.11.56 (Entscheidung 30.11.2026): je Art die Funktion, die zum Dokument die Felder „E-Mail“ und „E-Mail 2“ des Kunden und das Projekt liefert
 # (Zugangsadressen) -- die empfangsbevollmächtigten Beteiligten dieses Projekts zählen unter An wie bei der nachgetragenen Zustellung (Vollmacht beim Versand
-# festgehalten, DispatchAuthorization). Seit 1.11.57 auch die Rechnung (samt Storno, Art „rechnung“).
+# festgehalten, DispatchAuthorization). Seit 1.11.57 auch die Rechnung (samt Storno, Art „rechnung“), seit 1.11.58 Angebot, Auftragsbestätigung und
+# Vertrag (für die Freigabe im Kundenportal, Entscheidung F2 vom 30.11.2026).
 NUR_AN_DEN_KUNDEN: dict[str, Callable[[Session, int | None], "Zugangsadressen"]] = {}
 DISPATCH_ENTITY_TYPE = "Versand"  # Änderungshistorie (app/audit.py) für die Klärung eines Eintrags
 # Versandergebnis (seit 1.8.41, record_dispatch_outcome())
@@ -221,6 +224,10 @@ class Zugangsadressen:
     project_id: int | None = None
 
 
+def _zugang(kunde, project_id: int | None) -> Zugangsadressen:
+    return Zugangsadressen(kunde=(kunde.email, kunde.email_2) if kunde is not None else (), project_id=project_id)
+
+
 def zugang_der_rechnung(invoice) -> Zugangsadressen:
     """Rechnung und Mahnung: der Kunde der Rechnung (app/invoices.py::invoice_customer(), der beim Festschreiben festgehaltene) und das Projekt ihres
     Auftrags."""
@@ -228,10 +235,39 @@ def zugang_der_rechnung(invoice) -> Zugangsadressen:
 
     if invoice is None:
         return Zugangsadressen()
-    kunde = invoice_customer(invoice)
     order = invoice.order
-    return Zugangsadressen(kunde=(kunde.email, kunde.email_2) if kunde is not None else (),
-                           project_id=order.project_id if order is not None else None)
+    return _zugang(invoice_customer(invoice), order.project_id if order is not None else None)
+
+
+def zugang_des_auftrags(order) -> Zugangsadressen:
+    """Seit 1.11.58: Auftragsbestätigung und Vertrag -- der Kunde des Auftrags (Vertragspartner, Order.customer; ohne ihn der des Projekts) und sein
+    Projekt."""
+    if order is None:
+        return Zugangsadressen()
+    kunde = order.customer or (order.project.customer if order.project is not None else None)
+    return _zugang(kunde, order.project_id)
+
+
+def _zugang_angebot(db: Session, quote_id: int | None) -> Zugangsadressen:
+    from .models import Quote
+
+    quote = db.get(Quote, quote_id) if quote_id is not None else None
+    if quote is None:
+        return Zugangsadressen()
+    return _zugang(quote.project.customer if quote.project is not None else None, quote.project_id)
+
+
+def _zugang_auftrag(db: Session, order_id: int | None) -> Zugangsadressen:
+    from .models import Order
+
+    return zugang_des_auftrags(db.get(Order, order_id) if order_id is not None else None)
+
+
+def _zugang_vertrag(db: Session, contract_id: int | None) -> Zugangsadressen:
+    from .models import OrderContract
+
+    contract = db.get(OrderContract, contract_id) if contract_id is not None else None
+    return zugang_des_auftrags(contract.order if contract is not None else None)
 
 
 def _zugang_mahnung(db: Session, reminder_id: int | None) -> Zugangsadressen:
@@ -251,12 +287,16 @@ def _zugang_rechnung(db: Session, invoice_id: int | None) -> Zugangsadressen:
 
 
 NUR_AN_DEN_KUNDEN["rechnung"] = _zugang_rechnung  # seit 1.11.57 (Entscheidung 30.11.2026, F1 aus 1.11.55)
+# Seit 1.11.58 (Entscheidung F2, 30.11.2026): ihr Zugang zählt für die automatische Freigabe im Kundenportal (app/portal_freigaben.py::_ablage()).
+NUR_AN_DEN_KUNDEN["angebot"] = _zugang_angebot
+NUR_AN_DEN_KUNDEN["auftrag"] = _zugang_auftrag
+NUR_AN_DEN_KUNDEN["vertrag"] = _zugang_vertrag
 
 
 def bevollmaechtigte(db: Session, project_ids) -> dict[int, list[tuple[ProjectParticipant, list[str]]]]:
     """Die empfangsbevollmächtigten Beteiligten dieser Projekte (authorized_recipient) mit ihren Adressen von heute (Adressbuch bzw. Stammsatz, wie
-    app/project_participants.py::participant_info()) -- auch archivierte Kontakte, wie bei der nachgetragenen Zustellung (seit 1.11.56). Eine Abfrage
-    samt Kontakten; ein Beteiligter ohne gültige Adresse fehlt."""
+    app/project_participants.py::participant_info()) -- seit 1.11.58 ohne archivierte Kontakte (Entscheidung 30.11.2026; 1.11.56 zählte sie mit). Eine
+    Abfrage samt Kontakten; ein Beteiligter ohne gültige Adresse fehlt."""
     from sqlalchemy.orm import selectinload
 
     from .contacts import contact_values
@@ -272,6 +312,8 @@ def bevollmaechtigte(db: Session, project_ids) -> dict[int, list[tuple[ProjectPa
         .order_by(ProjectParticipant.project_id, ProjectParticipant.id)).all()
     result: dict[int, list[tuple[ProjectParticipant, list[str]]]] = {}
     for p in rows:
+        if p.contact.archived:  # seit 1.11.58: archiviert zählt nicht als empfangsbevollmächtigt
+            continue
         adressen = adressen_der_felder(contact_values(p.contact)["email"])
         if adressen:
             result.setdefault(p.project_id, []).append((p, adressen))
@@ -694,7 +736,8 @@ def record_manual_delivery(
     dazu weiterhin die freie Angabe recipient. Die Empfänger stehen als Text im Eintrag ("Name (Rolle)"),
     delivered_to_client hält fest, ob der Auftraggeber dabei war (leer, wenn niemand gewählt wurde -- wie vor
     1.8.41). Je gewähltem empfangsbevollmächtigtem Beteiligten wird seine Vollmacht in derselben Transaktion
-    eingefroren (freeze_authorization(), auch ohne E-Mail-Adresse)."""
+    eingefroren (freeze_authorization(), auch ohne E-Mail-Adresse) -- seit 1.11.58 nicht bei einem archivierten Kontakt: er zählt nicht als
+    empfangsbevollmächtigt (Entscheidung 30.11.2026, Stand beim Nachtragen)."""
     from .berlin_time import berlin_today
     from .dispatch_documents import dispatch_document
     from .sent_documents import ArchiveFileError
@@ -788,7 +831,7 @@ def record_manual_delivery(
         db.rollback()
         return _existing(db, key, document_type, document_id)
     for participant in chosen:
-        if participant.authorized_recipient:
+        if participant.authorized_recipient and not participant.contact.archived:  # seit 1.11.58: archiviert zählt nicht
             freeze_authorization(db, dispatch, participant, recipient_email=None, user_id=user_id, user_name=user_name)
     db.flush()
     db.commit()

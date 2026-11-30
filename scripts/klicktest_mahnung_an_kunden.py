@@ -2,7 +2,8 @@
 bestätigt“, docs/archiv/zahlungen.md).
 
 Befüllt: ein Kunde mit E-Mail kunde@klicktest.example und E-Mail 2 zweite@klicktest.example, am Projekt die Hausverwaltung Klicktest
-(empfangsbevollmächtigt, hv@klicktest.example, ohne hinterlegte Vollmacht); drei überfällige Abschlagsrechnungen A, B, C, je ihre 1. Mahnung festgeschrieben,
+(empfangsbevollmächtigt, hv@klicktest.example, ohne hinterlegte Vollmacht) und seit 1.11.58 die archivierte Hausverwaltung Alt (empfangsbevollmächtigt,
+alt@klicktest.example -- zählt nicht); drei überfällige Abschlagsrechnungen A, B, C, je ihre 1. Mahnung festgeschrieben,
 nie hinausgegangen; SMTP an einen Empfänger im Skript (es verlässt keine Mail den Rechner, Handler aus scripts/klicktest_versandprotokoll.py).
 
     Mahnwesen A     An auf eine andere Adresse -> Rückfrage nennt die drei Adressen, die zählen; Nein -> keine Mail, kein Eintrag. Ja -> Mail an die andere
@@ -13,7 +14,8 @@ nie hinausgegangen; SMTP an einen Empfänger im Skript (es verlässt keine Mail 
                     dem bestätigten Empfang (Datum)“.
     Mahnwesen B     An = „Zwei <ZWEITE@…>“ (E-Mail 2 in anderer Schreibweise mit Namen) -> keine Rückfrage, hinausgegangen.
     Mahnwesen C     An = die Hausverwaltung -> keine Rückfrage, hinausgegangen; Versandverlauf nennt sie als empfangsbevollmächtigt, kein Hinweis
-                    „nicht an …“. Rechnung C: „Erreicht: Stufe 1“.
+                    „nicht an …“; „Zustellung nachtragen“ nennt die archivierte Hausverwaltung Alt „archiviert – zählt nicht als empfangsbevollmächtigt“
+                    (seit 1.11.58; die Rückfrage bei A nennt sie nicht). Rechnung C: „Erreicht: Stufe 1“.
     412 px dunkel   Mahnwesen ohne waagrechten Überlauf.
 
 AUFRUF (aus dem Projektordner):
@@ -69,9 +71,13 @@ def befuellen(db, k):
     db.add(QuoteItem(quote_id=quote.id, position_number="1", short_text="Eindecken", quantity=Decimal("10"), unit="m2",
                      unit_price=Decimal("500")))
     hv = Contact(kind="firma", company_name="Hausverwaltung Klicktest", email="hv@klicktest.example")
-    db.add(hv)
+    alt = Contact(kind="firma", company_name="Hausverwaltung Alt", email="alt@klicktest.example")
+    db.add_all([hv, alt])
     db.commit()
     add_participant(db, projekt, hv, role="hausverwaltung", authorized_recipient=True)
+    add_participant(db, projekt, alt, role="hausverwaltung", authorized_recipient=True)
+    alt.archived = True  # seit 1.11.58: archiviert -- zählt nicht als empfangsbevollmächtigt
+    db.commit()
     order = create_order_from_quote(db, quote.id, order_date=date(2026, 9, 1), execution_start=None, execution_end=None,
                                     caseworker_employee_id=None, project_manager_employee_id=None, payment_terms=None, remarks=None)
     mahnungen = {}
@@ -206,6 +212,12 @@ async def _pruefen(tab, seed, p):
     p.pruefe("Hausverwaltung: Versandverlauf nennt die Empfangsvollmacht, kein Hinweis",
              ["Empfangsbevollmächtigt: Hausverwaltung Klicktest (Hausverwaltung) – Keine Vollmacht hinterlegt." in verlauf,
               await tab.js(f"document.querySelectorAll('#dh{mc} [data-nicht-an-kunden]').length")], [True, 0])
+    await tab.js(f"document.getElementById('dh{mc}-toggle').click(); true")
+    await tab.warten(f"document.querySelectorAll('#dh{mc}-form .dh-check').length===3")
+    empfaenger = await tab.js(f"[...document.querySelectorAll('#dh{mc}-form .dh-check')].map(l=>l.textContent)") or []
+    p.pruefe("Zustellung nachtragen: die archivierte Hausverwaltung zählt nicht (seit 1.11.58)",
+             [any("Hausverwaltung Alt" in z and "archiviert – zählt nicht als empfangsbevollmächtigt" in z for z in empfaenger),
+              any("Hausverwaltung Klicktest" in z and "empfangsbevollmächtigt – keine Vollmacht hinterlegt" in z for z in empfaenger)], [True, True])
     await tab.js(f"document.getElementById('dh{mc}').scrollIntoView({{block:'center'}})")
     await tab.bild("hausverwaltung_mahnwesen")
     await tab.oeffnen(f"/invoices/{c['rechnung']}", INVOICE_READY)

@@ -362,7 +362,9 @@ async function loadDeliveryRecipients(containerId, type, id) {
       let html = '<span class="dh-muted" style="font-weight:600">Empfänger</span>';
       if (data.client) html += `<label class="dh-check"><input type="checkbox" id="${_dhEsc(containerId)}-client" checked><span><b>${_dhEsc(data.client.name)}</b> – Auftraggeber${data.client.address ? `<span class="dh-muted">${_dhEsc(data.client.address)}</span>` : ''}</span></label>`;
       for (const p of data.participants) {
-        const poa = p.authorized ? (p.has_poa ? 'empfangsbevollmächtigt – die Vollmacht wird festgehalten' : 'empfangsbevollmächtigt – keine Vollmacht hinterlegt') : 'Kopie';
+        // Seit 1.11.58: ein archivierter Beteiligter zählt nicht als empfangsbevollmächtigt (die Vollmacht wird nicht festgehalten).
+        const poa = p.authorized && p.archived ? 'archiviert – zählt nicht als empfangsbevollmächtigt'
+          : p.authorized ? (p.has_poa ? 'empfangsbevollmächtigt – die Vollmacht wird festgehalten' : 'empfangsbevollmächtigt – keine Vollmacht hinterlegt') : 'Kopie';
         html += `<label class="dh-check"><input type="checkbox" class="${_dhEsc(containerId)}-participant" value="${Number(p.participant_id)}" data-authorized="${p.authorized ? '1' : ''}"><span><b>${_dhEsc(p.name)}</b> (${_dhEsc(p.role_label)})${p.archived ? ' · archiviert' : ''}<span class="dh-muted">${_dhEsc(poa)}${p.email ? '' : ' · ohne E-Mail'}</span></span></label>`;
       }
       box.innerHTML = html;

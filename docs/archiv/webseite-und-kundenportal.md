@@ -4900,3 +4900,11 @@ Bis hierhin standen die Fragen an den Rechtsberater verstreut in den Abschnitten
   beim Versand festgehalten); (c) eine Mail an eine andere Adresse, deren Empfang das Büro bestätigt (Datum, Notiz, optional Beleg) -- als Zugang ab dem
   bestätigten Tag? CC zählt nie. Für die Mahnung hängen Mahnstufe, Folgestufe und Verzugsbeginn daran, für die Rechnung die 30-Tage-Regel (§ 286 Abs. 3 BGB).
   -- `docs/archiv/zahlungen.md`, „Umsetzung 1.11.56“ und „Umsetzung 1.11.57“.
+
+## Automatische Freigabe von Angebot, Auftragsbestätigung und Vertrag nach der Zugangsregel (1.11.58)
+
+Entscheidung des Betriebs vom 30.11.2026 (F2 zu 1.11.57): die Regel B4.3 gibt Angebot, Auftragsbestätigung und Vertrag (je die zuletzt versendete Fassung) nach
+derselben Zugangsregel frei wie Mahnung und Rechnung (`app/email_dispatch.py::zugang_am()`, über `app/portal_freigaben.py::_an_den_kunden()`): per E-Mail an
+„E-Mail“ oder „E-Mail 2“ des Kunden oder einen Empfangsbevollmächtigten (nicht archiviert, Vollmacht beim Versand festgehalten), nachgetragen an den
+Auftraggeber, einen Empfangsbevollmächtigten oder ohne Empfängerauswahl, sonst ab „Empfang bestätigt“; sonst bleibt es ein Vorschlag. Mails von vor 1.11.58
+(ohne Vermerk) bleiben, wie sie waren (P2-4: „E-Mail“ von heute unter An). Einzelheiten: `docs/archiv/zahlungen.md`, „Umsetzung 1.11.58“.

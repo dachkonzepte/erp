@@ -1308,3 +1308,117 @@ Baustein in node, Aufbau der Rechnungsseite. Neu `scripts/klicktest_rechnung_an_
 
 Ohne eigene Gegenprobe: Festlegung 4 (nachgetragene Zustellung unverändert -- dieselbe Funktion wie 1.11.56, Gegenprobe G9 dort) und 7 (andere
 Dokumentarten unverändert, Bauweise; geprüft in `test_v845::test_andere_dokumentarten_wie_bisher`).
+
+### Antworten des Betriebs zu 1.11.55, 1.11.56 und 1.11.57 (30.11.2026)
+
+- Nachtrag 1.11.55: eingespielt (3f9dbe17 -> 17c20aea, Einheiten und Rechte in Ordnung). Die Prüfabfrage ergab „0|“ -- keine Mails von Mahnungen im
+  Bestand, nichts zu entscheiden. Die leere zweite Spalte: in der Prüfabfrage von 1.11.55 zählte SUM ohne COALESCE; die angepassten von 1.11.56 und 1.11.57
+  zählen mit COALESCE(…, 0) (gegen eine leere Datenbank geprüft: „0|0“).
+- 1.11.56 und 1.11.57 geprüft und eingespielt (das Ergebnis der Prüfabfragen reicht der Betrieb nach). **Bestätigt:** 1.11.56-1 bis -12 und 1.11.57-1 bis -7,
+  mit der Änderung zu 1.11.56-2 unten.
+- F1 (Nebenbefund N1 aus 1.11.56): die nächste Mahnstufe wird frühestens fällig, wenn ab dem Zugang die volle Frist abgelaufen ist; das gedruckte Fristende
+  der Mahnung bleibt.
+- F2 (Nebenbefund N2 aus 1.11.57): die automatische Freigabe im Portal für Angebot, Auftragsbestätigung und Vertrag folgt derselben Zugangsregel wie Mahnung
+  und Rechnung.
+- Neu: ein archivierter Beteiligter zählt nicht als empfangsbevollmächtigt -- per E-Mail und bei der nachgetragenen Zustellung (ändert 1.11.56-2 und die Regel
+  aus 1.8.41). Maßgeblich ist der Stand beim Versand bzw. beim Nachtragen; späteres Archivieren ändert keinen festgehaltenen Zugang. Bestand mit einer
+  Prüfabfrage zählen.
+- N3 (Versandverlauf rollt seitlich) in die Arbeitsliste (`docs/archiv/befund-vor-echtbetrieb.md`, „Arbeitsliste“).
+
+Gebaut als 1.11.58 (unten).
+
+## Umsetzung 1.11.58: Frist ab dem Zugang, Portal nach der Zugangsregel, archivierte Beteiligte zählen nicht
+
+### Befund (Stand d801971f)
+
+- **Frist:** die nächste Stufe rechnete ab dem gedruckten Fristende der zuletzt hinausgegangenen Mahnung (`app/reminders.py::_step()`: `deadline_of(last)`,
+  gesetzt beim Festschreiben ab dem Mahndatum) -- unabhängig davon, wann sie zuging. Daran hängen „zur Mahnung fällig“, der Status der Rechnung („Nächste …
+  ab“), der Grund beim Anlegen (`create_block_reason()`) und der Hinweis „Bitte eine neue Mahnung anlegen … ab“ (`_new_reminder_hint()`); alle lesen
+  `next_due_on` aus `_step()`. Das gedruckte Fristende (`Reminder.new_due_date`) steht auf der Mahnung und im PDF.
+- **Portal:** `app/portal_freigaben.py::_ablage()` gab Angebot, Auftragsbestätigung und Vertrag (je die zuletzt versendete Fassung) nur frei, wenn per E-Mail
+  das Feld „E-Mail“ des Kunden von heute unter An stand oder nachgetragen an den Auftraggeber -- sonst ein Vorschlag. Für diese drei Arten hielt der Versand
+  keinen Vermerk und keine Vollmacht fest (nicht in `NUR_AN_DEN_KUNDEN`). Versand: `send_quote_email()`, `send_order_email()`, Vertrag in
+  `app/contract_versions.py` (Dokument-ID = `OrderContract.id`).
+- **Archivierte Beteiligte:** `bevollmaechtigte()` (1.11.56) zählte auch archivierte Kontakte; `record_manual_delivery()` hielt seit 1.8.41 die Vollmacht
+  jedes gewählten Empfangsbevollmächtigten fest, auch archiviert; ebenso die Briefe der Anzeigen (`app/notice_letters.py::_authorized_snapshot()`). Am Kontakt
+  steht `archived` und seit dem Archivieren `archived_at`; `DispatchAuthorization.participant_id` hat keinen Fremdschlüssel (ein entfernter Beteiligter ist
+  nicht mehr zuzuordnen).
+
+### Was gebaut ist
+
+- `app/reminders.py::frist_ab_zugang()`: gedrucktes Fristende, aber frühestens Zugang + (Fristende − Mahndatum); `_step()` rechnet `next_due_on` damit, der
+  Grund in `create_block_reason()` nennt bei spätem Zugang „endet laut Mahnung am …, ab dem Zugang am … läuft die volle Frist von N Tagen bis zum …“.
+- `app/email_dispatch.py`: `NUR_AN_DEN_KUNDEN` auch für „angebot“, „auftrag“, „vertrag“ (`_zugang_angebot()`, `zugang_des_auftrags()`: Kunde des Auftrags,
+  ohne ihn der des Projekts); `bevollmaechtigte()` ohne archivierte Kontakte; `record_manual_delivery()` hält für einen archivierten keine Vollmacht fest.
+  `app/notice_letters.py::_authorized_snapshot()` ebenso.
+- `app/portal_freigaben.py::_an_den_kunden()`: Vermerk vorhanden oder nachgetragen -> `zugang_am()` (mit dem Ergebnis und den festgehaltenen Vollmachten, eine
+  Abfrage); Mail ohne Vermerk -> wie bisher („E-Mail“ von heute unter An).
+- Oberfläche: „Zustellung nachtragen“ nennt einen archivierten Empfangsbevollmächtigten „archiviert – zählt nicht als empfangsbevollmächtigt“. Keine weitere
+  Änderung (der Status im Mahnwesen zeigt `next_due_on` vom Server).
+- Neu `scripts/pruefabfrage_archivierte_bevollmaechtigte.sql` (nur lesend). Keine Migration.
+
+### Festlegungen 1.11.58 (Bitte bestätigen)
+
+1. Die nächste Mahnstufe wird frühestens fällig, wenn ab dem Zugang der letzten hinausgegangenen Mahnung die volle Frist abgelaufen ist -- so viele Tage nach
+   dem Zugang wie zwischen Mahndatum und gedrucktem Fristende; ging sie am Mahndatum hinaus, ändert sich nichts.
+2. Das gedruckte Fristende bleibt (Mahnung, PDF, Liste); der Grund im Mahnwesen nennt bei spätem Zugang gedrucktes Ende, Zugang und das Ende der vollen Frist.
+3. Zugang ist der Tag, an dem die Mahnung beim Auftraggeber ankam (Versand an eine Zugangsadresse, Zustellung, bestätigter Empfang) -- auch eine Mail, die
+   Tage nach dem Festschreiben hinausgeht, schiebt die nächste Stufe.
+4. Angebot, Auftragsbestätigung und Vertrag tragen beim Versand per E-Mail denselben Vermerk wie Mahnung und Rechnung (E-Mail, E-Mail 2,
+   Empfangsbevollmächtigte mit festgehaltener Vollmacht, sonst kein Versand); ihr Zugang zählt nur für die automatische Freigabe im Kundenportal.
+5. Die automatische Freigabe von Angebot, Auftragsbestätigung und Vertrag folgt der Zugangsregel: an eine Zugangsadresse, nachgetragen an den Auftraggeber,
+   einen Empfangsbevollmächtigten oder ohne Empfängerauswahl, sonst ab „Empfang bestätigt“; sonst ein Vorschlag wie bisher.
+6. Mails von Angebot, Auftragsbestätigung und Vertrag von vor 1.11.58 (ohne Vermerk) bleiben im Portal, wie sie waren: Adresse aus „E-Mail“ von heute unter An.
+7. Beim Senden von Angebot, Auftragsbestätigung und Vertrag keine Rückfrage; der Versandverlauf nennt eine Mail an eine andere Adresse wie bei Mahnung und
+   Rechnung.
+8. Ein archivierter Beteiligter zählt nicht als empfangsbevollmächtigt -- per E-Mail, bei der nachgetragenen Zustellung und bei den Briefen der Anzeigen: seine
+   Vollmacht wird nicht festgehalten (ändert 1.11.56-2 und die Regel aus 1.8.41).
+9. Maßgeblich ist der Stand beim Versand bzw. Nachtragen; eine festgehaltene Vollmacht bleibt, späteres Archivieren ändert keinen Zugang.
+10. „Zustellung nachtragen“ zeigt einen archivierten Empfangsbevollmächtigten mit „archiviert – zählt nicht als empfangsbevollmächtigt“; die Rückfrage vor dem
+    Senden nennt ihn nicht.
+11. Die Prüfabfrage `scripts/pruefabfrage_archivierte_bevollmaechtigte.sql` zählt den Bestand (Vollmacht eines beim Versand schon archivierten Kontakts, davon
+    nur durch sie zugegangen) und ändert nichts.
+
+### Tests und Prüfung
+
+Neu `tests/test_v848_frist_portal_archiv.py` (19): Frist am Mahndatum wie bisher, später Zugang (Status, Grund, gesperrtes Anlegen, gedrucktes Ende bleibt),
+Mail nach dem Mahndatum, „Empfang bestätigt“; Zugangsadressen der drei Arten; Portal: Angebot an E-Mail 2, Auftrag an einen Empfangsbevollmächtigten,
+andere Adresse bis „Empfang bestätigt“, Bestand ohne Vermerk wie bisher, nachgetragen an einen Beteiligten mit und ohne Empfangsvollmacht; archivierte:
+nachgetragen, später archiviert, Rückfrage, Briefe, „Zustellung nachtragen“; Prüfabfrage unter SQLite und PostgreSQL (auch leer „0|0“), Portal gegen
+PostgreSQL. Klicktest `klicktest_mahnung_an_kunden.py` mit der archivierten Hausverwaltung Alt (31 Prüfungen): Rückfrage nennt sie nicht, „Zustellung
+nachtragen“ nennt sie „archiviert – zählt nicht als empfangsbevollmächtigt“.
+
+**Angepasste Erwartungen** (alt -> neu):
+
+- `test_v846::test_empfangsbevollmaechtigter_mit_archiviertem_kontakt_zaehlt_wie_bei_der_nachgetragenen_zustellung` -> `…_zaehlt_nicht`: Vollmacht
+  festgehalten und zugegangen -> keine Vollmacht, nicht zugegangen.
+- `test_v845::test_mahnung_und_seit_1_11_57_rechnung_sind_an_den_kunden_gebunden` -> `test_an_den_kunden_gebundene_dokumentarten`: `{"mahnung",
+  "rechnung"}` -> dazu „angebot“, „auftrag“, „vertrag“.
+- `test_v845::test_andere_dokumentarten_wie_bisher`: Auftragsbestätigung an eine andere Adresse ohne Vermerk zugegangen -> eine Checkliste (die Auftragsbestätigung
+  trägt jetzt den Vermerk).
+- `test_v382::test_next_level_only_after_the_previous_deadline_has_passed` (Aufbau): der Test stellte heute zu und verlegte danach nur Mahndatum und Frist
+  in die Vergangenheit -- seit 1.11.58 läge der Zugang damit nach dem Mahndatum; nach jedem Verlegen wird jetzt am neuen Mahndatum zugestellt. Erwartungen
+  unverändert.
+- `klicktest_mahnung_an_kunden.py`: im Seed die archivierte Hausverwaltung Alt; 30 -> 31 Prüfungen (Rückfrage unverändert, „Zustellung nachtragen“ neu).
+
+**Gegenproben** (Regel 24, Marker `GEGENPROBE`, je Datei byte-genau zurück, Prüfsumme verglichen) -- 14 von 14 rot:
+
+| Festlegung | Gegenprobe | Ergebnis |
+|---|---|---|
+| 1/3 (Frist ab dem Zugang) | `_step()` wieder ab dem gedruckten Fristende | rot, 3 (später Zugang, Mail nach dem Mahndatum, Empfang bestätigt) |
+| 1 (die volle Frist) | frühestens am Tag des Zugangs statt nach der vollen Frist | rot, 2 |
+| 2 (Grund nennt Zugang) | Grund immer „läuft bis zum <gedruckt>“ | rot, 1 |
+| 4 (Vermerk für die drei Arten) | Angebot nicht in `NUR_AN_DEN_KUNDEN` | rot, 3 |
+| 5 (Portal nach der Zugangsregel) | wieder „E-Mail“ unter An bzw. nur an den Auftraggeber | rot, 5 (E-Mail 2, Vollmacht, Empfang bestätigt, nachgetragen, PostgreSQL) |
+| 6 (Bestand wie bisher) | Mail ohne Vermerk nach `zugang_am()` (zählt jede) | rot, 1 |
+| 5 (Vollmacht im Portal) | festgehaltene Vollmacht nicht gelesen | rot, 2 |
+| 8/10 (archiviert per E-Mail, Rückfrage) | archivierte wieder mitgezählt | rot, 3 |
+| 8 (archiviert nachgetragen) | Vollmacht auch archiviert festgehalten | rot, 1 |
+| 8 (Briefe der Anzeigen) | Vollmacht auch archiviert festgehalten | rot, 1 |
+| 9 (Stand beim Versand) | Vollmacht nur, wenn der Kontakt heute nicht archiviert ist | rot, 3 (später archiviert, Prüfabfrage SQLite und PostgreSQL) |
+| 10 („Zustellung nachtragen“) | ohne „archiviert – zählt nicht …“ | rot, Klicktest |
+| 11 (Prüfabfrage: beim Versand archiviert) | jeder heute archivierte | rot, 2 (SQLite, PostgreSQL) |
+| 11 (Prüfabfrage: nur durch sie) | „Empfang bestätigt“ nicht ausgenommen | rot, 2 (SQLite, PostgreSQL) |
+
+Ohne eigene Gegenprobe: Festlegung 2 „das gedruckte Fristende bleibt“ (kein Code schreibt es -- `frist_ab_zugang()` rechnet nur; im Test geprüft) und 7
+(keine Rückfrage bei Angebot, Auftragsbestätigung und Vertrag -- Bauweise).

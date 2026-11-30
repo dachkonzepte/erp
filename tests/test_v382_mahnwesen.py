@@ -276,10 +276,13 @@ def test_next_level_only_after_the_previous_deadline_has_passed():
     ende = first.new_due_date
     assert ende == HEUTE + timedelta(days=7)
     _geblockt(create_reminder, db, invoice, grund=f"erst ab dem {ende + timedelta(days=1):%d.%m.%Y} möglich")
+    # Seit 1.11.58 rechnet die Frist ab dem Zugang: die Zustellung wandert mit dem Mahndatum (zugestellt an ihm), sonst läge der Zugang heute.
     frist_ablaufen(db, first, tage_her=0)  # Frist endet heute -> noch nicht
+    zustellen(db, first)
     db.refresh(invoice)
     _geblockt(create_reminder, db, invoice, grund="läuft bis zum")
     frist_ablaufen(db, first, tage_her=1)  # endete gestern -> jetzt
+    zustellen(db, first)
     db.refresh(invoice)
     assert create_reminder(db, invoice).level == 2
 

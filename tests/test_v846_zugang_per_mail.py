@@ -118,14 +118,16 @@ def test_empfangsbevollmaechtigter_ohne_vollmacht_datei_zaehlt_wie_bei_der_nachg
     assert hv.id != hv2.id
 
 
-def test_empfangsbevollmaechtigter_mit_archiviertem_kontakt_zaehlt_wie_bei_der_nachgetragenen_zustellung():
+def test_empfangsbevollmaechtigter_mit_archiviertem_kontakt_zaehlt_nicht():
+    """1.11.56 zählte ihn wie bei der nachgetragenen Zustellung; seit 1.11.58 (Entscheidung 30.11.2026) zählt ein archivierter Beteiligter nicht als
+    empfangsbevollmächtigt -- keine Vollmacht festgehalten, kein Zugang (test_v848)."""
     db = db_session()
     invoice, reminder = _mahnung(db)
     hv = _beteiligter(db, invoice)
     hv.contact.archived = True
     db.commit()
-    assert [v.participant_id for v in _vollmachten(db, _senden(db, reminder, HV))] == [hv.id]
-    assert reminder.id in reached_map(db, [reminder])
+    assert _vollmachten(db, _senden(db, reminder, HV)) == []
+    assert reached_map(db, [reminder]) == {}
 
 
 def test_beteiligter_ohne_empfangsvollmacht_zaehlt_nicht():
