@@ -256,7 +256,8 @@ class Customer(Base):
     # (app/projects.py, orders.py, invoices.py, reminders.py) ein: die dortigen
     # Versandfunktionen kennen strukturell nur einen einzigen Empfänger (to_email: str,
     # ein SMTP-/Graph-Empfänger je Sendevorgang) -- echte Mehrfachversand-Unterstützung
-    # wäre ein eigener, größerer Umbau, kein Nebeneffekt des Adressimports.
+    # wäre ein eigener, größerer Umbau, kein Nebeneffekt des Adressimports. Seit 1.11.56 zählt es beim Zugang einer Mahnung per E-Mail wie „E-Mail“
+    # (app/email_dispatch.py::zugang_der_rechnung(), Entscheidung 30.11.2026) -- vorgeschlagen wird es weiter nirgends.
     email_2: Mapped[str | None] = mapped_column(String(255), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(80), nullable=True)
     mobile: Mapped[str | None] = mapped_column(String(80), nullable=True)

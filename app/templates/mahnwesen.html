@@ -168,8 +168,9 @@ function renderAttentionRows(){
         ${GELD?`<button class="danger" onclick="deleteReminder(${r.draft.id})">Löschen</button>`:''}</div>`;  // seit 1.9.111 nur mit darf_geld()
     } else if(r.pending&&!r.pending.dispatch_block){
       // Seit 1.8.80: festgeschrieben, aber noch nicht versendet oder zugestellt -- erst dann gilt die Stufe als erreicht.
-      // Seit 1.11.55 (N2): ging sie per E-Mail nur an eine andere Adresse als die des Kunden, zählt das nicht -- das sagt der Text.
-      actions=`<div class="small" data-noch-nicht-hinaus style="color:var(--warning);max-width:320px">${esc(r.pending.label)} ${esc(r.pending.reminder_number||'')} ${r.pending.an_andere_adresse?'ging per E-Mail nur an eine andere Adresse als die des Kunden – das zählt nicht als hinausgegangen. Bitte an die Adresse des Kunden senden oder die Zustellung nachtragen.':'ist festgeschrieben, ging aber noch nicht hinaus – bitte versenden oder die Zustellung nachtragen.'}${pendingChargesText(r.pending)}</div>${GELD&&!r.create_block&&r.next_level?`<button style="margin-top:4px" onclick="createReminder(${r.invoice_id},${r.next_level},this)">Durch neue ersetzen</button>`:''}`;
+      // Seit 1.11.55 (N2): ging sie per E-Mail nur an eine andere Adresse als die des Kunden, zählt das nicht -- das sagt der Text. Seit 1.11.56 zählt
+      // sie ab „Empfang bestätigt“ (Versandverlauf).
+      actions=`<div class="small" data-noch-nicht-hinaus style="color:var(--warning);max-width:320px">${esc(r.pending.label)} ${esc(r.pending.reminder_number||'')} ${r.pending.an_andere_adresse?'ging per E-Mail nur an eine andere Adresse – das zählt erst mit „Empfang bestätigt“ als hinausgegangen. Bitte an eine Adresse des Kunden oder eines Empfangsbevollmächtigten senden, die Zustellung nachtragen oder im Verlauf den Empfang bestätigen.':'ist festgeschrieben, ging aber noch nicht hinaus – bitte versenden oder die Zustellung nachtragen.'}${pendingChargesText(r.pending)}</div>${GELD&&!r.create_block&&r.next_level?`<button style="margin-top:4px" onclick="createReminder(${r.invoice_id},${r.next_level},this)">Durch neue ersetzen</button>`:''}`;
     } else {
       actions=r.create_block?`<div class="small muted" data-grund style="max-width:320px">${esc(r.create_block)}</div>`:'<span class="small muted">—</span>';
     }
@@ -183,16 +184,17 @@ function replaceNotice(r){if(!r||!(r.replaces||[]).length)return '';return 'Beim
 function emailStatusLabel(r){
   // Seit 1.8.80: eine auf anderem Weg zugestellte Mahnung ist hinausgegangen, nur nicht per E-Mail.
   if(!r.email_sent_at) return r.reached_on?'<span class="small muted">nicht per E-Mail (zugestellt)</span>':'<span class="small muted">noch nicht versendet</span>';
-  // Seit 1.11.55 (N2): eine Mail an eine andere Adresse als die des Kunden zählt nicht als hinausgegangen.
-  const andere = r.an_andere_adresse ? '<div class="small" data-andere-adresse style="color:var(--warning)">nicht an die Adresse des Kunden – zählt nicht</div>' : '';
+  // Seit 1.11.55 (N2): eine Mail an eine andere Adresse als die des Kunden zählt nicht als hinausgegangen -- seit 1.11.56 erst ab „Empfang bestätigt“.
+  const andere = r.an_andere_adresse ? '<div class="small" data-andere-adresse style="color:var(--warning)">nicht an eine Adresse des Kunden – zählt erst mit „Empfang bestätigt“</div>' : '';
   return `<span class="small muted">versendet ${esc(berlinZeitpunkt(r.email_sent_at,'datum'))} an ${esc(r.email_sent_to)}</span>${andere}`;
 }
-// Seit 1.11.55 (N2): steht eine Adresse des Kunden (Kundenstamm, mehrere mit Komma oder Semikolon) unter An? Nur für die Rückfrage vor dem Senden --
-// ob die Mail zählt, hält der Server beim Versand fest (app/email_dispatch.py::adresse_unter_an()).
-function kundeUnterAn(an, kunde){
+// Seit 1.11.55 (N2): steht eine Adresse, die als Zugang zählt, unter An? Seit 1.11.56 die Liste vom Server (zugang_adressen: E-Mail und E-Mail 2 des
+// Kunden, Empfangsbevollmächtigte), je mehrere mit Komma oder Semikolon. Nur für die Rückfrage vor dem Senden -- ob die Mail zählt, hält der Server beim
+// Versand fest (app/email_dispatch.py::adresse_unter_an()).
+function zugangUnterAn(an, zugang){
   const adressen = s => String(s||'').split(/[,;\n\r]+/).map(x => { x = x.trim(); const m = x.match(/<([^<>]*)>$/); return (m ? m[1] : x).trim().toLowerCase(); }).filter(Boolean);
   const unterAn = adressen(an);
-  return adressen(kunde).some(a => unterAn.includes(a));
+  return (zugang||[]).some(feld => adressen(feld).some(a => unterAn.includes(a)));
 }
 function renderAllRows(){
   document.getElementById('allRows').innerHTML=allReminders.length?allReminders.map(r=>{
@@ -229,18 +231,25 @@ function toggleReminderHistory(id){
   const row = document.getElementById('dhRow'+id);
   const open = row.style.display === 'none';
   row.style.display = open ? '' : 'none';
-  if(open) renderDispatchHistory('dh'+id, 'mahnung', id, GELD ? {} : {manual: false, outcomes: false});
+  if(open) renderDispatchHistory('dh'+id, 'mahnung', id, GELD ? {onChange: () => nachVersandergebnis(id)} : {manual: false, outcomes: false});
+}
+// Seit 1.11.56: „Empfang bestätigt“ oder eine nachgetragene Zustellung kann eine Mahnung hinausgehen lassen -- danach die Listen neu, der Verlauf bleibt offen.
+async function nachVersandergebnis(id){
+  await reload();
+  const row = document.getElementById('dhRow'+id);
+  if(row && row.style.display === 'none') toggleReminderHistory(id);
 }
 async function sendReminderEmail(id, btn){
   const input = document.getElementById('reminderEmailInput'+id);
   const toEmail = input.value.trim();
   const ccEmail = document.getElementById('reminderCcInput'+id).value.trim();
   if(!toEmail){ alert('Bitte eine E-Mail-Adresse angeben.'); return; }
-  // Seit 1.11.55 (N2): nur eine Mail an die Adresse des Kunden zählt -- fehlt sie unter An, vorher fragen.
-  const kunde = (allReminders.find(x => x.id === id) || {}).recipient_email || '';
-  if(!kundeUnterAn(toEmail, kunde) && !confirm(kunde
-      ? `Die Adresse des Kunden (${kunde}) steht nicht unter An. Dann gilt die Mahnung nicht als hinausgegangen – die Mahnstufe ist nicht erreicht. Trotzdem senden?`
-      : 'Der Kunde hat keine E-Mail-Adresse im Kundenstamm. Per E-Mail gilt die Mahnung dann nicht als hinausgegangen – die Mahnstufe ist nicht erreicht. Trotzdem senden?')) return;
+  // Seit 1.11.55 (N2): nur eine Mail an eine Adresse des Kunden zählt -- fehlt sie unter An, vorher fragen. Seit 1.11.56 zählen auch E-Mail 2 und die
+  // Empfangsbevollmächtigten (zugang_adressen vom Server); sonst zählt die Mail erst mit „Empfang bestätigt“.
+  const zugang = (allReminders.find(x => x.id === id) || {}).zugang_adressen || [];
+  if(!zugangUnterAn(toEmail, zugang.map(z => z.adresse)) && !confirm(zugang.length
+      ? `Unter An steht keine Adresse, die als Zugang zählt (${zugang.map(z => `${z.wer}: ${z.adresse}`).join('; ')}). Dann gilt die Mahnung erst als hinausgegangen, wenn der Empfang bestätigt ist – bis dahin ist die Mahnstufe nicht erreicht. Trotzdem senden?`
+      : 'Der Kunde hat keine E-Mail-Adresse im Kundenstamm, und kein Beteiligter ist empfangsbevollmächtigt. Per E-Mail gilt die Mahnung dann erst als hinausgegangen, wenn der Empfang bestätigt ist – bis dahin ist die Mahnstufe nicht erreicht. Trotzdem senden?')) return;
   try{
     await postEmailDispatch('mahnung-'+id, `/api/reminders/${id}/send-email`, {to_email: toEmail, cc_email: ccEmail || null}, btn);
     await reload();

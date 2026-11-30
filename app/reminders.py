@@ -1040,8 +1040,8 @@ def _block_of(db: Session, reminder: Reminder, state, levels: dict[int, Reminder
 
 
 def reminder_to_dict(reminder: Reminder, *, state=_UNSET, levels: dict[int, ReminderLevel] | None = None,
-                     reached: dict[int, date] | None = None, andere: set[int] | None = None) -> dict:
-    """state/levels/reached/andere: schon geladen (Listen, reminders_to_dicts()), sonst frisch."""
+                     reached: dict[int, date] | None = None, andere: set[int] | None = None, vollmachten: dict | None = None) -> dict:
+    """state/levels/reached/andere/vollmachten: schon geladen (Listen, reminders_to_dicts()), sonst frisch."""
     invoice = reminder.invoice
     db = object_session(reminder)
     if db is not None and state is _UNSET:
@@ -1058,6 +1058,11 @@ def reminder_to_dict(reminder: Reminder, *, state=_UNSET, levels: dict[int, Remi
             from .email_dispatch import mails_an_andere_adresse
             andere = mails_an_andere_adresse(db, "mahnung", [reminder.id])
         an_andere = reminder.id in (andere or set())
+    # Seit 1.11.56: was unter An als Zugang zählt (E-Mail, E-Mail 2, Empfangsbevollmächtigte) -- für die Rückfrage vor dem Senden im Mahnwesen.
+    zugang = []
+    if db is not None and reminder.status == FINALIZED:
+        from .email_dispatch import zugang_adressen, zugang_der_rechnung
+        zugang = zugang_adressen(db, zugang_der_rechnung(invoice), vollmachten)
     reminder_date, new_due_date = effective_dates(reminder, levels or {})
     breakdown = amounts(reminder)
     replaced_by = db.get(Reminder, reminder.replaced_by_id) if db is not None and reminder.replaced_by_id else None
@@ -1110,6 +1115,7 @@ def reminder_to_dict(reminder: Reminder, *, state=_UNSET, levels: dict[int, Remi
         "email_sent_at": reminder.email_sent_at,
         "email_sent_to": reminder.email_sent_to,
         "recipient_email": get_reminder_recipient_email(reminder),
+        "zugang_adressen": zugang,
         "send_block": (_block_of(db, reminder, state, levels or {}, reached) if db is not None
                        else send_block_reason(invoice)),
     }
@@ -1122,7 +1128,16 @@ def reminders_to_dicts(db: Session, reminders: list[Reminder]) -> list[dict]:
     levels = _levels(db)
     reached = reached_map(db, [r for inv in invoices.values() for r in inv.reminders])
     andere = _andere(db, reminders)
-    return [reminder_to_dict(r, state=states.get(r.invoice_id), levels=levels, reached=reached, andere=andere) for r in reminders]
+    vollmachten = _vollmachten(db, reminders)
+    return [reminder_to_dict(r, state=states.get(r.invoice_id), levels=levels, reached=reached, andere=andere, vollmachten=vollmachten)
+            for r in reminders]
+
+
+def _vollmachten(db: Session, reminders) -> dict:
+    """Seit 1.11.56: die empfangsbevollmächtigten Beteiligten der Projekte der festgeschriebenen dieser Mahnungen -- eine Abfrage."""
+    from .email_dispatch import bevollmaechtigte
+
+    return bevollmaechtigte(db, [r.invoice.order.project_id for r in reminders if r.status == FINALIZED and r.invoice.order is not None])
 
 
 def _andere(db: Session, reminders) -> set[int]:

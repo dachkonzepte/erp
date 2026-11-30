@@ -1104,8 +1104,11 @@ wurden. Bitte in jeder neuen Sitzung beachten, nicht neu lernen müssen:
   mahnfähig) eingefroren in `Reminder.amounts_json`; E-Mail und nachgetragene Zustellung nur mit passendem Betrag und nicht storniert
   (`dispatch_block_reason()`, Zustellung: Stand am Zustelltag). Details: `docs/archiv/zahlungen.md`, "Umsetzung 1.8.79".
   **Seit 1.8.80 (Z2b)**: erreicht ist eine Stufe erst mit Versand oder Zustellung (`reached_map()`,
-  `app/email_dispatch.py::document_reached_on()`; seit 1.11.55 per E-Mail nur, wenn unter An die Adresse des Kunden aus dem Kundenstamm stand -- beim
-  Versand in `delivered_to_client` festgehalten, `NUR_AN_DEN_KUNDEN`, Bestand ohne Vermerk wie bisher, `tests/test_v845_mahnung_an_kunden.py`); eine festgeschriebene, nie hinausgegangene Mahnung ersetzt eine neue derselben Stufe
+  `app/email_dispatch.py::document_reached_on()`; seit 1.11.55 per E-Mail nur, wenn unter An eine Adresse des Kunden aus dem Kundenstamm stand -- seit 1.11.56 „E-Mail“ oder
+  „E-Mail 2“ -- oder (seit 1.11.56) ein empfangsbevollmächtigter Beteiligter des Projekts, dessen Vollmacht der Versand festhält wie die nachgetragene
+  Zustellung; sonst zählt die Mail ab „Empfang bestätigt“ am bestätigten Tag (`app/email_dispatch.py::zugang_am()`); CC nie; beim Versand in
+  `delivered_to_client` festgehalten, `NUR_AN_DEN_KUNDEN`, Bestand ohne Vermerk wie bisher, `tests/test_v845_mahnung_an_kunden.py`,
+  `tests/test_v846_zugang_per_mail.py`); eine festgeschriebene, nie hinausgegangene Mahnung ersetzt eine neue derselben Stufe
   beim Festschreiben (`Reminder.replaced_by_id`, danach geht sie nicht mehr hinaus, ihre Nebenforderungen werden gegengebucht).
   **Nebenforderung** (`InvoiceCharge`, `app/dunning_charges.py`): Mahngebühr oder Pauschale nach § 288 Abs. 5 BGB je Rechnung, nie im
   Rechnungsbetrag, ohne USt, unveränderlich, Gegenbuchung mit Begründung; entsteht beim Festschreiben einer Mahnung aus dem, was ihr

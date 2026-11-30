@@ -2864,3 +2864,18 @@ Der Betrieb hat den Abgleich der Plantafel mit dem Kalender des Krans (Gerät mi
 Zwei Wünsche aus diesem Test, nur als Befund (nichts gebaut): Kranvermietung mit Uhrzeit von–bis und Kran vorauswählen; ein Einsatz auch im Kalender einer
 eingeteilten Person mit eigenem Postfach. Befund mit Vorschlägen und Fragen: `bildgrundlage/befund_kran_kalender_c0c77f00.txt` (nach der Bestätigung im Archiv
 der Berichte).
+
+### Entscheidungen des Betriebs zum Befund Kran-Kalender (30.11.2026)
+
+Gebaut wird nach dem NAS (N-1b hat Vorrang). Befund mit den Fragen im Archiv der Berichte (`befund_kran_kalender_c0c77f00.txt`).
+
+- K-1: Variante A -- Uhrzeit von–bis nur an der Kranvermietung und nur an einem Tag.
+- K-2: Warnung wie heute (ein Bediener, der vormittags Kran fährt und nachmittags auf einer ganztägigen Baustelle steht, wird gewarnt).
+- K-3: eine Kranvermietung mit Uhrzeit verlängern oder einen Tag dazusetzen: wieder ganztägig, mit Hinweis.
+- K-4: ein Kran ist ein Gerät mit „kran“ im Gerätetyp (wie das Zeichen auf der Tafel).
+- K-5: ja, streng auf dem Server -- eine Kranvermietung braucht einen Kran, nicht nur irgendein Gerät.
+- K-6: im Kalender der Person alle Einsätze (Baustelle und Kranvermietung), nur mit Schalter je Konto, Standard aus.
+- K-7: ja -- „vorläufig“ in Outlook „Mit Vorbehalt“, „fest“ „Gebucht“, auch im Kran-Kalender.
+- K-8: hinnehmen -- im Büro-Kalender steht eine Kranvermietung mit eingetragenem Bediener zweimal (Kran und Person).
+- K-9: Reihenfolge -- erst „Kran vorauswählen“ und N1 (Wechsel der Art behält die Geräte der Kolonne), dann W1 Variante A (mit N2 Termin bis 00:00 und N3
+  Übernahme mit Uhrzeit), dann W2 (Kalender der Person).

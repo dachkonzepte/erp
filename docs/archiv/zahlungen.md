@@ -1097,3 +1097,123 @@ hinausgegangen, „Erreicht: Stufe 1“, 412 px dunkel. Keine bestehende Erwartu
 
 Festlegung 9 hat keine eigene Gegenprobe: sie baut nichts, sie folgt aus 1 -- die Gegenprobe zu 1 macht Ersatz, Verzugsbeginn, Portal und Folgestufe rot.
 Festlegung 12 (keine Migration) ist Bauweise, ohne Prüfung.
+
+### Antworten des Betriebs zu 1.11.55 (30.11.2026)
+
+1.11.55 geprüft und eingespielt; das Ergebnis der Prüfabfrage reicht der Betrieb nach. **Bestätigt:** 1.11.55-1, -4, -5, -7, -9, -10, -11, -12.
+**Geändert** (Entscheidung zu F1 bis F3):
+
+- -2: „E-Mail 2“ des Kunden zählt mit; CC weiter nicht.
+- neu: Adressen empfangsbevollmächtigter Beteiligter zählen wie bei der nachgetragenen Zustellung.
+- -3: eine Mail zählt nie, wenn keine dieser Adressen unter An stand.
+- -6: „Empfang bestätigt“ an einer Mail an eine andere Adresse = Zugang ab dem bestätigten Tag.
+- -8 / F1: dieselbe Regel für die Rechnung.
+
+Gebaut als 1.11.56 (Mahnung, unten) und 1.11.57 (Rechnung), je mit Befund, Tests, Gegenprobe und angepasster Prüfabfrage. Auf die Liste für den
+Rechtsberater: Zugang von Mahnung und Rechnung per E-Mail (E-Mail 2, Beteiligte, bestätigter Empfang) -- `docs/archiv/webseite-und-kundenportal.md`,
+„Liste für den Rechtsberater“.
+
+## Umsetzung 1.11.56: Zugang einer Mahnung per E-Mail -- E-Mail 2, Empfangsbevollmächtigte, „Empfang bestätigt“
+
+### Befund (Stand 17c20aea)
+
+- **E-Mail 2:** `Customer.email_2` (seit dem Adressimport) war bewusst rein informativ -- kein Versand schlägt es vor (`get_*_recipient_email()` nur
+  „E-Mail“), 1.11.55 verglich nur „E-Mail“.
+- **Empfangsbevollmächtigte:** am Beteiligten das Häkchen `ProjectParticipant.authorized_recipient`, optional eine hinterlegte Vollmacht (Datei mit
+  Prüfsumme). Bei einer nachgetragenen Zustellung an ihn hält `record_manual_delivery()` die Vollmacht fest (`freeze_authorization()`: Kopie der Datei in der
+  Ablage oder ein Vermerk „Keine Vollmacht hinterlegt.“, Zeile `DispatchAuthorization`) -- und `reached_client()` zählt den Eintrag über diese Zeile. Per
+  E-Mail hielten bisher nur die Briefe der Anzeigen und das Abnahmeprotokoll die Vollmacht fest (`_authorized_snapshot()`, An und CC); dort zählt ohnehin jede
+  Mail (An ist fest der Auftraggeber). Die Mahnung kannte den Weg nicht.
+- **„Empfang bestätigt“:** `record_dispatch_outcome()` -- höchstens ein Ergebnis je Eintrag, Datum nicht vor dem Versand und nicht in der Zukunft, Notiz
+  freiwillig, Beleg optional; in 1.11.55 für eine Mail an eine andere Adresse ohne Wirkung (1.11.55-6).
+- **Was am Zugang hängt:** wie in 1.11.55 (Stufe, Folgestufe, fällig, Ersatz, `{vorheriges_mahndatum}`, Vorschlag für den Verzugsbeginn, Freigabe im
+  Portal). Neu ist nur, dass der Zugang später liegen kann als der Versand (bestätigter Tag). **Nebenbefund:** die nächste Stufe rechnet ab dem Fristende der
+  Mahnung (`_step()`: `deadline_of(last)`, gesetzt beim Festschreiben ab dem Mahndatum), nicht ab dem Zugang -- schon heute bei einer später nachgetragenen
+  Zustellung so; mit 1.11.56 auch bei einer Mail mit spät bestätigtem Empfang. Nicht geändert, als Frage im Bericht.
+
+### Was gebaut ist
+
+- `app/email_dispatch.py`: `NUR_AN_DEN_KUNDEN` liefert je Art `Zugangsadressen` (Felder „E-Mail“ und „E-Mail 2“ des Kunden, Projekt) -- für Rechnung und
+  Mahnung `zugang_der_rechnung()` (der Kunde der Rechnung, das Projekt ihres Auftrags). `dispatch_email()` hält in `delivered_to_client` fest, ob eine Adresse
+  des Kunden unter An stand, und sucht unter An die empfangsbevollmächtigten Beteiligten des Projekts (`bevollmaechtigte()`: Häkchen gesetzt, Adresse von heute
+  aus Adressbuch bzw. Stammsatz, auch archivierte Kontakte, eine Abfrage); für jeden hält es vor dem Senden die Vollmacht fest (über `before_send`, mit
+  `freeze_authorization()` wie bei der nachgetragenen Zustellung) -- scheitert das, geht nichts hinaus. `adressen_der_felder()` prüft jeden Teil eines Felds
+  einzeln. `zugang_am()` (ersetzt die Regel in `reached_client()`, das ja/nein bleibt): Zugang am Tag des Versands bei einer Adresse des Kunden, einer
+  festgehaltenen Vollmacht oder ohne Vermerk; sonst per E-Mail ab „Empfang bestätigt“ (Tag des Ergebnisses); nachgetragen wie bisher. `document_reached_on()`
+  nimmt diesen Tag. `mails_an_andere_adresse()` ohne Einträge mit Vollmacht. `zugang_adressen()` für die Rückfrage.
+- `app/reminders.py`: `zugang_adressen` an jeder festgeschriebenen Mahnung (Listen: eine Abfrage für die Beteiligten aller Projekte, `_vollmachten()`); Schema
+  `ZugangsadresseOut`.
+- Oberfläche: Mahnwesen fragt vor dem Senden mit der Liste vom Server (`zugangUnterAn()`), Texte mit dem Weg „Empfang bestätigen“; nach einem Ergebnis oder
+  einer Zustellung im Verlauf lädt die Liste neu (`nachVersandergebnis()`). Versandverlauf: bei festgehaltener Vollmacht kein Hinweis (die Vollmacht steht
+  darunter), mit „Empfang bestätigt“ „Zugang ab dem bestätigten Empfang (Datum)“. Rechnungsseite: Texte.
+- Keine Migration.
+- `scripts/pruefabfrage_mahnungen_an_kunden.sql` (nur lesend), vier Ergebnisse: Bestand von vor 1.11.55 ohne eine Zugangsadresse von heute unter An und ohne
+  „Empfang bestätigt“ (Zahl, dann die Mahnungen); Mails mit dem Vermerk aus 1.11.55 ohne Vollmacht und ohne Ergebnis, davon mit „E-Mail 2“ oder einem
+  Empfangsbevollmächtigten von heute unter An (Zahl, dann die Mahnungen) -- sie hätten nach 1.11.56 gezählt, ihr Vermerk bleibt.
+
+### Festlegungen 1.11.56 (Bitte bestätigen)
+
+1. Per E-Mail zählt eine Mahnung, wenn unter An eine Adresse aus „E-Mail“ oder „E-Mail 2“ des Kunden der Rechnung stand (ersetzt 1.11.55-2); CC nie.
+2. Steht unter An die Adresse eines empfangsbevollmächtigten Beteiligten des Projekts (Häkchen „empfangsbevollmächtigt“, Adresse von heute aus Adressbuch oder
+   Stammsatz, auch ein archivierter Kontakt), zählt die Mail wie die nachgetragene Zustellung an ihn: seine Vollmacht wird beim Versand festgehalten (Kopie der
+   hinterlegten Datei in der Ablage, ohne Datei mit dem Vermerk „Keine Vollmacht hinterlegt.“). Unter CC zählt er nicht.
+3. Lässt sich die Vollmacht nicht festhalten, geht die Mail nicht hinaus (wie bei den Briefen der Anzeigen).
+4. Stand keine dieser Adressen unter An, zählt die Mail nie von selbst (ersetzt 1.11.55-3).
+5. „Empfang bestätigt“ an einer solchen Mail = Zugang ab dem bestätigten Tag, nicht ab dem Versand (ersetzt 1.11.55-6); Stufe, Verzugsbeginn und Portal folgen.
+6. Nur per E-Mail: „Empfang bestätigt“ an einer nachgetragenen Zustellung ändert nichts (1.11.55-7 bleibt).
+7. Mails aus 1.11.55 behalten ihren Vermerk; die Prüfabfrage nennt die, die nach 1.11.56 gezählt hätten, der Betrieb entscheidet.
+8. Ein ungültiger Teil eines Adressfelds lässt die übrigen Adressen gelten (1.11.55 verwarf das ganze Feld).
+9. Die Rückfrage im Mahnwesen nennt alle Adressen, die zählen, mit Herkunft (vom Server).
+10. Nach „Empfang bestätigt“ oder einer nachgetragenen Zustellung im Verlauf lädt das Mahnwesen die Liste neu, der Verlauf bleibt offen.
+11. Versandverlauf: eine Mail mit festgehaltener Vollmacht ohne Hinweis; an eine andere Adresse „zählt erst mit „Empfang bestätigt““, danach „Zugang ab dem
+    bestätigten Empfang (Datum)“; Mahnwesen und Rechnungsseite nennen den Weg.
+12. Die Prüfabfrage zählt den Bestand mit E-Mail 2, Empfangsbevollmächtigten und bestätigtem Empfang und nennt die Mails aus 1.11.55 (vier Ergebnisse).
+
+### Tests und Prüfung
+
+Neu `tests/test_v846_zugang_per_mail.py` (27): E-Mail 2 (An, nur CC), ungültiger Teil, Empfangsbevollmächtigter unter An (Vollmacht mit Datei in der Ablage),
+ohne Datei wie nachgetragen, archivierter Kontakt, ohne Häkchen, nur CC, anderes Projekt, Kontakt mit Verweis auf einen Kunden (Adresse von heute), Festhalten
+scheitert -> nichts hinaus, „Empfang bestätigt“ ab dem Tag (Verzugsbeginn, Portal, Status), unzustellbar, nachgetragene Zustellung mit „Empfang bestätigt“,
+Bestand, `zugang_adressen` (Einzeln und Liste, nur festgeschrieben), Router, Prüfabfrage (SQLite und PostgreSQL), Regel gegen PostgreSQL, `zugangUnterAn()` in
+node, Aufbau der Seiten. Klicktest `klicktest_mahnung_an_kunden.py` umgebaut (30 Prüfungen): drei Mahnungen -- an eine andere Adresse mit Rückfrage (Nein, Ja),
+Hinweisen und „Empfang bestätigt“ im Verlauf; an E-Mail 2 und an die Hausverwaltung ohne Rückfrage.
+
+**Angepasste Erwartungen** (alt -> neu):
+
+- `test_v845::test_empfang_bestaetigt_macht_eine_mail_an_eine_andere_adresse_nicht_zum_zugang` -> `test_empfang_bestaetigt_mail_an_eine_andere_adresse_zaehlt_ab_dem_bestaetigten_tag`:
+  nicht erreicht -> erreicht am bestätigten Tag (Versand drei Tage früher).
+- `test_v845::_pruefabfrage_bestand`: zwei Ergebnisse -> vier (Ergebnis 3 und 4 neu: `[(1, 0)]`, leer); Ergebnis 1 und 2 unverändert.
+- `test_v845::test_rueckfrage_im_mahnwesen_liest_an_wie_der_server`: `kundeUnterAn(an, kunde)` -> `zugangUnterAn(an, [kunde])`, dieselben elf Fälle.
+- `test_v845::test_rueckfrage_vor_dem_senden_und_hinweise_auf_den_seiten`: Aufruf `kundeUnterAn(toEmail, kunde)` -> `zugangUnterAn(toEmail, zugang.map(z => z.adresse))`.
+- `test_v531::test_skripte_fragen_geld_vor_jedem_knopf`: Aufruf im Mahnwesen `GELD ? {} : {manual: false, outcomes: false}` ->
+  `GELD ? {onChange: () => nachVersandergebnis(id)} : {manual: false, outcomes: false}` (neu laden nach „Empfang bestätigt“, Festlegung 10).
+- `klicktest_mahnung_an_kunden.py`: Texte der Rückfrage, der E-Mail-Spalte, von „Weitere überfällige“, Versandverlauf und Rechnungsseite neu; der letzte Weg
+  „Adresse des Kunden mit Namen“ (21 Prüfungen) -> drei Wege (30 Prüfungen).
+
+**Gegenproben** (Regel 24, Marker `GEGENPROBE`, je Datei byte-genau zurück, Prüfsumme verglichen) -- 20 von 20 rot:
+
+| Festlegung | Gegenprobe | Ergebnis |
+|---|---|---|
+| 1 (E-Mail 2) | nur „E-Mail“ als Zugangsadresse | rot, 2 (E-Mail 2, Rückfrage) |
+| 1 (nicht CC) | An und CC zusammen gegen die Adressen des Kunden | rot, 2 (v845 und v846) |
+| 2 (Empfangsbevollmächtigte) | keine Beteiligten gesucht | rot, 4 (mit Datei, ohne Datei, archiviert, Kontakt mit Verweis) |
+| 2 (nur mit Häkchen) | jeder Beteiligte zählt | rot, 2 |
+| 2 (nicht unter CC) | Beteiligte unter An oder CC | rot, 1 |
+| 2 (archivierter Kontakt) | archivierte Kontakte ausgenommen | rot, 1 |
+| 3 (ohne Vollmacht kein Versand) | Fehler beim Festhalten verschluckt | rot, 1 (Mail ging hinaus) |
+| 4/7 (nie von selbst; Vermerk bleibt) | jede gesendete Mail zählt | rot, 3 (Prüfabfrage, ohne Häkchen) |
+| 5 („Empfang bestätigt“) | Ergebnis ohne Wirkung | rot, 3 (v845, v846, PostgreSQL) |
+| 5 (ab dem bestätigten Tag) | Zugang am Tag des Versands | rot, 3 |
+| 6 (nur per E-Mail) | „Empfang bestätigt“ auch an einer nachgetragenen Zustellung | rot, 1 |
+| 8 (Teil für Teil) | ganzes Feld auf einmal geprüft | rot, 1 |
+| 9 (Rückfrage nennt alles) | ohne Beteiligte | rot, 2 (Liste, Router) |
+| 11 (kein Hinweis mit Vollmacht) | `mails_an_andere_adresse()` ohne Ausnahme für Vollmachten | rot, 1 |
+| 12 (Prüfabfrage Bestand) | Ergebnis 1 nur mit „E-Mail“ | rot, 2 (SQLite, PostgreSQL) |
+| 7/12 (Prüfabfrage 1.11.55) | Ergebnis 3 ohne E-Mail 2 | rot, 2 (SQLite, PostgreSQL) |
+| 9 (Rückfrage im Mahnwesen) | Rückfrage nur gegen die erste Adresse | rot, Klicktest: Rückfrage bei E-Mail 2 und Hausverwaltung |
+| 10 (neu laden) | nach „Empfang bestätigt“ nicht neu geladen | rot, Klicktest: Status blieb „nur an eine andere Adresse“ |
+| 11 (Versandverlauf mit Vollmacht) | Hinweis auch bei festgehaltener Vollmacht | rot, Klicktest |
+| 11 (Versandverlauf bestätigt) | ohne „Zugang ab dem bestätigten Empfang“ | rot, Klicktest |
+
+Ohne eigene Gegenprobe: dass weiter nur die Mahnung gebunden ist (1.11.55-8, Gegenprobe dort; die Rechnung folgt mit 1.11.57) und die Texte auf
+der Rechnungsseite (dieselben Daten wie im Mahnwesen, im Klicktest geprüft).

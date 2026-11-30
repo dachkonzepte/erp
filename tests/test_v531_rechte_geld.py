@@ -392,7 +392,8 @@ def test_skripte_fragen_geld_vor_jedem_knopf():
     for stelle in ("${!GELD?blocked:blocked||`<button class=\"primary\" onclick=\"sendReminder(${r.draft.id})\">",
                    "${GELD?`<button onclick=\"editReminder(${r.draft.id})\">", "${GELD?`<button class=\"danger\" onclick=\"deleteReminder(${r.id})\">",
                    "GELD&&!r.create_block&&r.next_level", "const emailAction = !GELD ?",
-                   "GELD ? {} : {manual: false, outcomes: false}", "${GELD?`<button onclick=\"createReminder("):
+                   # seit 1.11.56 mit onChange: nach „Empfang bestätigt“ lädt das Mahnwesen neu (bis 1.11.55 „GELD ? {} : …“)
+                   "GELD ? {onChange: () => nachVersandergebnis(id)} : {manual: false, outcomes: false}", "${GELD?`<button onclick=\"createReminder("):
         assert stelle in mahn, stelle
     auftrag = (vorlagen / "akte.html").read_text(encoding="utf-8")
     # seit 1.9.129 die Akte: kein „Löschen“ eines Entwurfs in der Rechnungsliste mehr (Befund D17, auf der Rechnungsseite); „Mahnen“ nur mit GELD

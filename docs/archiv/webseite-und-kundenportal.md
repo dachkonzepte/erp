@@ -4884,3 +4884,19 @@ etwas anderes als 404 liefert. Rückweg: dieselbe Zeile.
 
 Der Nachweis der Kopfzeilen einer echten Datei mit curl und der Rauchtest (Safari, iPhone, Android mit Herunterladen und Öffnen) kommen, sobald es eine Freigabe
 (P2c) und eine Seite mit Link (P2e) gibt.
+
+## Liste für den Rechtsberater (gesammelt seit 30.11.2026)
+
+Bis hierhin standen die Fragen an den Rechtsberater verstreut in den Abschnitten; hier gesammelt, mit Verweis. Neue Fragen kommen hierher.
+
+- **F6 (P3, Annahme im Portal):** ist die Annahme im Portal der Vertragsschluss (der Klick im Büro legt nur den Auftrag an)? -- oben, „Entscheidungen“.
+- **F3 (Stufe 2 Löschen):** (a) versendete Angebote und Anfragen ohne Auftrag -- Handelsbrief mit 6 Jahren oder keine Pflicht; (c) trägt eine pauschale Frist
+  von 3 Jahren ohne konkreten Anlass; (d) reicht das Anonymisieren als Löschung (auch mit Sicherungen und Historie); (e) nennt die Datenschutzerklärung dann
+  Zweck und Rechtsgrundlage des Anonymisierens -- „Stufe 2: Löschen bzw. Anonymisieren“.
+- **W2-9 (zu F3):** (f) Zugriffsprotokoll und Versandzeilen des Portals -- tragen 24 Monate (Sicherheit, Nachweis), oder kürzer? (g) reicht für Sicherungen
+  „gelöscht mit dem Ablauf der Sicherung“ samt Löschliste nach einer Wiederherstellung? -- Bauplan W1c Stufe 2 (Archiv der Berichte), Antworten 28.11.2026.
+- **Zugang von Mahnung und Rechnung per E-Mail** (30.11.2026; gebaut 1.11.56 für die Mahnung, die Rechnung folgt mit 1.11.57): zählt als Zugang beim Kunden (a) eine Mail an die
+  „E-Mail 2“ des Kunden; (b) eine Mail an einen empfangsbevollmächtigten Beteiligten (Hausverwaltung, Architekt mit Empfangsvollmacht -- die Vollmacht wird
+  beim Versand festgehalten); (c) eine Mail an eine andere Adresse, deren Empfang das Büro bestätigt (Datum, Notiz, optional Beleg) -- als Zugang ab dem
+  bestätigten Tag? CC zählt nie. Für die Mahnung hängen Mahnstufe, Folgestufe und Verzugsbeginn daran, für die Rechnung die 30-Tage-Regel (§ 286 Abs. 3 BGB).
+  -- `docs/archiv/zahlungen.md`, „Umsetzung 1.11.56“.

@@ -43,7 +43,9 @@ UNIQUE), danach unveränderlich, für jede Dokumentart, nie für Aufgaben-Benach
 
 An die Adresse des Kunden (seit 1.11.55, Nebenbefund N2): bei einer Mahnung (NUR_AN_DEN_KUNDEN) hält der Eintrag beim Anlegen fest, ob unter An
 eine Adresse des Kunden aus dem Kundenstamm stand (delivered_to_client); eine Mail an eine andere Adresse kam nicht beim Auftraggeber an
-(reached_client()) -- die Mahnstufe ist damit nicht erreicht.
+(reached_client()) -- die Mahnstufe ist damit nicht erreicht. Seit 1.11.56 (Entscheidung 30.11.2026): auch „E-Mail 2“ des Kunden; steht ein
+empfangsbevollmächtigter Beteiligter des Projekts unter An, wird seine Vollmacht wie bei der nachgetragenen Zustellung festgehalten und die Mail
+zählt; eine Mail an eine andere Adresse zählt ab „Empfang bestätigt“ (zugang_am()). CC zählt nie.
 
 Regel 18: im Protokoll stehen Empfänger und Betreff (vom Betreiber für den Nachweis verlangt), nie
 der Mailtext und nie der Fehlertext -- vom Fehler nur Klassenname und Code (HTTP-Status bzw.
@@ -92,10 +94,12 @@ NUR_MICROSOFT_365 = ("Mails des Kundenportals gehen nur über Microsoft 365 -- �
 # Seit 1.11.8: die Mails des Kundenportals gehen als HTML (app/portal_mails.py, nach dem Entwurf), alle anderen weiter als Text.
 NUR_PORTAL_HTML = "Als HTML gehen nur die Mails des Kundenportals, und die nur als HTML -- es wurde nichts versendet."
 # Seit 1.11.55 (Nebenbefund N2): Dokumentarten, deren Mail nur dann beim Auftraggeber ankam, wenn unter An eine Adresse des Kunden aus dem Kundenstamm
-# (Feld „E-Mail“) stand. dispatch_email() schlägt sie beim Anlegen des Eintrags selbst nach und hält das Ergebnis in delivered_to_client fest -- danach
-# fest wie alles am Eintrag, eine spätere Änderung im Kundenstamm ändert nichts. Eine Mail an eine andere Adresse zählt in reached_client() nicht.
-# Je Art die Funktion, die die Adresse des Kunden zum Dokument liefert (None: keine hinterlegt).
-NUR_AN_DEN_KUNDEN: dict[str, Callable[[Session, int | None], str | None]] = {}
+# stand. dispatch_email() schlägt sie beim Anlegen des Eintrags selbst nach und hält das Ergebnis in delivered_to_client fest -- danach fest wie alles am
+# Eintrag, eine spätere Änderung im Kundenstamm ändert nichts. Eine Mail an eine andere Adresse zählt in reached_client() nicht.
+# Seit 1.11.56 (Entscheidung 30.11.2026): je Art die Funktion, die zum Dokument die Felder „E-Mail“ und „E-Mail 2“ des Kunden und das Projekt liefert
+# (Zugangsadressen) -- die empfangsbevollmächtigten Beteiligten dieses Projekts zählen unter An wie bei der nachgetragenen Zustellung (Vollmacht beim Versand
+# festgehalten, DispatchAuthorization).
+NUR_AN_DEN_KUNDEN: dict[str, Callable[[Session, int | None], "Zugangsadressen"]] = {}
 DISPATCH_ENTITY_TYPE = "Versand"  # Änderungshistorie (app/audit.py) für die Klärung eines Eintrags
 # Versandergebnis (seit 1.8.41, record_dispatch_outcome())
 OUTCOMES = {"empfangen": "Empfang bestätigt", "unzustellbar": "Unzustellbar"}
@@ -182,27 +186,111 @@ def parse_recipients(text: str | None, *, label: str) -> list[str]:
     return result
 
 
-def adresse_unter_an(kunden_adresse: str | None, an: list[str]) -> bool:
-    """Steht eine Adresse des Kunden unter An? (seit 1.11.55, N2) kunden_adresse ist das Feld „E-Mail“ des Kundenstamms -- mehrere Adressen mit Komma
-    oder Semikolon wie beim Versand; Groß- und Kleinschreibung zählt nicht. Leer oder ungültig: nein."""
-    try:
-        kunde = {a.lower() for a in parse_recipients(kunden_adresse, label="E-Mail des Kunden")}
-    except ValueError:
-        return False
-    return bool(kunde & {a.lower() for a in an})
+def adressen_der_felder(*felder: str | None) -> list[str]:
+    """Die gültigen Adressen dieser Felder (Kundenstamm, Adressbuch) in ihrer Schreibweise, ohne Doppelte (ohne Rücksicht auf Groß- und Kleinschreibung).
+    Jeder Teil (Komma, Semikolon, Zeilenumbruch, „Name <adresse>“) wird einzeln geprüft wie beim Versand -- seit 1.11.56 lässt ein ungültiger Teil die
+    übrigen gelten (1.11.55 verwarf das ganze Feld)."""
+    result: list[str] = []
+    gesehen: set[str] = set()
+    for feld in felder:
+        for teil in re.split(r"[,;\n\r]+", feld or ""):
+            try:
+                adressen = parse_recipients(teil, label="E-Mail")
+            except ValueError:
+                continue
+            for a in adressen:
+                if a.lower() not in gesehen:
+                    gesehen.add(a.lower())
+                    result.append(a)
+    return result
 
 
-def _mahnung_kunden_adresse(db: Session, reminder_id: int | None) -> str | None:
-    """Adresse des Kunden einer Mahnung: das Feld „E-Mail“ des Kunden ihrer Rechnung (app/reminders.py::get_reminder_recipient_email(), dieselbe Adresse,
-    die das Mahnwesen unter An vorschlägt)."""
+def adresse_unter_an(adressen, an: list[str]) -> bool:
+    """Steht eine dieser Adressen unter An? (seit 1.11.55, N2) adressen: ein Feld (Text) oder mehrere -- seit 1.11.56 „E-Mail“ und „E-Mail 2“ des
+    Kunden --, je mehrere Adressen mit Komma oder Semikolon wie beim Versand; Groß- und Kleinschreibung zählt nicht. Leer oder ungültig: nein."""
+    felder = (adressen,) if adressen is None or isinstance(adressen, str) else tuple(adressen)
+    return bool({a.lower() for a in adressen_der_felder(*felder)} & {a.lower() for a in an})
+
+
+@dataclass(frozen=True)
+class Zugangsadressen:
+    """Wer per E-Mail als Zugang zählt (seit 1.11.56): die Felder „E-Mail“ und „E-Mail 2“ des Kunden des Dokuments (Kundenstamm, Stand beim Versand) und
+    das Projekt, dessen empfangsbevollmächtigte Beteiligte zählen. CC zählt nie."""
+    kunde: tuple[str | None, ...] = ()
+    project_id: int | None = None
+
+
+def zugang_der_rechnung(invoice) -> Zugangsadressen:
+    """Rechnung und Mahnung: der Kunde der Rechnung (app/invoices.py::invoice_customer(), der beim Festschreiben festgehaltene) und das Projekt ihres
+    Auftrags."""
+    from .invoices import invoice_customer  # lokal: app/invoices.py ruft den Versand
+
+    if invoice is None:
+        return Zugangsadressen()
+    kunde = invoice_customer(invoice)
+    order = invoice.order
+    return Zugangsadressen(kunde=(kunde.email, kunde.email_2) if kunde is not None else (),
+                           project_id=order.project_id if order is not None else None)
+
+
+def _zugang_mahnung(db: Session, reminder_id: int | None) -> Zugangsadressen:
     from .models import Reminder
-    from .reminders import get_reminder_recipient_email  # lokal: app/reminders.py ruft den Versand
 
     reminder = db.get(Reminder, reminder_id) if reminder_id is not None else None
-    return get_reminder_recipient_email(reminder) if reminder is not None else None
+    return zugang_der_rechnung(reminder.invoice if reminder is not None else None)
 
 
-NUR_AN_DEN_KUNDEN["mahnung"] = _mahnung_kunden_adresse
+NUR_AN_DEN_KUNDEN["mahnung"] = _zugang_mahnung
+
+
+def bevollmaechtigte(db: Session, project_ids) -> dict[int, list[tuple[ProjectParticipant, list[str]]]]:
+    """Die empfangsbevollmächtigten Beteiligten dieser Projekte (authorized_recipient) mit ihren Adressen von heute (Adressbuch bzw. Stammsatz, wie
+    app/project_participants.py::participant_info()) -- auch archivierte Kontakte, wie bei der nachgetragenen Zustellung (seit 1.11.56). Eine Abfrage
+    samt Kontakten; ein Beteiligter ohne gültige Adresse fehlt."""
+    from sqlalchemy.orm import selectinload
+
+    from .contacts import contact_values
+    from .models import Contact
+
+    ids = sorted({p for p in project_ids if p is not None})
+    if not ids:
+        return {}
+    rows = db.scalars(
+        select(ProjectParticipant).where(ProjectParticipant.project_id.in_(ids), ProjectParticipant.authorized_recipient.is_(True))
+        .options(selectinload(ProjectParticipant.contact).selectinload(Contact.customer),
+                 selectinload(ProjectParticipant.contact).selectinload(Contact.supplier))
+        .order_by(ProjectParticipant.project_id, ProjectParticipant.id)).all()
+    result: dict[int, list[tuple[ProjectParticipant, list[str]]]] = {}
+    for p in rows:
+        adressen = adressen_der_felder(contact_values(p.contact)["email"])
+        if adressen:
+            result.setdefault(p.project_id, []).append((p, adressen))
+    return result
+
+
+def zugang_adressen(db: Session, ziel: Zugangsadressen, vollmachten: dict | None = None) -> list[dict]:
+    """Die Adressen, die per E-Mail unter An als Zugang zählen, je mit Herkunft -- für die Rückfrage vor dem Senden (seit 1.11.56). vollmachten: schon
+    geladen (bevollmaechtigte(), für Listen)."""
+    from .project_participants import participant_info
+
+    zeilen: list[dict] = []
+    gesehen: set[str] = set()
+
+    def dazu(adresse: str, wer: str) -> None:
+        if adresse.lower() not in gesehen:
+            gesehen.add(adresse.lower())
+            zeilen.append({"adresse": adresse, "wer": wer})
+
+    for feld, wer in zip(ziel.kunde, ("E-Mail des Kunden", "E-Mail 2 des Kunden")):
+        for a in adressen_der_felder(feld):
+            dazu(a, wer)
+    if vollmachten is None:
+        vollmachten = bevollmaechtigte(db, [ziel.project_id])
+    for p, adressen in vollmachten.get(ziel.project_id, []):
+        info = participant_info(p)
+        for a in adressen:
+            dazu(a, f"{info['name']} ({info['role_label']}), empfangsbevollmächtigt")
+    return zeilen
 
 
 def _error_info(exc: BaseException) -> tuple[str, str | None]:
@@ -350,9 +438,27 @@ def dispatch_email(
     now = datetime.utcnow()
     if lock_key is not None:
         _release_stale_lock(db, lock_key, now)
-    # Seit 1.11.55 (N2): ging die Mail an die Adresse des Kunden? Beim Anlegen festgehalten, nur für NUR_AN_DEN_KUNDEN, sonst leer wie bisher.
-    kunde = NUR_AN_DEN_KUNDEN.get(document_type)
-    an_den_kunden = adresse_unter_an(kunde(db, document_id), to_list) if kunde is not None else None
+    # Seit 1.11.55 (N2): ging die Mail an die Adresse des Kunden? Beim Anlegen festgehalten, nur für NUR_AN_DEN_KUNDEN, sonst leer wie bisher. Seit 1.11.56
+    # auch „E-Mail 2“; dazu die empfangsbevollmächtigten Beteiligten unter An -- ihre Vollmacht wird vor dem Senden festgehalten (wie nachgetragen).
+    an_den_kunden, vollmachten = None, []
+    ziel_von = NUR_AN_DEN_KUNDEN.get(document_type)
+    if ziel_von is not None:
+        ziel = ziel_von(db, document_id)
+        an_den_kunden = adresse_unter_an(ziel.kunde, to_list)
+        an = {a.lower(): a for a in to_list}
+        for p, adressen in bevollmaechtigte(db, [ziel.project_id]).get(ziel.project_id, []):
+            treffer = next((an[a.lower()] for a in adressen if a.lower() in an), None)
+            if treffer is not None:
+                vollmachten.append((p, treffer))
+    if vollmachten:
+        eigener = before_send
+
+        def before_send(session: Session, eintrag: EmailDispatch) -> None:
+            for p, adresse in vollmachten:
+                freeze_authorization(session, eintrag, p, recipient_email=adresse, user_id=user_id, user_name=user_name)
+            session.flush()
+            if eigener is not None:
+                eigener(session, eintrag)
     dispatch = EmailDispatch(
         dispatch_key=key, message_ref=str(uuid.uuid4()), status="in_arbeit", channel=settings.send_method,
         document_type=document_type, document_id=document_id, document_number=document_number,
@@ -734,38 +840,50 @@ def _dispatch_day(dispatch: EmailDispatch) -> date:
     return dispatch.delivered_on or to_berlin(dispatch.finished_at or dispatch.created_at).date()
 
 
-def reached_client(dispatch: EmailDispatch, outcome: DispatchOutcome | None, has_authorization: bool) -> bool:
-    """Kam dieser Eintrag beim Auftraggeber an? (seit 1.8.41 für die Briefe der Anzeigen, seit 1.8.80 hier für jede
-    Dokumentart) Gesendet, nicht als unzustellbar vermerkt, und: per E-Mail (An ist immer der Auftraggeber), oder nachgetragen
-    an den Auftraggeber, an einen empfangsbevollmächtigten Beteiligten (festgehaltene Vollmacht) oder ohne Empfängerauswahl
-    (wie vor 1.8.41).
+def zugang_am(dispatch: EmailDispatch, outcome: DispatchOutcome | None, has_authorization: bool) -> date | None:
+    """Ab welchem Tag kam dieser Eintrag beim Auftraggeber an? None: nicht (seit 1.11.56; davor nur ja/nein in reached_client()).
 
-    Seit 1.11.55 (N2): per E-Mail nicht, wenn beim Versand festgehalten ist, dass unter An keine Adresse des Kunden stand (delivered_to_client falsch,
-    nur NUR_AN_DEN_KUNDEN -- die Mahnung). Leer -- eine andere Art oder eine Mahnung von vor 1.11.55 -- zählt wie bisher; auch „Empfang bestätigt“
-    macht eine Mail an eine andere Adresse nicht zum Zugang."""
+    Gesendet, nicht als unzustellbar vermerkt, und: per E-Mail (An ist der Auftraggeber) oder nachgetragen an den Auftraggeber, an einen
+    empfangsbevollmächtigten Beteiligten (festgehaltene Vollmacht) oder ohne Empfängerauswahl (wie vor 1.8.41) -- dann am Tag des Versands
+    (_dispatch_day()).
+
+    Per E-Mail für NUR_AN_DEN_KUNDEN (Mahnung): seit 1.11.55 nicht, wenn beim Versand festgehalten ist, dass unter An keine Adresse des Kunden stand
+    (delivered_to_client falsch); seit 1.11.56 doch, wenn unter An ein empfangsbevollmächtigter Beteiligter stand (seine Vollmacht ist festgehalten) --
+    und sonst ab „Empfang bestätigt“ (Tag des bestätigten Empfangs). Leer -- eine andere Art oder ein Versand von vor 1.11.55 -- zählt wie bisher. Eine
+    nachgetragene Zustellung bleibt, wie sie war: „Empfang bestätigt“ macht sie nicht zum Zugang beim Auftraggeber."""
     if dispatch.status != "gesendet" or (outcome is not None and outcome.outcome == "unzustellbar"):
-        return False
-    if dispatch.channel not in MANUAL_CHANNELS:
-        return dispatch.delivered_to_client is not False
-    return dispatch.delivered_to_client is not False or has_authorization
+        return None
+    if dispatch.delivered_to_client is not False or has_authorization:
+        return _dispatch_day(dispatch)
+    if dispatch.channel not in MANUAL_CHANNELS and outcome is not None and outcome.outcome == "empfangen":
+        return outcome.outcome_on
+    return None
+
+
+def reached_client(dispatch: EmailDispatch, outcome: DispatchOutcome | None, has_authorization: bool) -> bool:
+    """Kam dieser Eintrag beim Auftraggeber an? (seit 1.8.41 für die Briefe der Anzeigen, seit 1.8.80 hier für jede Dokumentart) -- seit 1.11.56 über
+    zugang_am(), dort die Regeln."""
+    return zugang_am(dispatch, outcome, has_authorization) is not None
 
 
 def mails_an_andere_adresse(db: Session, document_type: str, ids) -> set[int]:
-    """Seit 1.11.55 (N2): die Dokumente dieser Art, zu denen eine Mail gesendet wurde, die nicht an die Adresse des Kunden ging (delivered_to_client
-    falsch) -- für den Hinweis, warum eine Mahnung trotz Versand nicht als hinausgegangen zählt. Eine Abfrage."""
+    """Seit 1.11.55 (N2): die Dokumente dieser Art, zu denen eine Mail gesendet wurde, die weder an eine Adresse des Kunden (delivered_to_client falsch)
+    noch -- seit 1.11.56 -- an einen empfangsbevollmächtigten Beteiligten ging -- für den Hinweis, warum eine Mahnung trotz Versand nicht als
+    hinausgegangen zählt (bis zum bestätigten Empfang). Eine Abfrage."""
     ids = sorted({i for i in ids if i is not None})
     if not ids:
         return set()
+    mit_vollmacht = select(DispatchAuthorization.id).where(DispatchAuthorization.dispatch_id == EmailDispatch.id).exists()
     return set(db.scalars(select(EmailDispatch.document_id).where(
         EmailDispatch.document_type == document_type, EmailDispatch.document_id.in_(ids), EmailDispatch.status == "gesendet",
-        EmailDispatch.channel.not_in(list(MANUAL_CHANNELS)), EmailDispatch.delivered_to_client.is_(False)).distinct()))
+        EmailDispatch.channel.not_in(list(MANUAL_CHANNELS)), EmailDispatch.delivered_to_client.is_(False), ~mit_vollmacht).distinct()))
 
 
 def document_reached_on(db: Session, document_type: str, documents) -> dict[int, date]:
     """Je Dokument (Mahnung, Rechnung …; Zeilen mit id und email_sent_at) der erste Tag, an dem es beim Auftraggeber ankam
-    (seit 1.8.80, Zahlungsstufe Z2b): versendet oder zugestellt im Sinne von reached_client(), Tag nach _dispatch_day() --
-    E-Mail: Abschluss in Europe/Berlin, nachgetragene Zustellung: Zustelldatum. Bestand von vor dem Versandprotokoll (1.8.17):
-    ein Dokument ganz ohne Eintrag, aber mit email_sent_at, kam an diesem Tag an. Fehlt eine ID, kam das Dokument (noch) nie an."""
+    (seit 1.8.80, Zahlungsstufe Z2b): versendet oder zugestellt im Sinne von zugang_am() -- E-Mail: Abschluss in Europe/Berlin, nachgetragene
+    Zustellung: Zustelldatum, seit 1.11.56 eine Mail an eine andere Adresse: der Tag des bestätigten Empfangs. Bestand von vor dem Versandprotokoll
+    (1.8.17): ein Dokument ganz ohne Eintrag, aber mit email_sent_at, kam an diesem Tag an. Fehlt eine ID, kam das Dokument (noch) nie an."""
     from .berlin_time import to_berlin
 
     documents = list(documents)
@@ -782,8 +900,8 @@ def document_reached_on(db: Session, document_type: str, documents) -> dict[int,
         DispatchAuthorization.dispatch_id.in_(sent_ids)))) if sent_ids else set()
     result: dict[int, date] = {}
     for r in sent:
-        if reached_client(r, outcomes.get(r.id), r.id in authorized):
-            day = _dispatch_day(r)
+        day = zugang_am(r, outcomes.get(r.id), r.id in authorized)
+        if day is not None:
             if r.document_id not in result or day < result[r.document_id]:
                 result[r.document_id] = day
     for d in documents:

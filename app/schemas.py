@@ -2717,6 +2717,12 @@ class ReminderPendingOut(BaseModel):
     an_andere_adresse: bool = False  # seit 1.11.55 (N2): per E-Mail nur an eine andere Adresse als die des Kunden
 
 
+class ZugangsadresseOut(BaseModel):
+    """Seit 1.11.56: eine Adresse, die per E-Mail unter An als Zugang zählt, mit Herkunft (Kunde, Empfangsbevollmächtigter) -- für die Rückfrage."""
+    adresse: str
+    wer: str
+
+
 class ReminderOut(BaseModel):
     id: int
     reminder_number: str | None
@@ -2741,6 +2747,7 @@ class ReminderOut(BaseModel):
     email_sent_at: datetime | None = None
     email_sent_to: str | None = None
     recipient_email: str | None = None  # aktuell hinterlegte Kunden-E-Mail, für die Versand-Oberfläche
+    zugang_adressen: list[ZugangsadresseOut] = []  # seit 1.11.56: was unter An als Zugang zählt (E-Mail, E-Mail 2, Empfangsbevollmächtigte)
     send_block: str | None = None  # seit 1.8.72: Rechnung storniert oder bezahlt -- kein Versand (app/reminders.py)
     # Seit 1.8.80 (Z2b): hinausgegangen am, ersetzt durch, Gebühr/Pauschale übernommen, Nebenforderungen, Vorschläge.
     reached_on: date | None = None

@@ -3,6 +3,8 @@
 Festgehalten beim Versand in email_dispatches.delivered_to_client (app/email_dispatch.py::NUR_AN_DEN_KUNDEN), danach fest; eine Mail an eine
 andere Adresse ist nicht hinausgegangen (reached_client()) -- Mahnstufe, Folgestufe, Ersatz, Verzugsbeginn und Portal folgen daraus. Mails von vor
 1.11.55 (leer), nachgetragene Zustellungen und jede andere Dokumentart wie bisher.
+
+Seit 1.11.56 (Entscheidung 30.11.2026) erweitert -- E-Mail 2, Empfangsbevollmächtigte, Zugang ab „Empfang bestätigt“: tests/test_v846_zugang_per_mail.py.
 """
 
 from contextlib import contextmanager
@@ -150,12 +152,20 @@ def test_erneut_an_die_adresse_des_kunden_dann_erreicht():
     assert compute_reminder_status(db, invoice)["current_level"] == 1
 
 
-def test_empfang_bestaetigt_macht_eine_mail_an_eine_andere_adresse_nicht_zum_zugang():
+def test_empfang_bestaetigt_mail_an_eine_andere_adresse_zaehlt_ab_dem_bestaetigten_tag():
+    """Bis 1.11.55 zählte sie auch dann nicht (1.11.55-6); seit 1.11.56 (Entscheidung 30.11.2026) ab dem Tag des bestätigten Empfangs, nicht ab dem
+    Versand."""
+    from datetime import timedelta
+
     db = db_session()
     _invoice, reminder = _mahnung(db)
     d = _senden(db, reminder, ANDERE)
-    record_dispatch_outcome(db, d.id, outcome="empfangen", outcome_on=berlin_today(), note="Antwort der Buchhaltung")
+    from tests.test_v846_zugang_per_mail import _vor_tagen
+    _vor_tagen(db, d, 3)
     assert reached_map(db, [reminder]) == {}
+    bestaetigt = berlin_today() - timedelta(days=1)
+    record_dispatch_outcome(db, d.id, outcome="empfangen", outcome_on=bestaetigt, note="Antwort der Buchhaltung")
+    assert reached_map(db, [reminder]) == {reminder.id: bestaetigt}
 
 
 def test_nie_hinausgegangen_laesst_sich_ersetzen():
@@ -273,10 +283,11 @@ def _pruefabfrage_bestand(db):
     zustellen(db, alt_an_kunden, channel="smtp")        # Bestand: An kunde@example.com, Kunde kunde@example.com
     zustellen(db, alt_anders, channel="smtp")           # Bestand: An kunde@example.com, Kunde ganz.anders@…
     zustellen(db, alt_anders, channel="einschreiben")   # nachgetragen -- nicht gezählt
-    _senden(db, neu_anders, ANDERE)                     # seit 1.11.55 vermerkt -- nicht gezählt
-    zahlen, liste = _abfragen(db)
+    _senden(db, neu_anders, ANDERE)                     # seit 1.11.55 vermerkt -- nicht im Bestand (Ergebnis 1 und 2)
+    zahlen, liste, vermerkt, vermerkt_liste = _abfragen(db)  # seit 1.11.56 vier Ergebnisse (3 und 4: Vermerk aus 1.11.55, test_v846)
     assert zahlen == [(2, 1)]
     assert [z[:2] for z in liste] == [(alt_anders.reminder_number, 1)]
+    assert vermerkt == [(1, 0)] and vermerkt_liste == []
     assert db.scalar(select(Reminder.id).where(Reminder.id == neu_anders.id)) == neu_anders.id  # nichts geändert
 
 
@@ -320,8 +331,8 @@ def test_rueckfrage_im_mahnwesen_liest_an_wie_der_server(kunde, an, erwartet):
 
     if NODE is None:
         pytest.skip("node fehlt")
-    funktion = js_funktion("mahnwesen.html", "kundeUnterAn")
-    assert node_ausfuehren(funktion + f"\nconsole.log(JSON.stringify(kundeUnterAn({json.dumps(an)},{json.dumps(kunde)})));") is erwartet
+    funktion = js_funktion("mahnwesen.html", "zugangUnterAn")  # bis 1.11.55 kundeUnterAn(an, kunde), seit 1.11.56 mit der Liste vom Server
+    assert node_ausfuehren(funktion + f"\nconsole.log(JSON.stringify(zugangUnterAn({json.dumps(an)},{json.dumps([kunde])})));") is erwartet
     assert adresse_unter_an(kunde, parse_recipients(an, label="An")) is erwartet  # so liest der Server An beim Versand
 
 
@@ -331,7 +342,7 @@ def test_rueckfrage_vor_dem_senden_und_hinweise_auf_den_seiten():
     from tests.test_v333_auswahl_inaktiv import js_funktion
 
     senden = js_funktion("mahnwesen.html", "sendReminderEmail")
-    assert senden.index("kundeUnterAn(toEmail, kunde)") < senden.index("postEmailDispatch(")
+    assert senden.index("zugangUnterAn(toEmail, zugang.map(z => z.adresse))") < senden.index("postEmailDispatch(")
     assert "if(r.an_andere_adresse)" in js_funktion("mahnwesen.html", "statusPill")
     assert "r.an_andere_adresse" in js_funktion("mahnwesen.html", "emailStatusLabel")
     assert "r.an_andere_adresse" in js_funktion("invoice_detail.html", "reminderReachText")
