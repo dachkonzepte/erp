@@ -1108,7 +1108,8 @@ wurden. Bitte in jeder neuen Sitzung beachten, nicht neu lernen müssen:
   „E-Mail 2“ -- oder (seit 1.11.56) ein empfangsbevollmächtigter Beteiligter des Projekts, dessen Vollmacht der Versand festhält wie die nachgetragene
   Zustellung; sonst zählt die Mail ab „Empfang bestätigt“ am bestätigten Tag (`app/email_dispatch.py::zugang_am()`); CC nie; beim Versand in
   `delivered_to_client` festgehalten, `NUR_AN_DEN_KUNDEN`, Bestand ohne Vermerk wie bisher, `tests/test_v845_mahnung_an_kunden.py`,
-  `tests/test_v846_zugang_per_mail.py`); eine festgeschriebene, nie hinausgegangene Mahnung ersetzt eine neue derselben Stufe
+  `tests/test_v846_zugang_per_mail.py`; seit 1.11.57 dieselbe Regel für die Rechnung samt Storno -- Zugang für die 30-Tage-Regel und das Portal,
+  `tests/test_v847_zugang_rechnung.py`); eine festgeschriebene, nie hinausgegangene Mahnung ersetzt eine neue derselben Stufe
   beim Festschreiben (`Reminder.replaced_by_id`, danach geht sie nicht mehr hinaus, ihre Nebenforderungen werden gegengebucht).
   **Nebenforderung** (`InvoiceCharge`, `app/dunning_charges.py`): Mahngebühr oder Pauschale nach § 288 Abs. 5 BGB je Rechnung, nie im
   Rechnungsbetrag, ohne USt, unveränderlich, Gegenbuchung mit Begründung; entsteht beim Festschreiben einer Mahnung aus dem, was ihr

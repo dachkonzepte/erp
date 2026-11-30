@@ -390,7 +390,7 @@ def test_rueckfrage_im_mahnwesen_mit_der_liste_wie_der_server(zugang, an, erwart
 
     if NODE is None:
         pytest.skip("node fehlt")
-    funktion = js_funktion("mahnwesen.html", "zugangUnterAn")
+    funktion = js_funktion("_email_dispatch.html", "zugangUnterAn")  # seit 1.11.57 im Baustein (1.11.56 in mahnwesen.html)
     assert node_ausfuehren(funktion + f"\nconsole.log(JSON.stringify(zugangUnterAn({json.dumps(an)},{json.dumps(zugang)})));") is erwartet
     assert adresse_unter_an(tuple(zugang), parse_recipients(an, label="An")) is erwartet
 

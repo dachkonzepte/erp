@@ -1217,3 +1217,94 @@ Hinweisen und „Empfang bestätigt“ im Verlauf; an E-Mail 2 und an die Hausve
 
 Ohne eigene Gegenprobe: dass weiter nur die Mahnung gebunden ist (1.11.55-8, Gegenprobe dort; die Rechnung folgt mit 1.11.57) und die Texte auf
 der Rechnungsseite (dieselben Daten wie im Mahnwesen, im Klicktest geprüft).
+
+## Umsetzung 1.11.57: Zugang einer Rechnung per E-Mail -- dieselbe Regel wie für die Mahnung
+
+Entscheidung des Betriebs vom 30.11.2026 zu F1 aus 1.11.55 (1.11.55-8 geändert): dieselbe Regel für die Rechnung.
+
+### Befund (Stand 054acf8b)
+
+- **Wo der Zugang einer Rechnung zählt:** `app/dunning_charges.py::invoice_reached_on()` über `document_reached_on("rechnung")` -- (1) im Vorschlag für den
+  Verzugsbeginn die 30-Tage-Regel (§ 286 Abs. 3 BGB, nur Kunden, die keine Verbraucher sind: Verzug ab dem 31. Tag nach Fälligkeit und Zugang, dem späteren
+  von beiden), (2) `app/portal_freigaben.py::kandidaten()`: eine festgeschriebene Rechnung -- auch ein Storno, dieselbe Art „rechnung“ -- gibt die Regel im
+  Kundenportal nur frei, wenn sie zugegangen ist. **Nicht** daran: Fälligkeit und Zahlungsziel (ab dem Rechnungsdatum), Zahlstand, „zur Mahnung fällig“
+  (ab dem Tag nach der Fälligkeit), Status „versendet“ (setzt das Festschreiben), `email_sent_at` (nur Anzeige).
+- **Versand:** nur `app/invoices.py::send_invoice_email()` (Rechnungsseite, `POST /api/invoices/{id}/send-email`), An frei, vorbelegt mit „E-Mail“ des Kunden
+  der Rechnung. Bis 1.11.56 zählte jede Mail (1.11.55-8).
+- **Nebenbefund N2:** das Kundenportal liest für Angebot, Auftragsbestätigung und Vertrag eine eigene Regel (`app/portal_freigaben.py::_an_den_kunden()`: per
+  E-Mail nur das Feld „E-Mail“ unter An, nachgetragen nur an den Auftraggeber; sonst nur ein Vorschlag) -- E-Mail 2, Empfangsbevollmächtigte und „Empfang
+  bestätigt“ zählen dort nicht. Nicht geändert, als Frage im Bericht.
+- **Klicktests:** `klicktest_versandprotokoll` sendet die Rechnung an eine ungültige und an eine abgelehnte Adresse -- dort kommt jetzt die Rückfrage.
+- **Nebenbefund N3:** auf der Rechnungsseite steht der Versandverlauf in der schmalen rechten Spalte; eine lange Adresse unter An (über rund 20 Zeichen, ohne
+  Umbruch) macht die Zeile breiter als die Spalte -- die Spalte rollt seitlich, das Kennzeichen „Gesendet“ ist angeschnitten. Schon vor 1.11.57 so (die Adresse
+  bestimmt die Breite, nicht der neue Hinweis); nicht geändert.
+
+### Was gebaut ist
+
+- `app/email_dispatch.py`: `NUR_AN_DEN_KUNDEN["rechnung"]` (`_zugang_rechnung()` über `zugang_der_rechnung()`, wie die Mahnung) -- Vermerk, Vollmacht und
+  Zugang wie in 1.11.56, ohne weitere Änderung.
+- `app/invoices.py::_zugang_info()` an `invoice_to_dict()`: `reached_on`, `an_andere_adresse`, `zugang_adressen` (im Entwurf leer); Schema `InvoiceOut`.
+- Oberfläche: `zugangUnterAn()` zieht von `mahnwesen.html` in den Baustein `_email_dispatch.html` (beide Seiten binden ihn ein); die Rechnungsseite fragt vor
+  dem Senden (`sendInvoiceEmail()`), zeigt bei einer Mail nur an eine andere Adresse den Hinweis mit dem Weg (`zugangHintHtml()`), lädt nach einem Ergebnis
+  oder einer Zustellung im Versandverlauf neu (`nachVersandergebnis()`).
+- Neu `scripts/pruefabfrage_rechnungen_an_kunden.sql` (nur lesend, zwei Ergebnisse wie Ergebnis 1 und 2 der Mahnung). Keine Migration.
+
+### Festlegungen 1.11.57 (Bitte bestätigen)
+
+1. Eine Rechnung -- auch ein Storno -- per E-Mail ist beim Kunden zugegangen nach derselben Regel wie die Mahnung seit 1.11.56: „E-Mail“ oder „E-Mail 2“ des
+   Kunden der Rechnung unter An, oder ein empfangsbevollmächtigter Beteiligter des Projekts (Vollmacht beim Versand festgehalten, sonst kein Versand); CC nie;
+   sonst ab „Empfang bestätigt“ (Tag des bestätigten Empfangs) (ersetzt 1.11.55-8).
+2. Am Zugang der Rechnung hängen die 30-Tage-Regel des Verzugsbeginns und die Freigabe im Kundenportal; Fälligkeit, Zahlstand und Mahnwesen nicht.
+3. Mails von Rechnungen von vor 1.11.57 tragen keinen Vermerk und zählen wie bisher; die Prüfabfrage zählt, unter wessen An heute keine dieser Adressen steht.
+4. Eine nachgetragene Zustellung einer Rechnung bleibt, wie sie war.
+5. Die Rechnungsseite fragt vor dem Senden mit den Adressen vom Server (dieselbe Rückfrage wie im Mahnwesen, aus dem gemeinsamen Baustein); der Server
+   entscheidet unabhängig davon.
+6. Ging die Rechnung nur an eine andere Adresse, nennt die Rechnungsseite das mit dem Weg (Adresse des Kunden, Zustellung nachtragen, Empfang bestätigen);
+   nach „Empfang bestätigt“ oder einer Zustellung lädt sie neu.
+7. Alle anderen Dokumentarten bleiben, wie sie sind (Angebot, Auftrag, Vertrag, Briefe, Protokoll) -- auch die eigene Regel des Portals für Angebot,
+   Auftragsbestätigung und Vertrag (Frage im Bericht).
+
+### Fragen
+
+- F1 (aus 1.11.56, Nebenbefund N1): Fristen der Mahnung rechnen ab dem Mahndatum, nicht ab dem Zugang -- so lassen, auf die Liste für den Rechtsberater, oder ab
+  dem Zugang rechnen?
+- F2 (N2): die eigene Regel des Portals für Angebot, Auftragsbestätigung und Vertrag an die von Mahnung und Rechnung angleichen?
+
+### Tests und Prüfung
+
+Neu `tests/test_v847_zugang_rechnung.py` (21): E-Mail und E-Mail 2, andere Adresse (Verzugsbeginn ohne Vorschlag, Portal ohne Freigabe), nur CC,
+Empfangsbevollmächtigter mit Vollmacht, Beteiligter ohne Häkchen, „Empfang bestätigt“ (30-Tage-Regel ab dem bestätigten Tag, Portal), Storno, Bestand,
+nachgetragene Zustellung, `zugang_adressen` (im Entwurf leer), Router, Prüfabfrage (SQLite und PostgreSQL), Regel gegen PostgreSQL, `zugangUnterAn()` aus dem
+Baustein in node, Aufbau der Rechnungsseite. Neu `scripts/klicktest_rechnung_an_kunden.py`: Rückfrage (Nein, Ja), Hinweis, Versandverlauf, „Empfang bestätigt“
+-> neu geladen ohne Hinweis, E-Mail 2 und Hausverwaltung ohne Rückfrage, 412 px dunkel.
+
+**Angepasste Erwartungen** (alt -> neu):
+
+- `test_v845::test_nur_die_mahnung_ist_an_den_kunden_gebunden` -> `test_mahnung_und_seit_1_11_57_rechnung_sind_an_den_kunden_gebunden`: `{"mahnung"}` ->
+  `{"mahnung", "rechnung"}`.
+- `test_v845::test_andere_dokumentarten_wie_bisher`: Rechnung an eine andere Adresse zugegangen -> Auftragsbestätigung an eine andere Adresse zugegangen (die
+  Rechnung prüft jetzt `test_v847`).
+- `test_v845::test_rueckfrage_im_mahnwesen_liest_an_wie_der_server` und `test_v846::test_rueckfrage_im_mahnwesen_mit_der_liste_wie_der_server`:
+  `zugangUnterAn()` aus `mahnwesen.html` -> aus `_email_dispatch.html`, dieselben Fälle.
+- `test_v531::test_skripte_fragen_geld_vor_jedem_knopf`: Aufruf auf der Rechnungsseite `GELD?{}:{manual:false,outcomes:false}` ->
+  `GELD?{onChange:nachVersandergebnis}:{manual:false,outcomes:false}` (neu laden nach „Empfang bestätigt“, Festlegung 6).
+- `klicktest_versandprotokoll`: die Seite beantwortet `confirm()` mit „Ja“ und merkt die Fragen; neu zwei Prüfungen (Rückfrage vor der ungültigen und vor der
+  abgelehnten Adresse, keine vor der Adresse des Kunden).
+
+**Gegenproben** (Regel 24, Marker `GEGENPROBE`, je Datei byte-genau zurück, Prüfsumme verglichen) -- 10 von 10 rot:
+
+| Festlegung | Gegenprobe | Ergebnis |
+|---|---|---|
+| 1 (die Rechnung folgt der Regel) | Rechnung nicht in `NUR_AN_DEN_KUNDEN` | rot, 11 (E-Mail, E-Mail 2, andere Adresse, CC, Vollmacht, Empfang bestätigt, Storno …) |
+| 1 (auch der Storno) | Storno mit einer fremden Zugangsadresse | rot, `test_storno_folgt_derselben_regel` |
+| 2 (30-Tage-Regel ab dem Zugang) | Zugang = Tag der ersten Mail (`email_sent_at`) | rot, 2 (andere Adresse, Empfang bestätigt) |
+| 6 (Hinweis) | `an_andere_adresse` immer falsch | rot, 2 (Rechnung, Router) |
+| 5 (Adressen vom Server) | `zugang_adressen` leer | rot, 2 (Liste, Router) |
+| 3 (Prüfabfrage zählt E-Mail 2, Vollmacht, Empfang) | nur „E-Mail“ | rot, 2 (SQLite, PostgreSQL) |
+| 3 (Prüfabfrage nur Bestand) | auch Mails mit Vermerk | rot, 2 (SQLite, PostgreSQL) |
+| 5 (Rückfrage) | keine Rückfrage | rot, Klicktest: bei „Nein“ ging die Mail hinaus |
+| 6 (Hinweis auf der Seite) | ohne Hinweis | rot, Klicktest |
+| 6 (neu laden) | nach „Empfang bestätigt“ nicht neu geladen | rot, Klicktest: Hinweis blieb stehen |
+
+Ohne eigene Gegenprobe: Festlegung 4 (nachgetragene Zustellung unverändert -- dieselbe Funktion wie 1.11.56, Gegenprobe G9 dort) und 7 (andere
+Dokumentarten unverändert, Bauweise; geprüft in `test_v845::test_andere_dokumentarten_wie_bisher`).

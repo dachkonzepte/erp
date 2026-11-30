@@ -4895,8 +4895,8 @@ Bis hierhin standen die Fragen an den Rechtsberater verstreut in den Abschnitten
   Zweck und Rechtsgrundlage des Anonymisierens -- „Stufe 2: Löschen bzw. Anonymisieren“.
 - **W2-9 (zu F3):** (f) Zugriffsprotokoll und Versandzeilen des Portals -- tragen 24 Monate (Sicherheit, Nachweis), oder kürzer? (g) reicht für Sicherungen
   „gelöscht mit dem Ablauf der Sicherung“ samt Löschliste nach einer Wiederherstellung? -- Bauplan W1c Stufe 2 (Archiv der Berichte), Antworten 28.11.2026.
-- **Zugang von Mahnung und Rechnung per E-Mail** (30.11.2026; gebaut 1.11.56 für die Mahnung, die Rechnung folgt mit 1.11.57): zählt als Zugang beim Kunden (a) eine Mail an die
+- **Zugang von Mahnung und Rechnung per E-Mail** (30.11.2026; gebaut 1.11.56 für die Mahnung, 1.11.57 für die Rechnung): zählt als Zugang beim Kunden (a) eine Mail an die
   „E-Mail 2“ des Kunden; (b) eine Mail an einen empfangsbevollmächtigten Beteiligten (Hausverwaltung, Architekt mit Empfangsvollmacht -- die Vollmacht wird
   beim Versand festgehalten); (c) eine Mail an eine andere Adresse, deren Empfang das Büro bestätigt (Datum, Notiz, optional Beleg) -- als Zugang ab dem
   bestätigten Tag? CC zählt nie. Für die Mahnung hängen Mahnstufe, Folgestufe und Verzugsbeginn daran, für die Rechnung die 30-Tage-Regel (§ 286 Abs. 3 BGB).
-  -- `docs/archiv/zahlungen.md`, „Umsetzung 1.11.56“.
+  -- `docs/archiv/zahlungen.md`, „Umsetzung 1.11.56“ und „Umsetzung 1.11.57“.

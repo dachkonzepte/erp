@@ -64,8 +64,8 @@ def _senden(db, reminder, an, cc=None):
 
 # --- Regel ---------------------------------------------------------------------------------------------------------------------
 
-def test_nur_die_mahnung_ist_an_den_kunden_gebunden():
-    assert set(NUR_AN_DEN_KUNDEN) == {"mahnung"}
+def test_mahnung_und_seit_1_11_57_rechnung_sind_an_den_kunden_gebunden():
+    assert set(NUR_AN_DEN_KUNDEN) == {"mahnung", "rechnung"}  # bis 1.11.56 nur die Mahnung
 
 
 @pytest.mark.parametrize("kunde, an, erwartet", [
@@ -198,17 +198,20 @@ def test_nachgetragene_zustellung_unveraendert(an_den_auftraggeber, erreicht):
 
 
 def test_andere_dokumentarten_wie_bisher():
-    """Die Rechnung: eine Mail an eine andere Adresse kommt wie bisher an (Frage im Bericht, nicht geändert)."""
+    """Die Auftragsbestätigung: eine Mail an eine andere Adresse kommt wie bisher an. Bis 1.11.56 prüfte der Test die Rechnung -- seit 1.11.57 gilt für
+    sie dieselbe Regel wie für die Mahnung (tests/test_v847_zugang_rechnung.py)."""
+    from app.orders import send_order_email
+
     db = db_session()
     _smtp(db)
     invoice = make_sent_overdue_invoice(db)
     invoice_customer(invoice).email = KUNDE
     db.commit()
     with _postausgang():
-        send_invoice_email(db, invoice, to_email=ANDERE)
-    d = db.scalars(select(EmailDispatch).where(EmailDispatch.document_type == "rechnung")).one()
+        send_order_email(db, invoice.order, to_email=ANDERE)
+    d = db.scalars(select(EmailDispatch).where(EmailDispatch.document_type == "auftrag")).one()
     assert d.delivered_to_client is None
-    assert invoice.id in document_reached_on(db, "rechnung", [invoice])
+    assert invoice.order.id in document_reached_on(db, "auftrag", [invoice.order])
 
 
 # --- Was daran hängt -----------------------------------------------------------------------------------------------------------
@@ -331,7 +334,8 @@ def test_rueckfrage_im_mahnwesen_liest_an_wie_der_server(kunde, an, erwartet):
 
     if NODE is None:
         pytest.skip("node fehlt")
-    funktion = js_funktion("mahnwesen.html", "zugangUnterAn")  # bis 1.11.55 kundeUnterAn(an, kunde), seit 1.11.56 mit der Liste vom Server
+    # bis 1.11.55 kundeUnterAn(an, kunde) in mahnwesen.html, 1.11.56 zugangUnterAn() dort, seit 1.11.57 im Baustein für Mahnwesen und Rechnungsseite
+    funktion = js_funktion("_email_dispatch.html", "zugangUnterAn")
     assert node_ausfuehren(funktion + f"\nconsole.log(JSON.stringify(zugangUnterAn({json.dumps(an)},{json.dumps([kunde])})));") is erwartet
     assert adresse_unter_an(kunde, parse_recipients(an, label="An")) is erwartet  # so liest der Server An beim Versand
 

@@ -382,7 +382,8 @@ def test_skripte_fragen_geld_vor_jedem_knopf():
     assert re.findall(r"invoice\.is_editable", rechnung) == ["invoice.is_editable", "invoice.is_editable"]  # Regel und Sperrhinweis
     for stelle in ("el.innerHTML=GELD?html:''", "GELD&&p&&(Number(p.open)>0", "${GELD?`<div class=\"alloc-reverse\">",
                    "${draft&&GELD?", "innerHTML=!GELD?'':status.next_level", "(GELD?`<div class=\"fields\" style=\"margin-top:8px\" data-erstattung>",
-                   "GELD?{}:{manual:false,outcomes:false}", "${GELD&&(frei||invoice.closes_order)?'':'disabled'}"):
+                   # seit 1.11.57 mit onChange: nach „Empfang bestätigt“ lädt die Rechnungsseite neu (bis 1.11.56 „GELD?{}:…“)
+                   "GELD?{onChange:nachVersandergebnis}:{manual:false,outcomes:false}", "${GELD&&(frei||invoice.closes_order)?'':'disabled'}"):
         assert stelle in rechnung, stelle
     kunde = (vorlagen / "customer.html").read_text(encoding="utf-8")
     # seit 1.9.137 (Stufe 5, R3): „⋮“ je Eingang, Knöpfe der Vorschläge und die Dialoge nur mit Geld (bis 1.9.136 Karte je Zahlung)

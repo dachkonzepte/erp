@@ -1868,8 +1868,25 @@ def invoice_to_dict(invoice: Invoice) -> dict:
         "email_sent_at": invoice.email_sent_at,
         "email_sent_to": invoice.email_sent_to,
         "recipient_email": get_invoice_recipient_email(invoice),
+        # Seit 1.11.57: Zugang beim Kunden und was unter An als Zugang zählt -- für Hinweis und Rückfrage auf der Rechnungsseite.
+        **_zugang_info(invoice),
         **totals,
     }
+
+
+def _zugang_info(invoice: Invoice) -> dict:
+    """Seit 1.11.57 (Entscheidung 30.11.2026): der Zugang der festgeschriebenen Rechnung beim Kunden (versendet oder zugestellt im Sinne von
+    app/email_dispatch.py::zugang_am() -- per E-Mail an eine Adresse des Kunden, „E-Mail 2“ oder einen Empfangsbevollmächtigten, sonst ab „Empfang
+    bestätigt“), ob sie per E-Mail nur an eine andere Adresse ging, und welche Adressen unter An zählen (Rückfrage vor dem Senden). Im Entwurf leer."""
+    db = object_session(invoice)
+    if db is None or invoice.status == EDITABLE_STATUS:
+        return {"reached_on": None, "an_andere_adresse": False, "zugang_adressen": []}
+    from .email_dispatch import document_reached_on, mails_an_andere_adresse, zugang_adressen, zugang_der_rechnung
+
+    reached = document_reached_on(db, "rechnung", [invoice]).get(invoice.id)
+    return {"reached_on": reached,
+            "an_andere_adresse": reached is None and invoice.id in mails_an_andere_adresse(db, "rechnung", [invoice.id]),
+            "zugang_adressen": zugang_adressen(db, zugang_der_rechnung(invoice))}
 
 
 def list_invoices_for_order(db: Session, order_id: int) -> list[Invoice]:

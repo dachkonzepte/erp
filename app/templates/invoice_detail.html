@@ -268,16 +268,23 @@ function renderStatusActions(){
   }else if(invoice.status==='versendet'){
     // Seit 1.8.78 kein "Als bezahlt markieren" mehr: bezahlt ergibt sich aus den gebuchten Zahlungen (Karte "Zahlungen").
     info.textContent=paymentInfoText();
-    html+=sendHintHtml()+emailSendControlsHtml()+stornoActionHtml();
+    html+=sendHintHtml()+zugangHintHtml()+emailSendControlsHtml()+stornoActionHtml();
   }else if(invoice.status==='storniert'){
     info.textContent='Diese Rechnung wurde storniert.';
   }
   el.innerHTML=GELD?html:'';  // seit 1.9.111 ohne darf_geld() keine Knöpfe
   // Versandverlauf statt "zuletzt versendet" (seit 1.8.20); einmal je Seitenaufruf, danach nach jedem Versand.
   if(invoice.status==='entwurf') document.getElementById('invoiceDispatchHistory').innerHTML='';
-  else if(!_dhOpts.invoiceDispatchHistory) renderDispatchHistory('invoiceDispatchHistory','rechnung',invoiceId,GELD?{}:{manual:false,outcomes:false});
+  else if(!_dhOpts.invoiceDispatchHistory) renderDispatchHistory('invoiceDispatchHistory','rechnung',invoiceId,GELD?{onChange:nachVersandergebnis}:{manual:false,outcomes:false});
+}
+// Seit 1.11.57: „Empfang bestätigt“ oder eine nachgetragene Zustellung kann den Zugang der Rechnung festhalten -- danach die Seite neu (Hinweis, Verzugsbeginn).
+async function nachVersandergebnis(){
+  await reload();
+  renderDispatchHistory('invoiceDispatchHistory','rechnung',invoiceId);
 }
 
+// Seit 1.11.57: per E-Mail nur an eine andere Adresse versendet -- der Zugang beim Kunden zählt erst ab „Empfang bestätigt“.
+function zugangHintHtml(){return invoice.an_andere_adresse?'<div class="notice warning" data-andere-adresse-rechnung style="margin:0;flex-basis:100%">Per E-Mail nur an eine andere Adresse versendet – das zählt erst ab „Empfang bestätigt“ als Zugang beim Kunden (Verzugsbeginn, Kundenportal). Bitte an eine Adresse des Kunden (E-Mail, E-Mail 2) oder eines Empfangsbevollmächtigten senden, die Zustellung nachtragen oder im Versandverlauf den Empfang bestätigen.</div>':''}
 function sendHintHtml(){return invoice.send_hint?`<div class="notice warning" data-versandhinweis style="margin:0;flex-basis:100%">${esc(invoice.send_hint)}</div>`:''}
 function blockNoticeHtml(text){return `<div class="notice warning" data-sperre style="margin:0">${esc(text)}</div>`}
 function stornoActionHtml(){return invoice.storno_block?blockNoticeHtml(invoice.storno_block):'<button class="danger" onclick="stornoInvoice()">Stornieren</button>'}
@@ -290,6 +297,11 @@ async function sendInvoiceEmail(btn){
   const toEmail=document.getElementById('invoiceEmailInput').value.trim();
   const ccEmail=document.getElementById('invoiceCcInput').value.trim();
   if(!toEmail){alert('Bitte eine E-Mail-Adresse angeben.');return}
+  // Seit 1.11.57: zählt keine Adresse unter An als Zugang beim Kunden (zugang_adressen vom Server), vorher fragen -- wie im Mahnwesen.
+  const zugang=invoice.zugang_adressen||[];
+  if(!zugangUnterAn(toEmail,zugang.map(z=>z.adresse))&&!confirm(zugang.length
+      ?`Unter An steht keine Adresse, die als Zugang zählt (${zugang.map(z=>`${z.wer}: ${z.adresse}`).join('; ')}). Dann gilt die Rechnung erst als zugegangen, wenn der Empfang bestätigt ist – bis dahin zählt sie nicht für den Verzugsbeginn und das Kundenportal. Trotzdem senden?`
+      :'Der Kunde hat keine E-Mail-Adresse im Kundenstamm, und kein Beteiligter ist empfangsbevollmächtigt. Per E-Mail gilt die Rechnung dann erst als zugegangen, wenn der Empfang bestätigt ist – bis dahin zählt sie nicht für den Verzugsbeginn und das Kundenportal. Trotzdem senden?'))return;
   const st=document.getElementById('statusActionMsg');
   st.textContent='Wird gesendet …';
   try{

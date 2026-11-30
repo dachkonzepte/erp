@@ -3208,6 +3208,10 @@ class InvoiceOut(BaseModel):
     email_sent_at: datetime | None = None
     email_sent_to: str | None = None
     recipient_email: str | None = None  # aktuell hinterlegte Kunden-E-Mail, für die Versand-Oberfläche
+    # Seit 1.11.57: Zugang beim Kunden (versendet oder zugestellt), per E-Mail nur an eine andere Adresse, was unter An als Zugang zählt.
+    reached_on: date | None = None
+    an_andere_adresse: bool = False
+    zugang_adressen: list[ZugangsadresseOut] = []
     # Seit 1.2.23: nur vom POST .../invoices/aus-zeitbuchungen-Endpunkt gesetzt, wenn Katalog-
     # Materialpositionen ohne konfigurierten Aufschlag (material_markup_pct == 0) entstanden
     # sind -- für jeden anderen Rechnungstyp/-abruf bleibt es None. Kein persistiertes Feld,

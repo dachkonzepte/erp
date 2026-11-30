@@ -45,7 +45,8 @@ An die Adresse des Kunden (seit 1.11.55, Nebenbefund N2): bei einer Mahnung (NUR
 eine Adresse des Kunden aus dem Kundenstamm stand (delivered_to_client); eine Mail an eine andere Adresse kam nicht beim Auftraggeber an
 (reached_client()) -- die Mahnstufe ist damit nicht erreicht. Seit 1.11.56 (Entscheidung 30.11.2026): auch „E-Mail 2“ des Kunden; steht ein
 empfangsbevollmächtigter Beteiligter des Projekts unter An, wird seine Vollmacht wie bei der nachgetragenen Zustellung festgehalten und die Mail
-zählt; eine Mail an eine andere Adresse zählt ab „Empfang bestätigt“ (zugang_am()). CC zählt nie.
+zählt; eine Mail an eine andere Adresse zählt ab „Empfang bestätigt“ (zugang_am()). CC zählt nie. Seit 1.11.57 dieselbe Regel für die Rechnung
+(auch ihren Storno) -- ihr Zugang zählt für die 30-Tage-Regel des Verzugsbeginns und die Freigabe im Kundenportal.
 
 Regel 18: im Protokoll stehen Empfänger und Betreff (vom Betreiber für den Nachweis verlangt), nie
 der Mailtext und nie der Fehlertext -- vom Fehler nur Klassenname und Code (HTTP-Status bzw.
@@ -98,7 +99,7 @@ NUR_PORTAL_HTML = "Als HTML gehen nur die Mails des Kundenportals, und die nur a
 # Eintrag, eine spätere Änderung im Kundenstamm ändert nichts. Eine Mail an eine andere Adresse zählt in reached_client() nicht.
 # Seit 1.11.56 (Entscheidung 30.11.2026): je Art die Funktion, die zum Dokument die Felder „E-Mail“ und „E-Mail 2“ des Kunden und das Projekt liefert
 # (Zugangsadressen) -- die empfangsbevollmächtigten Beteiligten dieses Projekts zählen unter An wie bei der nachgetragenen Zustellung (Vollmacht beim Versand
-# festgehalten, DispatchAuthorization).
+# festgehalten, DispatchAuthorization). Seit 1.11.57 auch die Rechnung (samt Storno, Art „rechnung“).
 NUR_AN_DEN_KUNDEN: dict[str, Callable[[Session, int | None], "Zugangsadressen"]] = {}
 DISPATCH_ENTITY_TYPE = "Versand"  # Änderungshistorie (app/audit.py) für die Klärung eines Eintrags
 # Versandergebnis (seit 1.8.41, record_dispatch_outcome())
@@ -241,6 +242,15 @@ def _zugang_mahnung(db: Session, reminder_id: int | None) -> Zugangsadressen:
 
 
 NUR_AN_DEN_KUNDEN["mahnung"] = _zugang_mahnung
+
+
+def _zugang_rechnung(db: Session, invoice_id: int | None) -> Zugangsadressen:
+    from .models import Invoice
+
+    return zugang_der_rechnung(db.get(Invoice, invoice_id) if invoice_id is not None else None)
+
+
+NUR_AN_DEN_KUNDEN["rechnung"] = _zugang_rechnung  # seit 1.11.57 (Entscheidung 30.11.2026, F1 aus 1.11.55)
 
 
 def bevollmaechtigte(db: Session, project_ids) -> dict[int, list[tuple[ProjectParticipant, list[str]]]]:
@@ -847,7 +857,7 @@ def zugang_am(dispatch: EmailDispatch, outcome: DispatchOutcome | None, has_auth
     empfangsbevollmächtigten Beteiligten (festgehaltene Vollmacht) oder ohne Empfängerauswahl (wie vor 1.8.41) -- dann am Tag des Versands
     (_dispatch_day()).
 
-    Per E-Mail für NUR_AN_DEN_KUNDEN (Mahnung): seit 1.11.55 nicht, wenn beim Versand festgehalten ist, dass unter An keine Adresse des Kunden stand
+    Per E-Mail für NUR_AN_DEN_KUNDEN (Mahnung, seit 1.11.57 Rechnung): seit 1.11.55 nicht, wenn beim Versand festgehalten ist, dass unter An keine Adresse des Kunden stand
     (delivered_to_client falsch); seit 1.11.56 doch, wenn unter An ein empfangsbevollmächtigter Beteiligter stand (seine Vollmacht ist festgehalten) --
     und sonst ab „Empfang bestätigt“ (Tag des bestätigten Empfangs). Leer -- eine andere Art oder ein Versand von vor 1.11.55 -- zählt wie bisher. Eine
     nachgetragene Zustellung bleibt, wie sie war: „Empfang bestätigt“ macht sie nicht zum Zugang beim Auftraggeber."""

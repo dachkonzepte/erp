@@ -188,14 +188,6 @@ function emailStatusLabel(r){
   const andere = r.an_andere_adresse ? '<div class="small" data-andere-adresse style="color:var(--warning)">nicht an eine Adresse des Kunden – zählt erst mit „Empfang bestätigt“</div>' : '';
   return `<span class="small muted">versendet ${esc(berlinZeitpunkt(r.email_sent_at,'datum'))} an ${esc(r.email_sent_to)}</span>${andere}`;
 }
-// Seit 1.11.55 (N2): steht eine Adresse, die als Zugang zählt, unter An? Seit 1.11.56 die Liste vom Server (zugang_adressen: E-Mail und E-Mail 2 des
-// Kunden, Empfangsbevollmächtigte), je mehrere mit Komma oder Semikolon. Nur für die Rückfrage vor dem Senden -- ob die Mail zählt, hält der Server beim
-// Versand fest (app/email_dispatch.py::adresse_unter_an()).
-function zugangUnterAn(an, zugang){
-  const adressen = s => String(s||'').split(/[,;\n\r]+/).map(x => { x = x.trim(); const m = x.match(/<([^<>]*)>$/); return (m ? m[1] : x).trim().toLowerCase(); }).filter(Boolean);
-  const unterAn = adressen(an);
-  return (zugang||[]).some(feld => adressen(feld).some(a => unterAn.includes(a)));
-}
 function renderAllRows(){
   document.getElementById('allRows').innerHTML=allReminders.length?allReminders.map(r=>{
     // Seit 1.8.72: Rechnung storniert oder bezahlt -- der Grund vom Server statt Festschreiben bzw. E-Mail.

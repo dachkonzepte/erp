@@ -220,6 +220,14 @@ function dispatchDocLink(d) {
     behinderungsanzeige: `/checklisten/${id}`, wiederaufnahme: `/checklisten/${id}`, bedenkenanzeige: `/checklisten/${id}`}[d.document_type];
   return d.document_id && href ? `<a class="link" href="${href}">${label}</a>` : label;
 }
+// Seit 1.11.55 (N2): steht eine Adresse, die als Zugang zählt, unter An? Seit 1.11.56 die Liste vom Server (zugang_adressen: E-Mail und E-Mail 2 des
+// Kunden, Empfangsbevollmächtigte), je mehrere mit Komma oder Semikolon. Nur für die Rückfrage vor dem Senden -- ob die Mail zählt, hält der Server beim
+// Versand fest (app/email_dispatch.py::adresse_unter_an()). Seit 1.11.57 hier, für Mahnwesen und Rechnungsseite (bis dahin in mahnwesen.html).
+function zugangUnterAn(an, zugang){
+  const adressen = s => String(s||'').split(/[,;\n\r]+/).map(x => { x = x.trim(); const m = x.match(/<([^<>]*)>$/); return (m ? m[1] : x).trim().toLowerCase(); }).filter(Boolean);
+  const unterAn = adressen(an);
+  return (zugang||[]).some(feld => adressen(feld).some(a => unterAn.includes(a)));
+}
 function _dhRow(d, containerId, canRecord, mitDokument = false) {
   const when = d.manual
     ? `Zugestellt am ${_dhLocal(d.delivered_on)}<div class="dh-muted">nachgetragen ${_dhLocal(d.created_at_local)}</div>`

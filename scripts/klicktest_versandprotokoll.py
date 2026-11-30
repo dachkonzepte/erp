@@ -156,6 +156,9 @@ async def pruefen(tab, seed, p):
 
 
 async def _pruefen(tab, seed, p):
+    # Seit 1.11.57 fragt die Rechnungsseite vor dem Senden an eine Adresse, die nicht als Zugang beim Kunden zählt -- hier immer „Ja“, jede Frage gemerkt.
+    await tab.cmd("Page.addScriptToEvaluateOnNewDocument",
+                  source="window.__confirms=[];window.confirm=m=>{window.__confirms.push(String(m));return true}")
     await tab.anmelden(seed["cookies"]["buero"])
 
     # --- Rechnung: vorbelegt, CC, Doppelklick = eine Mail
@@ -173,6 +176,7 @@ async def _pruefen(tab, seed, p):
     p.pruefe("Rechnung ungültige Adresse: kein Protokolleintrag", await tab.js(
         f"fetch('/api/email-dispatches?document_type=rechnung&document_id={seed['rechnung']}').then(r=>r.json()).then(d=>d.items.length)"), 0)
     p.pruefe("Rechnung ungültige Adresse: keine Mail", len(POSTFACH), 0)
+    p.pruefe("Rechnung ungültige Adresse: vorher die Rückfrage (seit 1.11.57)", await tab.js("window.__confirms.length"), 1)
 
     await tab.js("document.getElementById('invoiceEmailInput').value='kunde@klicktest.example; zweite@klicktest.example';"
                  "document.getElementById('invoiceCcInput').value='chef@klicktest.example';"
@@ -208,6 +212,7 @@ async def _pruefen(tab, seed, p):
              "Fehler: Der Mailserver hat die Empfänger abgelehnt: abgelehnt@klicktest.example (550). "
              "Bitte die Adressen prüfen. Es wurde nichts versendet.")
     p.pruefe("Rechnung abgelehnt: keine weitere Mail", len(POSTFACH), 1)
+    p.pruefe("Rechnung: Rückfrage nur bei den beiden fremden Adressen (seit 1.11.57)", await tab.js("window.__confirms.length"), 2)
     await tab.bild("rechnung_versand")
 
     # --- Auftrag, Angebot, Mahnung
