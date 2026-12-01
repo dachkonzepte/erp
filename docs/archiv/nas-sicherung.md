@@ -399,7 +399,7 @@ Marker am Zeilenende, rot genau in den drei Tests.
 1. Das ERP liest die Statusdateien ohne Datenbank aus `DK_SICHERUNG_STATUS`; ohne Angabe im Betrieb `/var/lib/dk-sicherung`, in Entwicklung und Test ist die
    Überwachung aus. Eine fehlende oder nicht lesbare Datei ist selbst ein Grund.
 2. Gründe: Sicherung abgebrochen; keine gelungene Sicherung seit 26 h; Abholung mit Fehler; keine gelungene Abholung seit 26 h; Sicherung seit über 6 h
-   nicht abgeholt (statt „Abholung älter als die letzte Sicherung“, Fassung 2 4.5 -- das wäre jeden Tag zwischen 02:00 und 05:30 Uhr wahr); Prüfung über 2 h
+   nicht abgeholt (seit 1.11.64 nur die nächtliche Sicherung aus dem Zeitplan -- Antwort des Betriebs vom 01.12.2026, unten; statt „Abholung älter als die letzte Sicherung“, Fassung 2 4.5 -- das wäre jeden Tag zwischen 02:00 und 05:30 Uhr wahr); Prüfung über 2 h
    alt oder unvollständig; Fehlversuche ab 1; Adresse gesperrt (mit Ende und dem Weg zum Entsperren); Ablehnungen ab 1.
 3. Texte mit Zeiten in Berliner Zeit, ohne Adresse, Pfad oder Inhalt.
 4. `GET /api/betrieb/sicherung` nur für den Admin; dazu fehlende Adresse und gescheiterte letzte Mail.
@@ -423,7 +423,7 @@ Marker am Zeilenende, rot genau in den drei Tests.
   `{"aufgabe", "sicherung"}`; `tests/test_v819_einheiten_vergleichen.py` `EINHEITEN` alt sechs, neu dazu `erp-sicherung.service` und `.timer` (acht).
 - Während der Arbeit fand der Wächter `tests/test_v754_reihenfolge.py` ein `order_by` auf der Mailadresse (darf leer sein) ohne `nulls_last()` -- behoben.
 
-**Gegenproben** -- 19 von 19 rot:
+**Gegenproben** -- 20 von 20 rot (die zwanzigste nach dem Endlauf von 1.11.63 nachgeholt, 01.12.2026):
 
 | Festlegung | Gegenprobe | Ergebnis |
 |---|---|---|
@@ -433,6 +433,7 @@ Marker am Zeilenende, rot genau in den drei Tests.
 | 2 (6 h bis zur Abholung) | 2 h | rot, 1 |
 | 2 (Prüfung 2 h) | 3 h | rot, 2 |
 | 3 (Berliner Zeit) | UTC | rot, 4 |
+| 3 (ohne Pfad) | Ordner im Text der Sperre (nachgeholt) | rot, 3 |
 | 4 (nur Admin) | ab Büro – Auftrag | rot, 1 |
 | 4 (gescheiterte Mail) | nie gemeldet | rot, 2 |
 | 5 (nur der Admin fragt) | Prüfung der Rolle entfernt | rot, 1 |
@@ -498,3 +499,65 @@ Marker am Zeilenende, rot genau in den drei Tests.
 | 5 (Rückgabe 1) | nur bei Einheiten | rot, 9 |
 | 6 (fail2ban wie am Server) | `bantime = 2h` | rot, 1 |
 | -- (Prüfung unter der Wurzel, nur Tests) | Wurzel übergangen | rot, 3 |
+
+## Antworten des Betriebs zu N-2 (01.12.2026)
+
+1.11.60 bis 1.11.63 geprüft; bestätigt alle Festlegungen 1.11.60-1 bis 1.11.63-6 außer 1.11.62-2 „nicht abgeholt“. NAS-17: ja, nach dem Einspielen von N-2
+(Fassung 2 und die Server-Schritte N-1a ins Archiv, `bildgrundlage/backup_server.sh` löschen). Eingespielt werden 1.11.60 bis 1.11.64 zusammen am 02.12.2026,
+nach Schritt 10 von N-1b (geplanter Lauf).
+
+Korrektur zu 1.11.62-2: `update.sh` ruft `/home/tobias/backup.sh` auch tagsüber auf (z. B. 01.12. 13:26 UTC, Datei `plantafel_20261201-132632`). Mit Status
+zählt jede solche Sicherung als „gelungen“ -- sechs Stunden nach jedem Einspielen stünde „seit über 6 h nicht abgeholt“ auf „Start“ und ginge als Mail
+hinaus, bis zur nächsten Abholung um 05:30 Uhr. Vorgabe: nur die nächtliche Sicherung aus dem Zeitplan kann diesen Grund auslösen (etwa eine Art im
+Status, vom Zeitplan gesetzt), Sicherungen aus `update.sh` oder von Hand nicht; „keine gelungene Sicherung seit 26 h“ zählt weiter jede. Mit Test und
+Gegenprobe als 1.11.64, die Server-Schritte N-2 angepasst (Zeitplanzeile).
+
+## Umsetzung 1.11.64 (N-2: „nicht abgeholt“ nur nach der nächtlichen Sicherung)
+
+### Was gebaut ist
+
+- `scripts/server/backup.sh`: `ART` ist „zeitplan“ nur, wenn das erste Argument genau `--zeitplan` ist, sonst „hand“ -- jedes andere oder kein Argument
+  bricht nichts ab (so läuft `update.sh` unverändert weiter). Der Status trägt `letzte.art` und zusätzlich `zeitplan` (Beginn, Ende, Stempel der letzten
+  gelungenen Sicherung aus dem Zeitplan): ein gelungener Lauf mit `--zeitplan` setzt sie, jeder andere Lauf übernimmt sie aus dem alten Status.
+- `app/sicherung.py`: der Status der Sicherung wird mit `_sicherung()` gelesen -- `letzte.art` muss „zeitplan“ oder „hand“ sein, `zeitplan` leer oder mit
+  gültigen Zeiten, sonst „Status der Sicherung … nicht lesbar“. „nicht-abgeholt“ rechnet nur mit `zeitplan.ende` („Die nächtliche Sicherung von … hat das NAS
+  seit über 6 Stunden nicht abgeholt.“); ohne eine Sicherung aus dem Zeitplan gibt es den Grund nicht. „sicherung-fehler“ und „sicherung-alt“ (26 h) zählen
+  weiter jede Sicherung.
+- Server-Schritte N-2, Schritt 5: die Zeitplanzeile wird `0 2 * * * /home/tobias/backup.sh --zeitplan 2>&1 | systemd-cat -t erp-sicherung` (sed mit
+  diff genau eine Zeile, lokal an einer Musterzeile geprüft; Rückweg R5b).
+
+### Festlegungen 1.11.64 (Bitte bestätigen)
+
+1. `backup.sh` schreibt die Art in den Status: „zeitplan“ nur mit genau dem Argument `--zeitplan` (nur die Zeile des Zeitplans), jeder andere Aufruf
+   (`update.sh`, von Hand) „hand“.
+2. Der Status hält zusätzlich die letzte gelungene Sicherung aus dem Zeitplan; ein Lauf von Hand oder ein gescheiterter ersetzt sie nicht.
+3. „Seit über 6 Stunden nicht abgeholt“ nur aus der letzten gelungenen Sicherung des Zeitplans (ersetzt 1.11.62-2 in diesem Punkt); ohne sie kein solcher
+   Grund. „Seit 26 h keine gelungene Sicherung“ und „abgebrochen“ zählen weiter jede Sicherung.
+4. Das ERP verlangt die Art im Status der Sicherung und liest die Sicherung des Zeitplans streng; sonst „Status … nicht lesbar“.
+5. Zeitplan: `0 2 * * * /home/tobias/backup.sh --zeitplan 2>&1 | systemd-cat -t erp-sicherung`.
+
+### Tests und Prüfung
+
+- `tests/test_v851_sicherung_status.py`: neu `test_zeitplan_und_hand` (mit `--zeitplan`, dann von Hand, dann gescheitert mit `--zeitplan` -- die Sicherung
+  des Zeitplans bleibt) und `test_nur_genau_zeitplan` (vier ähnliche Argumente sind „hand“). `tests/test_v852_sicherung_hinweis.py`: neu eine Sicherung von
+  Hand tagsüber löst nichts aus, nur die nächtliche zählt (mit genauem Text), ohne Sicherung des Zeitplans kein Grund, jede Sicherung zählt für 26 h und
+  „abgebrochen“; vier kaputte Status der Sicherung mehr (ohne Art, fremde Art, Zeitplan als Text, Zeitplan mit falscher Zeit).
+- **Angepasste Erwartungen**: `test_v851::test_sicherung_gelingt_mit_status` alt Schlüssel `fassung, letzte, gelungen`, neu dazu `zeitplan`, und
+  `letzte.art` „hand“ mit `zeitplan` leer (Lauf ohne Argument). Nur im Aufbau: der Helfer `_lauf()` in `test_v852` schreibt für die Sicherung Art und
+  Sicherung des Zeitplans (Vorgabe „zeitplan“ -- die Erwartungen der bestehenden Tests bleiben); `klicktest_sicherung_hinweis` schreibt den Status der
+  Sicherung mit Art und Zeitplan (13 von 13 wie bisher). Der Text von „nicht abgeholt“ heißt jetzt „Die nächtliche Sicherung …“ (vorher „Die Sicherung …“; kein
+  Test prüfte den alten Wortlaut).
+
+**Gegenproben** -- 6 von 6 rot:
+
+| Festlegung | Gegenprobe | Ergebnis |
+|---|---|---|
+| 1 („zeitplan“ nur mit `--zeitplan`) | immer „zeitplan“ | rot, 6 |
+| 2 (Lauf von Hand ersetzt sie nicht) | jeder gelungene Lauf setzt sie | rot, 6 |
+| 2 (bleibt aus dem alten Status) | nicht übernommen | rot, 1 |
+| 3 (nur aus dem Zeitplan) | „nicht abgeholt“ aus der letzten gelungenen | rot, 3 |
+| 4 (Art Pflicht) | Art nicht geprüft | rot, 2 |
+| 4 (Zeitplan streng) | Zeitplan als Text übergangen | rot, 1 |
+
+Ohne eigene Gegenprobe: 5 (Zeitplanzeile) -- eine Einstellung am Server, geprüft in den Server-Schritten (grep und diff, am nächsten Morgen „art“:
+„zeitplan“ im Status).

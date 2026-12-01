@@ -35,15 +35,21 @@ def _schreiben(basis: Path, teil: str, daten) -> None:
     (basis / teil / "status.json").write_text(daten if isinstance(daten, str) else json.dumps(daten), encoding="ascii")
 
 
-def _lauf(ende: datetime, rc: int = 0, gelungen: datetime | None = None, stempel: bool = False) -> dict:
+def _lauf(ende: datetime, rc: int = 0, gelungen: datetime | None = None, stempel: bool = False, art: str = "zeitplan",
+          zeitplan: datetime | None = None) -> dict:
+    """Status der Abholung, mit stempel=True der Sicherung -- seit 1.11.64 mit Art und der letzten gelungenen aus dem Zeitplan (gelingt ein Lauf aus
+    dem Zeitplan, ist er es selbst, sonst „zeitplan“)."""
     letzte = {"beginn": _z(ende - timedelta(minutes=2)), "ende": _z(ende), "rc": rc}
     g = ende if rc == 0 else gelungen
     gel = None if g is None else {"beginn": _z(g - timedelta(minutes=2)), "ende": _z(g)}
-    if stempel:
-        letzte["stempel"] = "20261202-020000"
-        if gel:
-            gel["stempel"] = "20261202-020000"
-    return {"fassung": 1, "letzte": letzte, "gelungen": gel}
+    if not stempel:
+        return {"fassung": 1, "letzte": letzte, "gelungen": gel}
+    letzte.update(stempel="20261202-020000", art=art)
+    if gel:
+        gel["stempel"] = "20261202-020000"
+    z = ende if rc == 0 and art == "zeitplan" else zeitplan
+    plan = None if z is None else {"beginn": _z(z - timedelta(minutes=2)), "ende": _z(z), "stempel": "20261202-020000"}
+    return {"fassung": 1, "letzte": letzte, "gelungen": gel, "zeitplan": plan}
 
 
 def _pruefung(zeit: datetime = JETZT - timedelta(minutes=55), **mehr) -> dict:
@@ -94,6 +100,11 @@ def test_status_fehlt(tmp_path):
 @pytest.mark.parametrize("teil, daten", [
     ("sicherung", "{kaputt"), ("sicherung", "[]"), ("sicherung", {"fassung": 2, "letzte": None, "gelungen": None}),
     ("sicherung", {"fassung": 1, "letzte": {"beginn": "gestern", "ende": "heute", "rc": 0}, "gelungen": None}),
+    ("sicherung", {"fassung": 1, "letzte": {"beginn": "2026-12-02T02:00:00Z", "ende": "2026-12-02T02:05:00Z", "rc": 0}, "gelungen": None}),  # ohne Art
+    ("sicherung", {"fassung": 1, "letzte": {"art": "nachts", "beginn": "2026-12-02T02:00:00Z", "ende": "2026-12-02T02:05:00Z", "rc": 0},
+                   "gelungen": None}),
+    ("sicherung", {"fassung": 1, "letzte": None, "gelungen": None, "zeitplan": "2026-12-02T02:05:00Z"}),
+    ("sicherung", {"fassung": 1, "letzte": None, "gelungen": None, "zeitplan": {"beginn": "2026-12-02T02:00:00Z", "ende": "spät"}}),
     ("abholung", {"fassung": 1, "letzte": {"beginn": "2026-12-02T04:30:00Z", "ende": "2026-12-02T04:31:00Z", "rc": "0"}, "gelungen": None}),
     ("abholung", {"fassung": 1, "letzte": None, "gelungen": "2026-12-02T04:31:00Z"}),
     ("pruefung", {**_pruefung(), "fehler": ["<b>x</b>"]}), ("pruefung", {**_pruefung(), "gesperrt": "ja"}),
@@ -350,3 +361,39 @@ def test_versandprotokoll_nur_fuer_den_admin_ohne_ergebnis(threaded_db_session, 
     assert client.post(f"/api/email-dispatches/{eintrag.id}/outcome", data={"outcome": "empfangen", "outcome_on": "2026-01-02"}).status_code == 404
     antwort = client.post(f"/api/email-dispatches/{eintrag.id}/resolve", json={"outcome": "gesendet", "note": "im Postausgang gesehen"})
     assert antwort.status_code == 200, antwort.text                                   # ohne Dokument: kein Fehler am leeren document_id
+
+
+# --- 6. seit 1.11.64: „nicht abgeholt“ nur aus der Sicherung des Zeitplans -----------------------------------------------------------------------
+
+def test_sicherung_von_hand_loest_nicht_abgeholt_nicht_aus(basis):
+    """update.sh sichert auch tagsüber (01.12. 13:26 UTC) -- eine solche Sicherung zählt für „seit 26 h“, nie für „nicht abgeholt“."""
+    jetzt = datetime(2026, 12, 2, 20, 0)
+    _schreiben(basis, "sicherung", _lauf(datetime(2026, 12, 2, 13, 26), stempel=True, art="hand", zeitplan=datetime(2026, 12, 2, 2, 5)))
+    _schreiben(basis, "pruefung", _pruefung(zeit=jetzt - timedelta(minutes=5)))
+    assert _arten(basis, jetzt) == []                                       # Abholung 04:31 nach der nächtlichen Sicherung 02:05
+
+
+def test_nur_die_naechtliche_sicherung_zaehlt(basis):
+    jetzt = datetime(2026, 12, 3, 9, 0)
+    _schreiben(basis, "sicherung", _lauf(datetime(2026, 12, 3, 8, 30), stempel=True, art="hand", zeitplan=datetime(2026, 12, 3, 2, 5)))
+    _schreiben(basis, "abholung", _lauf(datetime(2026, 12, 3, 1, 0)))
+    _schreiben(basis, "pruefung", _pruefung(zeit=jetzt - timedelta(minutes=5)))
+    gruende = s.gruende(jetzt, basis)
+    assert [g.art for g in gruende] == ["nicht-abgeholt"]
+    assert gruende[0].text == "Die nächtliche Sicherung von 03.12.2026, 03:05 Uhr hat das NAS seit über 6 Stunden nicht abgeholt."
+
+
+def test_ohne_sicherung_aus_dem_zeitplan_kein_nicht_abgeholt(basis):
+    jetzt = datetime(2026, 12, 2, 20, 0)
+    _schreiben(basis, "sicherung", _lauf(datetime(2026, 12, 2, 13, 26), stempel=True, art="hand"))
+    _schreiben(basis, "abholung", _lauf(datetime(2026, 12, 2, 1, 0)))
+    _schreiben(basis, "pruefung", _pruefung(zeit=jetzt - timedelta(minutes=5)))
+    assert _arten(basis, jetzt) == []
+
+
+@pytest.mark.parametrize("art", ["hand", "zeitplan"])
+def test_jede_sicherung_zaehlt_fuer_26_stunden_und_fehler(basis, art):
+    _schreiben(basis, "sicherung", _lauf(JETZT - timedelta(hours=1), rc=2, gelungen=JETZT - timedelta(hours=27), stempel=True, art=art))
+    assert _arten(basis) == ["sicherung-fehler", "sicherung-alt"]
+    _schreiben(basis, "sicherung", _lauf(JETZT - timedelta(hours=1), stempel=True, art=art))
+    assert _arten(basis) == []

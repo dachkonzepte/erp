@@ -1524,6 +1524,10 @@ Ein Test oder Klicktest, der rot war und auf demselben Stand ohne Änderung grü
 - **`klicktest_plantafel_auftraege`** -- 28.11.2026, Endlauf von 1.11.54 auf c0c77f00 (frische Arbeitskopie, zu zweit): „Anfrage nicht angekommen: GET
   /api/planning“, im Verbindungsprotokoll eine stille Verbindung (angenommen, keine Anfrage, nach 44,7 s geschlossen); `klicktest_alle.py` wiederholte ihn
   einmal, zweiter Lauf 71 von 71. Stand: abgefangen durch die Wiederholung, Ursache offen (Abschnitt „Stille Verbindungen (1.11.25)“).
+- **`klicktest_monteurin_regeln`** -- 01.12.2026, Endlauf von 1.11.63 auf 15cadb86 (frische Arbeitskopie, zu zweit): „Anfrage nicht angekommen: GET
+  /api/service-reports/1/zeiten“ (seit 30,2 s gesendet, kein Antwort-Kopf; im Verbindungsprotokoll keine passende Anfrage), danach „Seite nicht bereit“ und
+  zwei Folgeprüfungen rot (29 von 31); `klicktest_alle.py` wiederholte ihn einmal, zweiter Lauf 31 von 31. Die Seite (Einsatzbericht) berührt N-2 nicht.
+  Stand: abgefangen durch die Wiederholung, Ursache offen (Abschnitt „Stille Verbindungen (1.11.25)“).
 
 ## Umsetzung 1.11.25: `_waits_for()` wartet an der Sperre und auf beide Fäden
 

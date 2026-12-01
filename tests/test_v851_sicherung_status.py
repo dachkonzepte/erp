@@ -91,12 +91,12 @@ def welt(tmp_path):
     return basis
 
 
-def _backup(welt: Path, **mehr) -> subprocess.CompletedProcess:
+def _backup(welt: Path, *argumente: str, **mehr) -> subprocess.CompletedProcess:
     git_bin = Path(BASH).parent
     pfade = [str(welt / "bin"), str(git_bin)] + ([str(git_bin.parent / "usr" / "bin")] if (git_bin.parent / "usr" / "bin").exists() else [])
     env = {"PATH": os.pathsep.join(pfade), "HOME": str(welt / "home" / "tobias"), "LANG": "C.UTF-8", "DK_TEST_LOG": _posix(welt / "log"),
            **({"SYSTEMROOT": os.environ["SYSTEMROOT"]} if os.name == "nt" else {}), **mehr}
-    return subprocess.run([BASH, _posix(welt / "backup.sh")], capture_output=True, env=env, timeout=120, cwd=str(welt))
+    return subprocess.run([BASH, _posix(welt / "backup.sh"), *argumente], capture_output=True, env=env, timeout=120, cwd=str(welt))
 
 
 def _status(welt: Path):
@@ -115,8 +115,8 @@ def test_sicherung_gelingt_mit_status(welt):
     assert (welt / "log/pg_dump.txt").read_text().split() == ["-w", "-h", "localhost", "-U", "erp", "dachkonzepte"]
     assert (welt / "log/setfacl.txt").read_text().split()[:2] == ["-m", "u:nasbackup:r"]
     s = _status(welt)
-    assert set(s) == {"fassung", "letzte", "gelungen"} and s["fassung"] == 1
-    assert s["letzte"]["rc"] == 0 and s["letzte"]["stempel"] == stempel
+    assert set(s) == {"fassung", "letzte", "gelungen", "zeitplan"} and s["fassung"] == 1
+    assert s["letzte"]["rc"] == 0 and s["letzte"]["stempel"] == stempel and s["letzte"]["art"] == "hand" and s["zeitplan"] is None
     assert s["gelungen"] == {k: s["letzte"][k] for k in ("beginn", "ende", "stempel")}
     assert len(s["letzte"]["beginn"]) == 20 and s["letzte"]["beginn"].endswith("Z") and s["letzte"]["beginn"] <= s["letzte"]["ende"]
     assert sorted(x.name for x in (welt / "var/lib/dk-sicherung/sicherung").iterdir()) == ["status.json"]   # nichts liegen geblieben
@@ -365,3 +365,29 @@ def test_einheiten_des_pruef_timers():
     assert {"NoNewPrivileges=true", "PrivateTmp=true", "ProtectSystem=full", "ProtectHome=true"} <= set(dienst)
     timer = _einheit("dk-sicherung-pruefen.timer")
     assert "OnCalendar=*-*-* *:05:00" in timer and "WantedBy=timers.target" in timer and "Persistent=true" in timer
+
+
+# --- seit 1.11.64: Art der Sicherung ---------------------------------------------------------------------------------------------------------------
+
+@mit_bash
+def test_zeitplan_und_hand(welt):
+    """„--zeitplan“ (nur die Zeile des Zeitplans) setzt „zeitplan“; ein Lauf ohne (update.sh, von Hand) ersetzt die Sicherung des Zeitplans nicht."""
+    assert _backup(welt, "--zeitplan").returncode == 0
+    s = _status(welt)
+    assert s["letzte"]["art"] == "zeitplan" and s["zeitplan"] == s["gelungen"] == {k: s["letzte"][k] for k in ("beginn", "ende", "stempel")}
+    nacht = s["zeitplan"]
+    time.sleep(1.1)                                                       # der nächste Lauf bekommt einen eigenen Stempel
+    assert _backup(welt).returncode == 0
+    s = _status(welt)
+    assert s["letzte"]["art"] == "hand" and s["gelungen"]["stempel"] == s["letzte"]["stempel"] != nacht["stempel"] and s["zeitplan"] == nacht
+    assert _backup(welt, "--zeitplan", DK_TEST_PG_RC="2").returncode == 2  # gescheitert: die Sicherung des Zeitplans bleibt
+    s = _status(welt)
+    assert s["letzte"]["art"] == "zeitplan" and s["letzte"]["rc"] == 2 and s["zeitplan"] == nacht
+
+
+@mit_bash
+@pytest.mark.parametrize("argument", ["--Zeitplan", "zeitplan", "--zeitplan=ja", "-z"])
+def test_nur_genau_zeitplan(welt, argument):
+    assert _backup(welt, argument).returncode == 0
+    s = _status(welt)
+    assert s["letzte"]["art"] == "hand" and s["zeitplan"] is None

@@ -51,7 +51,10 @@ def _pruefung(**mehr) -> dict:
 
 
 def alles_gut() -> None:
-    _schreiben("sicherung", _lauf("2026-12-02T02:00:01Z", "2026-12-02T02:04:10Z"))
+    sicherung = _lauf("2026-12-02T02:00:01Z", "2026-12-02T02:04:10Z")
+    sicherung["letzte"]["art"] = "zeitplan"                         # seit 1.11.64: Art der Sicherung, die nächtliche aus dem Zeitplan
+    sicherung["zeitplan"] = dict(sicherung["gelungen"])
+    _schreiben("sicherung", sicherung)
     _schreiben("abholung", _lauf("2026-12-02T04:30:02Z", "2026-12-02T04:31:40Z"))
     _schreiben("pruefung", _pruefung())
 

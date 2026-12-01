@@ -8,6 +8,8 @@
 # der Zeitplan (02:00 UTC, Ausgabe über systemd-cat ins Journal, Kennung erp-sicherung) und update.sh es auf; pruefe_einheiten.py vergleicht beide.
 # Inhalt wie die Fassung vom Server, ohne den Teil der Plantafel (NAS-15), dazu der Status: am Ende und bei jedem Abbruch schreibt status_schreiben()
 # nach /var/lib/dk-sicherung/sicherung/status.json -- nur Zeiten, Rückgabe und Stempel (V8), atomar; das ERP liest ihn für den Hinweis auf „Start“.
+# Seit 1.11.64: die Art der Sicherung. „--zeitplan“ steht nur in der Zeile des Zeitplans (crontab) -- dann „zeitplan“, jeder andere Aufruf (update.sh, von
+# Hand) „hand“. Nur eine gelungene Sicherung aus dem Zeitplan kann auf „Start“ „nicht abgeholt“ auslösen (Korrektur zu 1.11.62-2).
 set -euo pipefail
 umask 077
 
@@ -16,29 +18,41 @@ BEGINN=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 ZIEL=/home/tobias/backups
 TMP=/home/tobias/backups-unfertig
 STATUS=/var/lib/dk-sicherung/sicherung/status.json
+if [ "${1:-}" = "--zeitplan" ]; then ART=zeitplan; else ART=hand; fi
 
-# Status: letzte Sicherung (Beginn, Ende, Rückgabe, Stempel) und die letzte gelungene aus dem alten Status, wenn diese nicht gelang. Ein Fehler hier ändert
-# die Rückgabe der Sicherung nicht -- er steht nur im Journal.
+# Status: letzte Sicherung (Art, Beginn, Ende, Rückgabe, Stempel), die letzte gelungene und die letzte gelungene aus dem Zeitplan -- die beiden aus dem alten
+# Status, wenn dieser Lauf sie nicht ersetzt. Ein Fehler hier ändert die Rückgabe der Sicherung nicht -- er steht nur im Journal.
 status_schreiben() {
-    python3 -I - "$STATUS" "$BEGINN" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$STAMP" <<'PY'
+    python3 -I - "$STATUS" "$BEGINN" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$STAMP" "$ART" <<'PY'
 import json, os, re, sys
-pfad, beginn, ende, rc, stempel = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5]
+pfad, beginn, ende, rc, stempel, art = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5], sys.argv[6]
 zeit = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
-gelungen = None
-try:
-    with open(pfad, encoding="ascii") as f:
-        g = json.load(f).get("gelungen")
+
+
+def lauf(g):
     if isinstance(g, dict) and all(isinstance(g.get(k), str) and zeit.fullmatch(g[k]) for k in ("beginn", "ende")) \
             and isinstance(g.get("stempel"), str) and re.fullmatch(r"[0-9]{8}-[0-9]{6}", g["stempel"]):
-        gelungen = {"beginn": g["beginn"], "ende": g["ende"], "stempel": g["stempel"]}
-except (OSError, ValueError, AttributeError):
+        return {"beginn": g["beginn"], "ende": g["ende"], "stempel": g["stempel"]}
+    return None
+
+
+alt = {}
+try:
+    with open(pfad, encoding="ascii") as f:
+        alt = json.load(f)
+except (OSError, ValueError):
     pass
-letzte = {"beginn": beginn, "ende": ende, "rc": rc, "stempel": stempel}
+if not isinstance(alt, dict):
+    alt = {}
+gelungen, zeitplan = lauf(alt.get("gelungen")), lauf(alt.get("zeitplan"))
+letzte = {"art": art, "beginn": beginn, "ende": ende, "rc": rc, "stempel": stempel}
 if rc == 0:
     gelungen = {"beginn": beginn, "ende": ende, "stempel": stempel}
+    if art == "zeitplan":
+        zeitplan = dict(gelungen)
 neu = f"{pfad}.{os.getpid()}.neu"
 with open(neu, "w", encoding="ascii", newline="\n") as f:
-    f.write(json.dumps({"fassung": 1, "letzte": letzte, "gelungen": gelungen}, sort_keys=True) + "\n")
+    f.write(json.dumps({"fassung": 1, "letzte": letzte, "gelungen": gelungen, "zeitplan": zeitplan}, sort_keys=True) + "\n")
     f.flush()
     os.fsync(f.fileno())
 os.chmod(neu, 0o644)

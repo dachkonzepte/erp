@@ -36,6 +36,8 @@ _ZEIT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 _STEMPEL = re.compile(r"[0-9]{8}-[0-9]{6}")
 _QUELLE = re.compile(r"[a-z0-9-]{1,40}")
 MAIL_ART = "sicherung"
+# Seit 1.11.64: Art einer Sicherung im Status -- „zeitplan“ nur aus der Zeile des Zeitplans (backup.sh --zeitplan), sonst „hand“ (update.sh, von Hand).
+SICHERUNG_ARTEN = frozenset({"zeitplan", "hand"})
 MAIL_BETREFF = "ERP: Warnung zur NAS-Sicherung"
 
 
@@ -110,6 +112,23 @@ def _lauf(daten: dict) -> tuple[dict | None, dict | None]:
     return letzte, gelungen
 
 
+def _sicherung(daten: dict) -> tuple[dict | None, dict | None, dict | None]:
+    """Seit 1.11.64: (letzte, gelungen, zeitplan) aus dem Status der Sicherung -- die letzte mit ihrer Art, dazu die letzte gelungene aus dem Zeitplan
+    (fehlt sie, gab es noch keine)."""
+    letzte, gelungen = _lauf(daten)
+    if letzte is not None:
+        art = daten["letzte"].get("art")
+        if art not in SICHERUNG_ARTEN:
+            raise Kaputt("art")
+        letzte["art"] = art
+    zeitplan = daten.get("zeitplan")
+    if zeitplan is not None:
+        if not isinstance(zeitplan, dict):
+            raise Kaputt("zeitplan")
+        zeitplan = {"beginn": _zeit(zeitplan.get("beginn")), "ende": _zeit(zeitplan.get("ende"))}
+    return letzte, gelungen, zeitplan
+
+
 def _pruefung(daten: dict) -> dict:
     fehler = daten.get("fehler")
     if not isinstance(fehler, list) or not all(isinstance(f, str) and _QUELLE.fullmatch(f) for f in fehler):
@@ -138,13 +157,13 @@ def gruende(jetzt: datetime | None = None, basis: Path | None = None) -> list[Gr
     for teil, name in TEILE.items():
         try:
             daten = lesen(basis, teil)
-            stand[teil] = _pruefung(daten) if teil == "pruefung" else _lauf(daten)
+            stand[teil] = {"pruefung": _pruefung, "sicherung": _sicherung}.get(teil, _lauf)(daten)
         except Kaputt:
             liste.append(Grund(f"status-{teil}", f"Der Status {name} fehlt oder ist nicht lesbar – die Überwachung der Sicherung ist nicht vollständig "
                                                  "eingerichtet (Server-Schritte N-2)."))
 
     if "sicherung" in stand:
-        letzte, gelungen = stand["sicherung"]
+        letzte, gelungen, _ = stand["sicherung"]
         if letzte is not None and letzte["rc"] != 0:
             liste.append(Grund("sicherung-fehler", f"Die letzte Sicherung ist abgebrochen ({zeit_text(letzte['ende'])}, Rückgabe {letzte['rc']})."))
         if gelungen is None:
@@ -161,10 +180,12 @@ def gruende(jetzt: datetime | None = None, basis: Path | None = None) -> list[Gr
             liste.append(Grund("abholung-alt", "Das NAS hat noch keine Sicherung abgeholt."))
         elif jetzt - gelungen["beginn"] > ALT:
             liste.append(Grund("abholung-alt", f"Seit über 26 Stunden hat das NAS keine Sicherung abgeholt (zuletzt {zeit_text(gelungen['ende'])})."))
-        elif "sicherung" in stand and stand["sicherung"][1] is not None:
-            gesichert = stand["sicherung"][1]["ende"]
+        elif "sicherung" in stand and stand["sicherung"][2] is not None:
+            # seit 1.11.64 nur die nächtliche Sicherung aus dem Zeitplan -- update.sh sichert auch tagsüber, das NAS holt erst um 05:30 Uhr ab
+            gesichert = stand["sicherung"][2]["ende"]
             if gelungen["beginn"] < gesichert and jetzt - gesichert > NICHT_ABGEHOLT:
-                liste.append(Grund("nicht-abgeholt", f"Die Sicherung von {zeit_text(gesichert)} hat das NAS seit über 6 Stunden nicht abgeholt."))
+                liste.append(Grund("nicht-abgeholt", f"Die nächtliche Sicherung von {zeit_text(gesichert)} hat das NAS seit über 6 Stunden nicht "
+                                                     "abgeholt."))
 
     if "pruefung" in stand:
         p = stand["pruefung"]
