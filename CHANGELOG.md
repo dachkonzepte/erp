@@ -4,6 +4,23 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.60 – NAS-Sicherung, Runde N-2 (Teil 1): nur /home/tobias/backups, Status der Abholung, kein Schlüssel für nasbackup
+
+Nach N-1b am Server (01.12.2026) und den Vorgaben des Betriebs für N-2: der ForceCommand `scripts/server/dk_nas_abholung.py` bestimmt jetzt die Art jedes
+Aufrufs. Mit „r“ im Block nimmt er nur Pfade in `/home/tobias/backups` an -- ohne `--list-only` und ohne „n“ ist das eine Abholung, sonst eine Auflistung;
+ohne „r“ nur `--list-only` genau von „/“ (so prüfen „Passwort bestätigen“ und „Jetzt sichern“ die Verbindung). Die Ordnerauswahl in UGOS geht nur, solange
+root sie mit der Datei `/etc/dk-sicherung/ordnerauswahl-bis` freigibt (eine Unix-Zeit, höchstens eine Stunde im Voraus, Datei von root, kein Link) -- statt
+den ForceCommand dafür zu entfernen. rsync startet mit `--confine-root=/home/tobias/backups`. Nach jeder Abholung schreibt der ForceCommand den Status
+`/var/lib/dk-sicherung/abholung/status.json` (letzte Abholung mit Rückgabe, letzte gelungene; nur Zeiten, atomar); das Journal nennt je Aufruf die Art. Im
+Match-Block für sshd dazu `PubkeyAuthentication no` und `AuthorizedKeysFile none` -- am Server lag unter `nasbackup` eine `authorized_keys` samt privatem
+Schlüssel (vom Betrieb entfernt).
+
+Geprüft gegen den Quelltext von rsync 3.5.2 (seit 01.12.2026 auf dem Server): Befund B9 und die Liste der Optionen gelten unverändert, neu ist nur
+`--nice` (nicht aufgenommen). Dabei gefunden (Befund B10): Filterregeln kommen im Datenstrom, der ForceCommand sieht sie nicht -- eine Regel „merge“ ließ
+den Client Zeilen jeder Datei ablesen, die `nasbackup` lesen kann. `--confine-root` schließt das, begrenzt aber nicht die genannten Quellpfade selbst; darum
+beides, Pfadregel und `--confine-root`. Tests `tests/test_v850_nas_abholung_n2.py`, angepasste Erwartungen in `tests/test_v849_nas_abholung.py`,
+Gegenproben 22 von 22; am Server ist nichts geändert.
+
 ## 1.11.59 – NAS-Sicherung, Runde N-1b: ForceCommand für nasbackup mit strenger Liste
 
 Nach der Beobachtung N-1a (30.11./01.12.2026) und den Vorgaben des Betriebs: das NAS ruft nur `rsync --server --sender -<Block>` auf (geplanter Lauf

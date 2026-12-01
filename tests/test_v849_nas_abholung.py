@@ -2,7 +2,9 @@
 (scripts/server/sshd-nasbackup.conf).
 
 Ein echtes rsync gibt es auf dem Entwicklungsrechner nicht -- die Ende-zu-Ende-Prüfungen laufen mit einem nachgebauten rsync als Kindprozess (Argumente,
-Umgebung und jedes Byte von stdin festgehalten, Binärdaten auf stdout, Rückgabe wählbar); das echte rsync 3.4.1 prüfen die Server-Schritte N-1b.
+Umgebung und jedes Byte von stdin festgehalten, Binärdaten auf stdout, Rückgabe wählbar); das echte rsync prüfen die Server-Schritte N-1b und N-2.
+Seit 1.11.60 (N-2) angepasst: --confine-root im Aufruf, Art im Journal, Status der Abholung in einen Ordner des Tests, Match-Block ohne Schlüssel; die
+neuen Regeln (Art, Pfade, Freigabe, Status) prüft tests/test_v850_nas_abholung_n2.py.
 """
 
 from __future__ import annotations
@@ -218,7 +220,7 @@ def test_aufbau_der_geschuetzten_argumente(argumente, grund):
 
 def test_feste_argumentliste():
     assert m.RSYNC == "/usr/bin/rsync"
-    assert m.rsync_aufruf("-svtre.iLsfxCIvu") == ["/usr/bin/rsync", "--server", "--sender", "-svtre.iLsfxCIvu"]
+    assert m.rsync_aufruf("-svtre.iLsfxCIvu") == ["/usr/bin/rsync", "--server", "--sender", "--confine-root=/home/tobias/backups", "-svtre.iLsfxCIvu"]
 
 
 def test_umgebung_fuer_rsync():
@@ -238,7 +240,7 @@ def test_anzeige_im_journal():
 # --- 5. Ende zu Ende: das Skript als Kindprozess, rsync nachgebaut -----------------------------------------------------------------------------------
 
 HARNESS = r'''
-import importlib.util, os, sys, types
+import importlib.util, os, stat, sys, types
 log = open(sys.argv[2], "a", encoding="utf-8")
 fake = types.ModuleType("syslog")
 fake.LOG_PID, fake.LOG_AUTHPRIV, fake.LOG_NOTICE = 1, 80, 5
@@ -249,11 +251,13 @@ fake.syslog = _syslog
 sys.modules["syslog"] = fake
 spec = importlib.util.spec_from_file_location("dk_nas_abholung", sys.argv[1])
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-if os.name == "nt":  # Python unter Windows startet ohne SYSTEMROOT nicht
+if os.name == "nt":  # Python unter Windows startet ohne SYSTEMROOT nicht; Eigentümer und Rechte wie unter Linux gibt es dort nicht
     orig = m.umgebung_fuer_rsync
     m.umgebung_fuer_rsync = lambda u: {**orig(u), "SYSTEMROOT": os.environ["SYSTEMROOT"]}
+    m.vertrauenswuerdig = lambda st: stat.S_ISREG(st.st_mode)
 rsync = tuple(sys.argv[3:]) or (m.RSYNC,)
-sys.exit(m.main(rsync=rsync, frist=float(os.environ.get("DK_TEST_FRIST", m.FRIST))))
+sys.exit(m.main(rsync=rsync, frist=float(os.environ.get("DK_TEST_FRIST", m.FRIST)),
+                status=os.environ.get("DK_TEST_STATUS", m.STATUS), freigabe=os.environ.get("DK_TEST_FREIGABE", m.FREIGABE)))
 '''
 
 FAKE_RSYNC = r'''
@@ -277,6 +281,7 @@ def umgebung(tmp_path):
     rsync_ordner.mkdir()
     (rsync_ordner / "fake_rsync.py").write_text(FAKE_RSYNC, encoding="utf-8")
     (rsync_ordner / "rc.txt").write_text("0", encoding="utf-8")
+    (tmp_path / "status").mkdir()
     return tmp_path
 
 
@@ -295,8 +300,9 @@ def _aufruf(ordner: Path, *, mit_rsync=True):
     return [sys.executable, str(ordner / "harness.py"), str(SKRIPT), str(ordner / "journal.txt"), *rsync]
 
 
-def _laufen(ordner: Path, befehl, eingabe: bytes, **kw):
-    return subprocess.run(_aufruf(ordner, **kw), input=eingabe, capture_output=True, env=_env(befehl), timeout=120)
+def _laufen(ordner: Path, befehl, eingabe: bytes, *, mehr=None, **kw):
+    env = _env(befehl, **{"DK_TEST_STATUS": str(ordner / "status" / "status.json"), "DK_TEST_FREIGABE": str(ordner / "freigabe"), **(mehr or {})})
+    return subprocess.run(_aufruf(ordner, **kw), input=eingabe, capture_output=True, env=env, timeout=120)
 
 
 def _journal(ordner: Path) -> list[str]:
@@ -310,12 +316,12 @@ def test_ende_zu_ende_angenommen_jedes_byte_weitergereicht(umgebung):
     aus = _laufen(umgebung, UEBERTRAGUNG, eingabe)
     assert aus.returncode == 0, aus.stderr
     aufruf = json.loads((umgebung / "rsync" / "aufruf.json").read_text(encoding="utf-8"))
-    assert aufruf["argv"] == ["--server", "--sender", "-svtre.iLsfxCIvu"]
+    assert aufruf["argv"] == ["--server", "--sender", "--confine-root=/home/tobias/backups", "-svtre.iLsfxCIvu"]
     assert (umgebung / "rsync" / "stdin.bin").read_bytes() == eingabe          # dieselben Bytes, auch die schon gelesenen
     assert aus.stdout == bytes(range(256)) * 400 + b"\r\n\x00ende"             # stdout gehört rsync, unverändert
     zeilen = _journal(umgebung)
     assert len(zeilen) == 2
-    assert zeilen[0].startswith("start ") and "block=-svtre.iLsfxCIvu optionen=--timeout=600 pfade=/home/tobias/backups/" in zeilen[0]
+    assert zeilen[0].startswith("start ") and " art=abholung block=-svtre.iLsfxCIvu optionen=--timeout=600 pfade=/home/tobias/backups/" in zeilen[0]
     assert zeilen[1].startswith("ende ") and zeilen[1].endswith(" rc=0")
     assert zeilen[0].split()[1] == zeilen[1].split()[1]                         # dieselbe Nummer
     assert "192.0.2" not in "\n".join(zeilen)                                   # nie eine Adresse
@@ -323,7 +329,7 @@ def test_ende_zu_ende_angenommen_jedes_byte_weitergereicht(umgebung):
 
 def test_ende_zu_ende_rueckgabe_von_rsync(umgebung):
     (umgebung / "rsync" / "rc.txt").write_text("23", encoding="utf-8")
-    aus = _laufen(umgebung, AUSWAHL, _geschuetzt(b".", b"/home/"))
+    aus = _laufen(umgebung, AUSWAHL, _geschuetzt(b"--list-only", b".", b"/"))   # seit 1.11.60 ohne „r“ nur --list-only von „/“
     assert aus.returncode == 23
     assert _journal(umgebung)[-1].endswith(" rc=23")
 
@@ -355,14 +361,15 @@ def test_ende_zu_ende_abgelehnt_ohne_rsync(umgebung, befehl, eingabe, grund):
 
 
 def test_ende_zu_ende_rsync_fehlt(umgebung):
-    aus = _laufen(umgebung, UEBERTRAGUNG, _geschuetzt(b".", b"/x"), mit_rsync=False)
+    aus = _laufen(umgebung, UEBERTRAGUNG, _geschuetzt(b".", b"/home/tobias/backups/"), mit_rsync=False)   # seit 1.11.60 nur Pfade in der Quelle
     assert aus.returncode == 1 and aus.stderr == b"abgelehnt\n"
     assert " grund=start " in _journal(umgebung)[-1]
 
 
 def test_ende_zu_ende_argumente_in_teilen(umgebung):
     eingabe = _geschuetzt(b"--timeout=600", b".", b"/home/tobias/backups/") + b"\x1f\x00\x00\x00"
-    kind = subprocess.Popen(_aufruf(umgebung), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=_env(UEBERTRAGUNG))
+    kind = subprocess.Popen(_aufruf(umgebung), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            env=_env(UEBERTRAGUNG, DK_TEST_STATUS=str(umgebung / "status" / "status.json")))
     for teil in (eingabe[:4], eingabe[4:13], eingabe[13:]):
         kind.stdin.write(teil)
         kind.stdin.flush()
@@ -397,7 +404,7 @@ def test_erste_zeile_und_nur_standardbibliothek():
     baum = ast.parse(text)
     module = {n.module for n in ast.walk(baum) if isinstance(n, ast.ImportFrom)} | {
         a.name for n in ast.walk(baum) if isinstance(n, ast.Import) for a in n.names}
-    assert module <= {"__future__", "os", "re", "subprocess", "sys", "threading", "syslog"}
+    assert module <= {"__future__", "fcntl", "json", "os", "re", "stat", "subprocess", "sys", "threading", "time", "syslog"}
 
 
 def test_nie_eine_shell_nie_eval():
@@ -421,6 +428,8 @@ def test_sshd_match_block():
     assert _sshd_zeilen() == [
         "Match User nasbackup",
         f"ForceCommand {m.INSTALLIERT}",
+        "PubkeyAuthentication no",       # seit 1.11.60: kein Schlüssel für nasbackup
+        "AuthorizedKeysFile none",
         "PermitTTY no",
         "AllowTcpForwarding no",
         "AllowStreamLocalForwarding no",

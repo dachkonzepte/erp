@@ -3,10 +3,11 @@
 Das NAS des Betriebs (UGOS) holt die Sicherungen des Servers ab: täglich um 05:30 Berlin meldet es sich als `nasbackup` mit Passwort per SSH an und
 liest mit rsync `/home/tobias/backups` (dort legt `backup.sh` um 02:00 UTC Datenbank, `erp-data` und Plantafel ab, 14 Tage). Der Bauplan „NAS-Sicherung
 absichern und überwachen“ liegt in Fassungen im Archiv der Berichte (`C:\DACHKONZEPTE-ERP\Archiv\berichte\`): Fassung 1 (28.11.2026), Fassung 2
-(29.11.2026), Fassung 3 (01.12.2026, nur die Änderungen gegenüber Fassung 2) -- bis zur Bestätigung in `bildgrundlage/`. Frühere Notizen (W3, Antworten
-NAS-1 bis NAS-10): Archiv „Webseite und Kundenportal“, „Server-Schritte S2-0 und Antworten zu 1.11.54 und zum Bauplan NAS“.
+(29.11.2026), Fassung 3 (01.12.2026, nur die Änderungen gegenüber Fassung 2; bestätigt am 01.12.2026, seitdem im Archiv der Berichte) -- Fassung 2 liegt
+noch in `bildgrundlage/`. Frühere Notizen (W3, Antworten NAS-1 bis NAS-10): Archiv „Webseite und Kundenportal“, „Server-Schritte S2-0 und Antworten zu
+1.11.54 und zum Bauplan NAS“.
 
-Runden: N-1a Beobachtung (erledigt), N-1b Regeln (diese Runde), N-2 Überwachung (Status von `backup.sh` und der Abholung, Warnung auf „Start“, Mail),
+Runden: N-1a Beobachtung (erledigt), N-1b Regeln (am Server 01.12.2026, geplanter Lauf offen), N-2 Überwachung (ab 1.11.60) (Status von `backup.sh` und der Abholung, Warnung auf „Start“, Mail),
 N-3 Verschlüsselung und Frist auf dem NAS, N-4 Herkunft (feste Adresse).
 
 ## Ergebnis der Beobachtung N-1a (Betreiberangabe 01.12.2026)
@@ -150,3 +151,142 @@ vorher und nachher, Proben).
 - NAS-16: Pfade auf `/home/tobias/backups` beschränken (in N-2), sobald das Journal zeigt, welche Pfade UGOS schickt? Die Ordnerauswahl ginge dann nur mit
   vorübergehend aufgehobener Sperre (V3).
 - Offen aus Fassung 2: NAS-2 (feste Adresse, N-4); NAS-4, -5, -6, -7, -9 (vor N-3); NAS-11, -13, -14, -15 (N-2). NAS-12 ist mit V5 beantwortet.
+
+## Antworten des Betriebs zu N-1b (01.12.2026)
+
+N-1b ist am Server umgesetzt (Schritte 1–9 der Server-Schritte N-1b, mit Ergänzungen); Festlegungen 1.11.59-1 bis -14 bestätigt; NAS-16: ja, in N-2
+beschränken. Ergebnisse (Angaben des Betriebs):
+
+- Eingespielt 66194310 -> c28f1e2d, Prüfsummen gleich. rsync auf dem Server ist seit 01.12.2026 06:56 (unattended-upgrade) 3.5.2 (Protokoll 33), nicht
+  3.4.1 -- alle Proben liefen mit 3.5.2. 3.5.2 kennt `--confine-root=DIR`.
+- Befund Schritt 2: über `user:nasbackup:--x` auf `/home/tobias` konnte `nasbackup` 266 für alle lesbare Einträge im Home lesen (Upload-Ordner, Stände der
+  Webseite, `backup.log`). Behoben mit `chmod o-rwx` auf alle Einträge außer `backups` (alte Rechte in `~/rechte-home.vor-n1b`); danach 0 lesbar außerhalb
+  `backups`. Neue Uploads (umask 002) öffnen das wieder -- NAS-16 ist die dauerhafte Lösung. `/var/lib/postgresql` nur als Ordner lesbar, 0 Dateien.
+- Neu gefunden: `/home/nasbackup/.ssh/authorized_keys` mit dem Schlüssel aus `nas_key` (der private Schlüssel lag auf dem Server) und `nas_key.pub`, alle
+  vom 22.09.; keine Anmeldung mit Schlüssel im auth.log (rund 15 Tage). Nach `/root/nasbackup-schluessel-entfernt/` verschoben. Vorgabe: im Match-Block
+  `PubkeyAuthentication no` und `AuthorizedKeysFile none`, mit Test und Gegenprobe.
+- Proben: 3a fünfmal abgelehnt; 3b 153 = 153, Kopie gleich (Block `-ste.LsfxCIvu`, optionen=-). Shell `/bin/sh`, Home root:root, Marke 0, `sshd -T` wie
+  erwartet. Von 127.0.0.1: Liste ok, `id` und sftp abgelehnt -- `ssh -tt` gab rc=255 statt 1 (Journal: „abgelehnt grund=befehl wert=id“); die Erwartung
+  steht seitdem in den Schritten N-1b korrigiert.
+- UGOS mit neuem Passwort: „Passwort bestätigen“ und „Jetzt sichern“ listen zuerst „/“ (`-sde.LsfxCIvu --list-only`, Pfad `/`), dann die Übertragung
+  `-svtre.iLsfxCIvu`, optionen=-, Pfad `/home/tobias/backups/`, rc=0. Ordnerauswahl: `--list-only` von `/`, `/home//`, `/home/tobias//` (rc=23), `/dev/`,
+  `/dev/hugepages/`.
+- fail2ban 3600/600/5, increment, maxtime 7d, dbpurgeage 30 Tage, Prüfsummen gleich. Zeitplan Zeile 24 jetzt „… backup.sh 2>&1 | systemd-cat -t
+  erp-sicherung“. Schritt 10 (geplanter Lauf 02.12.) folgt.
+
+Vorgaben für N-2 (01.12.2026): NAS-16 mit `--confine-root=/home/tobias/backups` für die Übertragung, erlaubt bleibt nur die nicht rekursive Auflistung genau
+von „/“, die Ordnerauswahl außerhalb nur mit vorübergehend aufgehobener Sperre (V3); Abholung = Block mit „r“ und rc=0, Auflistungen nur ins Journal;
+`PubkeyAuthentication` aus; `pruefe_einheiten.py` vergleicht künftig auch Wächter, sshd-Datei und fail2ban-Dateien und meldet eine `authorized_keys` bei
+`nasbackup`; sonst wie Fassung 2/3 (`backup.sh` ins Repo mit Status, der Teil der Plantafel fällt weg -- NAS-15; Warnung auf „Start“, Mail nur bei einem
+Problem).
+
+## Prüfung gegen rsync 3.5.2 (01.12.2026)
+
+Gelesen im Quelltext von rsync 3.5.2 (4. November 2026, `rsync-3.5.2.tar.gz` von download.samba.org, SHA-256
+`a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8`):
+
+- **B9 gilt unverändert.** Der Server liest die geschützten Argumente wie bisher (`main.c` 1960–1967: `read_args()`, danach `parse_arguments()` ein zweites
+  Mal) und startet mit `am_daemon` den Daemon (`main.c` 1974–1977); `--daemon` setzt `am_daemon` (`options.c` 1556–1640, Optionen des Daemons samt
+  `--config`/`--dparam`). `read_line()` schneidet weiter still ab und nimmt bei EOF, was da ist (`io.c` 1420–1470), `read_args()` erweitert jeden Pfad nach
+  „.“ mit `glob_expand()` (`io.c` 1487–1555), das weiter `CFN_COLLAPSE_DOT_DOT_DIRS` nimmt (`util1.c` 835–881). Der Puffer ist `MAXPATHLEN` des Systems
+  (Linux 4096) -- 4095 Zeichen je Argument bleiben die Grenze.
+- **Die Liste `ERLAUBT` gilt unverändert.** `server_options()` (`options.c` 2833–3268) schickt einem Server, der sendet, dieselben Optionen wie 3.4.1; neu ist
+  nur `--nice=local:<cpu>[/<io>]` (`niceness.c` 226–250, nur wenn der Client `--nice` setzt). Nicht aufgenommen: es setzt die Priorität des Servers, UGOS
+  schickt es nicht, und abgelehnt nennt das Journal es. `--insecure-links` schickt ein Client nie (lokale Abwahl).
+- **Befund B10 (neu): Filterregeln im Datenstrom.** Der Client schickt seine Filterregeln über das Protokoll, nicht als Argument -- der ForceCommand sieht sie
+  nicht. Eine Regel „merge“/„dir-merge“ nennt eine Datei auf dem Server; mit einer reinen Ausschlussregel („-“) liest der Client deren Zeilen an den fehlenden
+  Namen seiner Liste ab (NEWS 3.5.0, „SECURITY FIXES“). Unter N-1b traf das jede Datei, die `nasbackup` lesen konnte. Ab 3.5.0 lehnt
+  `--confine-root=DIR` jede solche Datei außerhalb von DIR ab (`syscall.c` 230–290, `abspath_outside_confinement()`; `exclude.c` 1680–1684). **Aber:**
+  ausdrücklich genannte Quellpfade bleiben frei („Explicit source roots remain operator-selected transfer roots“, `rsync.1.md` zu `--confine-root`) --
+  `--confine-root` allein hätte NAS-16 nicht umgesetzt. Darum beides: die Pfadregel im ForceCommand und `--confine-root` beim Start von rsync.
+- Der Server nimmt `--confine-root` aus der ersten Befehlszeile; die zweite Auswertung (geschützte Argumente) setzt es nicht zurück (`options.c` 2446–2464).
+  Ein Client könnte es dort überschreiben (`--confine-root=/` hieße keine Grenze) -- es steht nicht in `ERLAUBT`.
+
+## Umsetzung 1.11.60 (N-2, Teil 1: Pfade, Ordnerauswahl, Status der Abholung, kein Schlüssel)
+
+### Was gebaut ist
+
+- `scripts/server/dk_nas_abholung.py`:
+  - `art_bestimmen()` nach Block und Pfaden: mit „r“ nur Pfade gleich `/home/tobias/backups` oder darin (`in_quelle()`, absolut, Grenze am „/“) -- ohne
+    `--list-only` und ohne „n“ eine **Abholung**, sonst eine **Auflistung**; ohne „r“ nur `--list-only`, ohne Freigabe genau ein Pfad „/“ (**Auflistung**);
+    mit Freigabe jeder absolute Pfad (**Auswahl**). Sonst abgelehnt mit `grund=ausserhalb` bzw. `grund=ohne-r`.
+  - Freigabe der Ordnerauswahl (V3): `/etc/dk-sicherung/ordnerauswahl-bis`, regulär, von root, für Gruppe und andere nicht schreibbar, kein Link
+    (`O_NOFOLLOW`, `vertrauenswuerdig()`), Inhalt eine Unix-Zeit (nur Ziffern) höchstens 3600 s im Voraus (`freigabe_pruefen()`); gefragt nur, wenn eine
+    nicht rekursive Auflistung etwas anderes als „/“ nennt. Ist die Datei da, gilt aber nicht: „freigabe <Nr> gilt-nicht=…“ im Journal.
+  - rsync startet mit `--confine-root=/home/tobias/backups` (`rsync_aufruf()`, braucht rsync ab 3.5.0).
+  - Nach einer Abholung der Status `/var/lib/dk-sicherung/abholung/status.json`: `{"fassung": 1, "letzte": {"beginn", "ende", "rc"}, "gelungen": {"beginn",
+    "ende"}}`, Zeiten in UTC; „gelungen“ bleibt aus dem alten Status, wenn die Abholung nicht gelang (`status_neu()`). Geschrieben atomar (neue Datei, dann
+    umbenennen) unter einer Sperre im Ordner (`status_schreiben()`); ein Fehler steht als „status <Nr> fehler=…“ im Journal, die Rückgabe bleibt die von
+    rsync. Startet rsync nicht, ist es eine Abholung mit Fehler (Rückgabe 1). Auflistungen und Auswahl schreiben keinen Status.
+  - Journal: „start <Nr> art=<abholung|auflistung|auswahl> block=… optionen=… pfade=…“.
+- `scripts/server/sshd-nasbackup.conf`: im Match-Block dazu `PubkeyAuthentication no` und `AuthorizedKeysFile none`.
+
+Am Server ist nichts geändert; die Schritte (Statusordner, Freigabe, Installation, Proben) folgen mit den Server-Schritten N-2.
+
+### Festlegungen 1.11.60 (Bitte bestätigen)
+
+1. Abholung ist ein angenommener Aufruf mit „r“ im Block, ohne `--list-only` und ohne „n“, dessen Pfade alle `/home/tobias/backups` sind oder darin liegen
+   (absolut, Grenze am „/“); nur sie schreibt den Status. Eine Probe ohne Übertragung („n“) ist keine Abholung.
+2. Mit „r“ und `--list-only` oder „n“: Auflistung, dieselbe Pfadregel, nur ins Journal.
+3. Ohne „r“ nur `--list-only`; ohne Freigabe genau ein Pfad „/“ (so prüfen „Passwort bestätigen“ und „Jetzt sichern“ die Verbindung).
+4. Ordnerauswahl (V3): solange root sie freigibt, nicht rekursive Auflistungen beliebiger absoluter Pfade (Art „auswahl“, nur Journal); die Freigabe hebt
+   nichts anderes auf und wird nur gefragt, wenn es darauf ankommt.
+5. Freigabe: Datei `/etc/dk-sicherung/ordnerauswahl-bis` von root (regulär, nicht für Gruppe/andere schreibbar, kein Link), Inhalt eine Unix-Zeit aus
+   Ziffern; gilt bis dahin, höchstens 60 Minuten im Voraus. Eine vorhandene, ungültige Datei steht mit Grund im Journal.
+6. rsync startet immer mit `--confine-root=/home/tobias/backups` (Befund B10); `--confine-root`, `--insecure-links` und `--nice` vom Client abgelehnt.
+7. Status `/var/lib/dk-sicherung/abholung/status.json`: nur Fassung, letzte Abholung (Beginn, Ende, Rückgabe) und letzte gelungene (Beginn, Ende), Zeiten
+   UTC -- keine Adresse, kein Pfad, kein Inhalt (V8); atomar unter Sperre; ein Fehler beim Schreiben steht im Journal und ändert die Rückgabe nicht.
+8. Startet rsync nicht, gilt die Abholung als „mit Fehler“ (Rückgabe 1).
+9. Journal: jede Zeile „start“ nennt die Art.
+10. sshd: für `nasbackup` `PubkeyAuthentication no` und `AuthorizedKeysFile none`.
+
+### Tests und Prüfung
+
+- Neu `tests/test_v850_nas_abholung_n2.py` (90 Tests): Art und Pfade (UGOS-Aufrufe aus N-1b, Grenze am „/“, relativ, „.“, mehrere Pfade), Ordnerauswahl mit
+  Freigabe und was sie nicht aufhebt, Freigabe nur bei Bedarf gefragt, Optionen, mit denen ein Client die Grenze aufhöbe; `vertrauenswuerdig()` mit
+  nachgebauten Stat-Ergebnissen, `freigabe_pruefen()` mit Inhalten und Zeiten; Status (gelungen, Fehler behält die letzte gelungene, kaputter alter Status,
+  nur Zeiten und Rückgabe, atomar, ohne Ordner); Ende zu Ende mit dem Harness aus v849: `--confine-root` im Aufruf, Status nach Abholung und Fehler, kein
+  Status nach Auflistung, Status nicht schreibbar, rsync startet nicht, Abholung außerhalb abgelehnt ohne rsync, Ordnerauswahl ohne, mit und mit
+  abgelaufener Freigabe; sshd ohne Schlüssel; kein Testschalter im Skript.
+- **Angepasste Erwartungen** in `tests/test_v849_nas_abholung.py`:
+  - `test_feste_argumentliste`: alt `[rsync, --server, --sender, <Block>]`, neu mit `--confine-root=/home/tobias/backups` vor dem Block.
+  - `test_ende_zu_ende_angenommen_jedes_byte_weitergereicht`: alt argv ohne `--confine-root` und „start <Nr> block=…“, neu argv mit `--confine-root` und
+    „start <Nr> art=abholung block=…“.
+  - `test_ende_zu_ende_rueckgabe_von_rsync`: alt Auflistung von `/home/` ohne `--list-only`, neu `--list-only` von „/“ (seit 1.11.60 ohne „r“ nur das).
+  - `test_ende_zu_ende_rsync_fehlt`: alt Pfad `/x`, neu `/home/tobias/backups/` (sonst abgelehnt, bevor rsync startet).
+  - `test_sshd_match_block`: alt ohne, neu mit `PubkeyAuthentication no` und `AuthorizedKeysFile none`.
+  - `test_erste_zeile_und_nur_standardbibliothek`: alt os, re, subprocess, sys, threading, syslog; neu dazu fcntl, json, stat, time.
+  - Aufbau: der Harness reicht Status- und Freigabepfad aus der Umgebung des Tests durch und prüft unter Windows Eigentümer und Rechte nicht (dort gibt es
+    sie nicht); `_laufen()` nimmt weitere Umgebung.
+- Das echte rsync 3.5.2 mit `--confine-root`, sshd und die Freigabe prüfen die Server-Schritte N-2.
+
+**Gegenproben** (Regel 24, Marker `GEGENPROBE`, je Datei byte-genau zurück, Prüfsumme verglichen) -- 22 von 22 rot:
+
+| Festlegung | Gegenprobe | Ergebnis |
+|---|---|---|
+| 1 (nur aus der Quelle) | `in_quelle()` immer wahr | rot, 16 |
+| 1 (Grenze am „/“) | Vergleich ohne „/“ | rot, 3 (`backupsX`) |
+| 1 (Probe keine Abholung) | „n“ übergangen | rot, 1 |
+| 2/3 (ohne „r“ nur `--list-only`) | Prüfung aus | rot, 3 |
+| 3 (ohne Freigabe genau „/“) | jeder absolute Pfad | rot, 11 |
+| 4 (Freigabe nicht rekursiv) | Freigabe auch für „r“ | rot, 2 |
+| 4 (nur bei Bedarf gefragt) | immer gefragt | rot, 9 |
+| 5 (nur von root) | nur „regulär“ geprüft | rot, 4 |
+| 5 (höchstens 60 min) | Grenze aus | rot, 1 |
+| 5 (abgelaufen gilt nicht) | Prüfung aus | rot, 3 |
+| 5 (nur Ziffern) | Vorzeichen, 13 Stellen | rot, 2 |
+| 6 (`--confine-root`) | aus dem Aufruf entfernt | rot, 4 |
+| 6 (nicht vom Client) | `--confine-root=/`, `--insecure-links`, `--nice` in der Liste | rot, 3 |
+| 7 (nur nach Abholung) | Status nach jeder Art | rot, 2 |
+| 7 (letzte gelungene bleibt) | bei Fehler leer | rot, 3 |
+| 7 (atomar) | direkt in die Datei | rot, 1 |
+| 7 (nur Zeiten und Rückgabe) | Quelle im Status | rot, 2 |
+| 7 (Rückgabe bleibt) | Status-Fehler gibt 1 | rot, 1 |
+| 8 (rsync startet nicht) | kein Status | rot, 1 |
+| 9 (Art im Journal) | ohne Art | rot, 4 |
+| 10 (`PubkeyAuthentication no`) | Zeile entfernt | rot, 2 |
+| 10 (`AuthorizedKeysFile none`) | Zeile entfernt | rot, 2 |
+
+Ohne eigene Gegenprobe: „kein Link“ bei der Freigabe (`O_NOFOLLOW`) -- unter Windows gibt es dafür keinen Test (übersprungen), geprüft in den Server-Schritten.
+Eine erste Fassung der Gegenprobe zu 6 („nicht vom Client“) kommentierte mit dem Marker den Rest der Zeile aus und traf einen weiteren Test; wiederholt mit dem
+Marker am Zeilenende, rot genau in den drei Tests.
