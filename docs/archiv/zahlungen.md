@@ -1422,3 +1422,10 @@ nachtragen“ nennt sie „archiviert – zählt nicht als empfangsbevollmächti
 
 Ohne eigene Gegenprobe: Festlegung 2 „das gedruckte Fristende bleibt“ (kein Code schreibt es -- `frist_ab_zugang()` rechnet nur; im Test geprüft) und 7
 (keine Rückfrage bei Angebot, Auftragsbestätigung und Vertrag -- Bauweise).
+
+### Antworten des Betriebs zu 1.11.56, 1.11.57 und 1.11.58 (01.12.2026)
+
+- 1.11.56 und 1.11.57 eingespielt (17c20aea -> d801971f). Prüfabfragen: Mahnungen „0|0“ und „0|0“; Rechnungen „2|2“ -- nur eine Rechnung (zwei Mails am
+  30.09.), ein Test; der Bestand bleibt.
+- 1.11.58 eingespielt (d801971f -> 66194310), Festlegungen 1.11.58-1 bis -11 bestätigt. Prüfabfrage archivierte Bevollmächtigte: „0|0“.
+- Nebenbefund N2 ist damit abgeschlossen. Bericht 1.11.58 im Archiv der Berichte.

@@ -4,6 +4,24 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.59 – NAS-Sicherung, Runde N-1b: ForceCommand für nasbackup mit strenger Liste
+
+Nach der Beobachtung N-1a (30.11./01.12.2026) und den Vorgaben des Betriebs: das NAS ruft nur `rsync --server --sender -<Block>` auf (geplanter Lauf
+`-svtre.iLsfxCIvu`, „Jetzt sichern“ und Ordnerauswahl auch `-sde.LsfxCIvu`), immer mit `-s` -- die übrigen Argumente schickt es erst über stdin, und rrsync
+3.4.1 lehnt `-s` ab. Neu ist der ForceCommand `scripts/server/dk_nas_abholung.py` (installiert unter `/usr/local/lib/dk-sicherung/`, nur Standardbibliothek):
+er nimmt nur diese Befehlszeile an (ein Block „Buchstaben e. Buchstaben“ mit „s“, ohne Option mit Argument, nur „rsync“ ohne Pfad), startet
+`/usr/bin/rsync` mit fester Argumentliste ohne Shell, gibt ihm jedes Byte von stdin weiter und reicht die Rückgabe durch; alles andere lehnt er ab und
+schreibt es mit Grund ins Journal (Kennung `dk-nas-abholung`, nie eine Adresse).
+
+Dabei gefunden (Archiv „NAS-Sicherung“, Befund B9): eine Prüfung nur der Befehlszeile reicht nicht. Mit `-s` liest der Server von rsync die geschützten
+Argumente aus stdin und nimmt dort auch `--daemon`, `--config` und `--dparam` an -- eine eigene rsyncd.conf mit „pre-xfer exec“ führte Befehle aus, ohne
+Shell und am ForceCommand vorbei (rsync 3.4.1, `main.c` 1825–1844, `options.c` 1407–1482); und `glob_expand` zieht `a/../--daemon` zu `--daemon` zusammen.
+Darum liest der ForceCommand die geschützten Argumente selbst, genau wie rsync, und nimmt nur „rsync“, Optionen aus einer festen Liste (was ein abholender
+Client nach `server_options()` schicken kann, ohne Dateiliste aus dem Strom, Löschen, Protokolldatei und freie Optionen), „.“ und Pfade ohne „..“, ohne
+Steuerzeichen, nicht mit „-“, relativ ohne Platzhalter. Dazu der Match-Block für sshd (`scripts/server/sshd-nasbackup.conf`: ForceCommand, ohne TTY,
+Weiterleitungen und UserRC), Tests mit nachgebautem rsync als Kindprozess (`tests/test_v849_nas_abholung.py`) und Gegenproben. Bauplan Fassung 3 und
+Server-Schritte N-1b liegen in `bildgrundlage/`; am Server ist nichts geändert.
+
 ## 1.11.58 – Frist ab dem Zugang, Portal nach der Zugangsregel, archivierte Beteiligte zählen nicht
 
 Nach den Entscheidungen des Betriebs vom 30.11.2026: Die nächste Mahnstufe wird frühestens fällig, wenn ab dem Zugang der Mahnung die volle Frist abgelaufen ist (`app/reminders.py::frist_ab_zugang()`) -- ging eine Mahnung später hinaus als am Mahndatum, nachgetragen oder mit spät bestätigtem Empfang, rückt die nächste Stufe um so viel nach hinten; das gedruckte Fristende der Mahnung bleibt, und der Grund im Mahnwesen nennt gedrucktes Ende, Zugang und das Ende der vollen Frist. Die automatische Freigabe im Kundenportal für Angebot, Auftragsbestätigung und Vertrag folgt jetzt derselben Zugangsregel wie Mahnung und Rechnung: die drei Arten tragen beim Versand denselben Vermerk (E-Mail, E-Mail 2, Empfangsbevollmächtigte mit festgehaltener Vollmacht), eine Mail an eine andere Adresse zählt ab „Empfang bestätigt“, eine nachgetragene Zustellung wie bei der Mahnung; eine Mail von vor 1.11.58 bleibt im Portal, wie sie war. Beim Senden fragt dort nichts nach.
