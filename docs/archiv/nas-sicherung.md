@@ -446,3 +446,55 @@ Marker am Zeilenende, rot genau in den drei Tests.
 | 7 (ohne Firmenangaben) | „sicherung“ nicht in der Liste | rot, 3 |
 | 7 (nur Admin, ohne Ergebnis) | „sicherung“ nicht in `INTERNE_MAILS` | rot, 1 |
 | 7 (Klären ohne Dokument) | leere ID nicht abgefangen | rot, 1 |
+
+## Umsetzung 1.11.63 (N-2, Teil 4: Vergleich der Dateien in update.sh)
+
+### Was gebaut ist
+
+- `scripts/pruefe_einheiten.py` (läuft in `update.sh` vor FERTIG) vergleicht neben den Einheiten jetzt `DATEIEN` byte-genau mit ihrem Ort am Server:
+  `backup.sh` (`/home/tobias/backup.sh`), `dk_nas_abholung.py` und `dk_sicherung_pruefen.py` (`/usr/local/lib/dk-sicherung/`), `sshd-nasbackup.conf`
+  (`/etc/ssh/sshd_config.d/nasbackup-regeln.conf`), `fail2ban-dachkonzepte.local` (`/etc/fail2ban/jail.d/dachkonzepte.local`), `fail2ban.local`
+  (`/etc/fail2ban/fail2ban.local`). Je Abweichung „Ansehen“ (`diff -u`) und „Übernehmen“ mit dem Befehl der Art: `backup.sh` per `cp` als tobias (die
+  Rechte der installierten Datei bleiben), die Skripte `install -m 755` root, sshd `install -m 644` mit `sshd -t`, `reload` und `sleep 2` (vorher `sshd -T`
+  wie in den Server-Schritten), fail2ban `install -m 644` mit `fail2ban-client -t` und Neustart. Eine nicht lesbare Datei nennt `sudo cmp`.
+- Eine `authorized_keys` oder `authorized_keys2` unter `/home/nasbackup/.ssh` ist eine eigene Meldung mit dem Befehl zum Ansehen und Wegräumen (`NIE_DA`).
+- Installiert wird weiter nichts. Zwei Zeilen am Ende: „Einheiten wie im Repo: …“ bzw. „Einheiten: n im Repo, mindestens eine weicht ab …“ und „Dateien wie
+  im Repo: …; keine authorized_keys bei nasbackup.“ bzw. „Dateien: 6 im Repo, mindestens eine weicht ab oder eine authorized_keys ist da …“; Rückgabe 1 bei
+  jeder Meldung. `--wurzel` nur für Tests.
+- Die beiden Dateien von fail2ban liegen jetzt im Repo (`scripts/server/fail2ban-dachkonzepte.local`, `scripts/server/fail2ban.local`), byte-genau wie in
+  den Server-Schritten N-1b angelegt (Prüfsummen vom Betrieb bestätigt).
+
+### Festlegungen 1.11.63 (Bitte bestätigen)
+
+1. `update.sh` vergleicht über `pruefe_einheiten.py` auch die sechs Dateien der NAS-Sicherung byte-genau mit ihrem Ort am Server.
+2. Je Abweichung der Befehl zum Ansehen und zum Übernehmen, passend zur Datei (backup.sh als tobias per `cp`; Skripte root 755; sshd mit `sshd -t`, Neuladen
+   und `sleep 2`; fail2ban mit `-t` und Neustart); installiert wird nichts.
+3. Eine `authorized_keys` oder `authorized_keys2` bei nasbackup ist eine Meldung.
+4. Eine nicht lesbare Datei nennt den Befehl `sudo cmp`.
+5. Rückgabe 1 bei jeder Meldung; je eine Schlusszeile für Einheiten und Dateien.
+6. Die Dateien von fail2ban liegen im Repo, byte-genau wie am Server.
+
+### Tests und Prüfung
+
+- Neue Fälle in `tests/test_v819_einheiten_vergleichen.py` (zusammen 21): die sechs Dateien mit ihrem Ort (gleich `INSTALLIERT` der beiden Skripte), fail2ban
+  byte-genau wie am Server (Prüfsummen aus N-1b), je Datei eine Abweichung mit genau ihrem Befehl und ohne etwas zu schreiben, fehlende und nicht lesbare
+  Datei, `authorized_keys` und `authorized_keys2`, ohne `--wurzel` gilt „/“.
+- **Angepasste Erwartungen** in `tests/test_v819_einheiten_vergleichen.py`: `test_alle_wie_im_repo` und `test_als_kindprozess_wie_update_sh` alt eine Zeile
+  „Einheiten wie im Repo …“, neu zwei Zeilen (dazu „Dateien wie im Repo: …; keine authorized_keys bei nasbackup.“), beide mit `--wurzel`;
+  `test_abweichung_und_fehlende_mit_befehl_nichts_installiert` alt die letzte Zeile „Einheiten: n im Repo …“, neu die vorletzte, als letzte „Dateien wie im
+  Repo …“; `test_dienst_mit_timer_ohne_neustart` nur im Aufbau (`--wurzel`). In `tests/test_v849_nas_abholung.py::test_keine_einheit_fuer_pruefe_einheiten`
+  alt nur „keine Einheit“, neu dazu „steht in `DATEIEN` mit dem installierten Ort“.
+
+**Gegenproben** -- 9 von 9 rot:
+
+| Festlegung | Gegenprobe | Ergebnis |
+|---|---|---|
+| 1 (alle sechs Dateien) | fail2ban.local fehlt in der Liste | rot, 11 |
+| 1 (byte-genau) | immer gleich | rot, 10 |
+| 2 (sshd mit `-t` und `sleep 2`) | nur `reload` | rot, 1 |
+| 2 (backup.sh als tobias) | `sudo install` | rot, 1 |
+| 3 (authorized_keys) | Liste leer | rot, 3 |
+| 4 (nicht lesbar mit `cmp`) | ohne Befehl | rot, 1 |
+| 5 (Rückgabe 1) | nur bei Einheiten | rot, 9 |
+| 6 (fail2ban wie am Server) | `bantime = 2h` | rot, 1 |
+| -- (Prüfung unter der Wurzel, nur Tests) | Wurzel übergangen | rot, 3 |

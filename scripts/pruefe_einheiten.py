@@ -1,22 +1,42 @@
-"""Einheiten vergleichen (seit 1.11.26, Frage F2 aus 1.11.22): liegen die Einheiten aus scripts/server/ so in /etc/systemd/system, wie das Repo sie hat?
+"""Einheiten und Dateien vergleichen (seit 1.11.26, Frage F2 aus 1.11.22; Dateien der NAS-Sicherung seit 1.11.63): liegen die Einheiten aus
+scripts/server/ so in /etc/systemd/system und die übrigen Dateien des Servers dort, wo sie hingehören, wie das Repo sie hat?
 
-update.sh holt mit git pull die Einheiten des Repos, installiert sie aber nicht -- nach einer Änderung (etwa 1.11.22: gunicorn ohne Steuer-Socket) liefe der
+update.sh holt mit git pull die Dateien des Repos, installiert sie aber nicht -- nach einer Änderung (etwa 1.11.22: gunicorn ohne Steuer-Socket) liefe der
 Dienst sonst still mit der alten Fassung weiter. Dieses Skript ruft update.sh vor der Zeile FERTIG auf (Server-Schritt S11). Es vergleicht nur und meldet
 jede Abweichung mit dem Befehl zum Ansehen und zum Übernehmen; es installiert nichts, startet nichts neu und schreibt nichts (Betreibervorgabe 25.11.2026).
 
-Rückgabe 0: alle Einheiten wie im Repo. 1: mindestens eine weicht ab, fehlt oder ist nicht lesbar. Nur Standardbibliothek, keine Datenbank, keine Umgebung.
---ziel nur für Tests (auf dem Server /etc/systemd/system).
+Seit 1.11.63 (NAS-Sicherung N-2, Vorgabe des Betriebs vom 01.12.2026) dazu DATEIEN: backup.sh, der ForceCommand von nasbackup („Wächter“), die Prüfung der
+Anmeldungen, der Match-Block für sshd und die beiden Dateien von fail2ban -- und es meldet eine authorized_keys bei nasbackup (NIE_DA), die es nach N-1b
+nicht mehr geben soll.
+
+Rückgabe 0: alles wie im Repo. 1: mindestens eine Abweichung, eine fehlende oder nicht lesbare Datei oder eine authorized_keys bei nasbackup. Nur
+Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 REPO = Path(__file__).resolve().parents[1]
 EINHEITEN = REPO / "scripts" / "server"
 ZIEL = Path("/etc/systemd/system")
+ROOT_INSTALL = "sudo install -m 755 -o root -g root {quelle} {ziel}"
+CONF_INSTALL = "sudo install -m 644 -o root -g root {quelle} {ziel}"
+FAIL2BAN_NEU = " && sudo fail2ban-client -t && sudo systemctl restart fail2ban"
+# (Datei in scripts/server/, Ort auf dem Server, Befehl zum Übernehmen)
+DATEIEN = (
+    ("backup.sh", "/home/tobias/backup.sh", "cp {quelle} {ziel}   (als tobias; behält die Rechte der installierten Datei)"),
+    ("dk_nas_abholung.py", "/usr/local/lib/dk-sicherung/dk_nas_abholung.py", ROOT_INSTALL),
+    ("dk_sicherung_pruefen.py", "/usr/local/lib/dk-sicherung/dk_sicherung_pruefen.py", ROOT_INSTALL),
+    ("sshd-nasbackup.conf", "/etc/ssh/sshd_config.d/nasbackup-regeln.conf",
+     CONF_INSTALL + " && sudo sshd -t && sudo systemctl reload ssh && sleep 2   (vorher sshd -T wie in den Server-Schritten N-2)"),
+    ("fail2ban-dachkonzepte.local", "/etc/fail2ban/jail.d/dachkonzepte.local", CONF_INSTALL + FAIL2BAN_NEU),
+    ("fail2ban.local", "/etc/fail2ban/fail2ban.local", CONF_INSTALL + FAIL2BAN_NEU),
+)
+# Seit N-1b (Betreiberangabe 01.12.2026): nasbackup meldet sich nur mit Passwort an, sshd liest für nasbackup keine authorized_keys mehr.
+NIE_DA = ("/home/nasbackup/.ssh/authorized_keys", "/home/nasbackup/.ssh/authorized_keys2")
 
 
 def einheiten(ordner: Path = EINHEITEN) -> list[Path]:
@@ -31,39 +51,77 @@ def _uebernehmen(datei: Path, ziel: Path) -> str:
     return befehl + f" && sudo systemctl restart {datei.name}"
 
 
+def _auf_dem_server(wurzel: Path, ort: str) -> Path:
+    """Der Ort unter der Wurzel (auf dem Server „/“, in Tests ein Ordner)."""
+    return wurzel.joinpath(*PurePosixPath(ort).parts[1:])
+
+
+def _gleich(quelle: Path, installiert: Path, name: str, zeilen: list[str], befehl: str, *, anzeige: str, mit_cmp: bool = False) -> None:
+    if not installiert.exists():
+        zeilen.append(f"!!! {name} ist nicht installiert ({anzeige} fehlt) -- Einrichtung in den Server-Schritten.")
+        return
+    try:
+        gleich = installiert.read_bytes() == quelle.read_bytes()
+    except OSError as fehler:
+        zeilen.append(f"!!! {name}: {anzeige} nicht lesbar ({type(fehler).__name__})."
+                      + (f" Prüfen mit: sudo cmp {anzeige} {quelle.as_posix()}" if mit_cmp else ""))
+        return
+    if not gleich:
+        zeilen += [f"!!! {name} weicht vom Repo ab -- installiert ist eine andere Fassung.",
+                   f"    Ansehen:    diff -u {anzeige} {quelle.as_posix()}",
+                   f"    Übernehmen: {befehl}"]
+
+
 def vergleichen(ziel: Path = ZIEL, ordner: Path = EINHEITEN) -> list[str]:
     """Die Zeilen der Meldung je abweichender, fehlender oder nicht lesbarer Einheit; leer, wenn alle wie im Repo sind."""
     zeilen: list[str] = []
     for datei in einheiten(ordner):
         installiert = ziel / datei.name
-        if not installiert.exists():
-            zeilen.append(f"!!! {datei.name} ist nicht installiert ({installiert.as_posix()} fehlt) -- Einrichtung in den Server-Schritten.")
-            continue
+        _gleich(datei, installiert, datei.name, zeilen, _uebernehmen(datei, ziel), anzeige=installiert.as_posix())
+    return zeilen
+
+
+def dateien_vergleichen(wurzel: Path = Path("/"), ordner: Path = EINHEITEN) -> list[str]:
+    """Seit 1.11.63: dasselbe für DATEIEN, dazu je Fund in NIE_DA eine Zeile."""
+    zeilen: list[str] = []
+    for name, ort, befehl in DATEIEN:
+        quelle = ordner / name
+        installiert = _auf_dem_server(wurzel, ort)
+        _gleich(quelle, installiert, name, zeilen, befehl.format(quelle=quelle.as_posix(), ziel=ort), anzeige=ort, mit_cmp=True)
+    for ort in NIE_DA:
+        pfad = _auf_dem_server(wurzel, ort)
         try:
-            gleich = installiert.read_bytes() == datei.read_bytes()
+            da = pfad.lstat() is not None
+        except FileNotFoundError:
+            da = False
         except OSError as fehler:
-            zeilen.append(f"!!! {datei.name}: {installiert.as_posix()} nicht lesbar ({type(fehler).__name__}).")
+            zeilen.append(f"!!! {ort} nicht prüfbar ({type(fehler).__name__}) -- prüfen mit: sudo ls -la {PurePosixPath(ort).parent}")
             continue
-        if not gleich:
-            zeilen += [f"!!! {datei.name} weicht vom Repo ab -- installiert ist eine andere Fassung.",
-                       f"    Ansehen:    diff -u {installiert.as_posix()} {datei.as_posix()}",
-                       f"    Übernehmen: {_uebernehmen(datei, ziel)}"]
+        if da:
+            zeilen += [f"!!! {ort} ist da -- nasbackup meldet sich nur mit Passwort an (N-1b), ein Schlüssel wäre ein zweiter Weg.",
+                       f"    Ansehen und entfernen: sudo ls -la {ort} && sudo mv {ort} /root/   (dann prüfen, woher er kam)"]
     return zeilen
 
 
 def main(argv=None, *, ausgabe=print) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--ziel", default=str(ZIEL), help="Ordner der installierten Einheiten (nur für Tests)")
+    parser.add_argument("--wurzel", default="/", help="Wurzel für die übrigen Dateien (nur für Tests)")
     args = parser.parse_args(argv)
     namen = [d.name for d in einheiten()]
     zeilen = vergleichen(Path(args.ziel))
-    for zeile in zeilen:
+    datei_zeilen = dateien_vergleichen(Path(args.wurzel))
+    for zeile in zeilen + datei_zeilen:
         ausgabe(zeile)
     if zeilen:
         ausgabe(f"Einheiten: {len(namen)} im Repo, mindestens eine weicht ab -- nichts installiert.")
-        return 1
-    ausgabe(f"Einheiten wie im Repo: {', '.join(namen)}.")
-    return 0
+    else:
+        ausgabe(f"Einheiten wie im Repo: {', '.join(namen)}.")
+    if datei_zeilen:
+        ausgabe(f"Dateien: {len(DATEIEN)} im Repo, mindestens eine weicht ab oder eine authorized_keys ist da -- nichts installiert.")
+    else:
+        ausgabe(f"Dateien wie im Repo: {', '.join(name for name, _, _ in DATEIEN)}; keine authorized_keys bei nasbackup.")
+    return 1 if zeilen or datei_zeilen else 0
 
 
 if __name__ == "__main__":

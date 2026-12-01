@@ -443,7 +443,7 @@ def test_sshd_match_block():
 
 
 def test_keine_einheit_fuer_pruefe_einheiten():
-    """Skript und sshd-Datei liegen in scripts/server/, sind aber keine Einheiten -- pruefe_einheiten.py vergleicht sie nicht (erst N-2)."""
+    """Skript und sshd-Datei liegen in scripts/server/, sind aber keine Einheiten -- seit 1.11.63 vergleicht pruefe_einheiten.py sie als Dateien."""
     sys.path.insert(0, str(ROOT / "scripts"))
     try:
         import pruefe_einheiten
@@ -451,3 +451,4 @@ def test_keine_einheit_fuer_pruefe_einheiten():
         sys.path.pop(0)
     namen = {p.name for p in pruefe_einheiten.einheiten()}
     assert not namen & {SKRIPT.name, SSHD.name}
+    assert {(SKRIPT.name, m.INSTALLIERT), (SSHD.name, "/etc/ssh/sshd_config.d/nasbackup-regeln.conf")} <= {d[:2] for d in pruefe_einheiten.DATEIEN}

@@ -4,6 +4,15 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.63 – NAS-Sicherung, Runde N-2 (Teil 4): update.sh vergleicht auch die Dateien der Sicherung
+
+`scripts/pruefe_einheiten.py`, das `update.sh` vor FERTIG aufruft, vergleicht jetzt neben den Einheiten auch die sechs Dateien der NAS-Sicherung byte-genau
+mit ihrem Ort am Server: `backup.sh`, den ForceCommand von `nasbackup`, die Prüfung der Anmeldungen, den Match-Block für sshd und die beiden Dateien von
+fail2ban (die jetzt im Repo liegen, byte-genau wie am Server angelegt). Je Abweichung nennt es den Befehl zum Ansehen und den zum Übernehmen -- passend zur
+Datei, bei sshd mit `sshd -t`, Neuladen und `sleep 2`, bei fail2ban mit `fail2ban-client -t` --, installiert aber weiter nichts. Eine `authorized_keys` bei
+`nasbackup` ist eine eigene Meldung: seit N-1b meldet sich das NAS nur mit Passwort an. Tests in `tests/test_v819_einheiten_vergleichen.py`; am Server ist
+nichts geändert.
+
 ## 1.11.62 – NAS-Sicherung, Runde N-2 (Teil 3): Hinweis auf „Start“ und Mail an die Admins
 
 Das ERP liest die drei Statusdateien der Sicherung (Sicherung, Abholung durch das NAS, Prüfung der Anmeldungen) ohne Datenbank (`app/sicherung.py`, Ordner

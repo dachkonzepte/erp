@@ -1,0 +1,3 @@
+# NAS-Sicherung N-1b (Bauplan NAS, V5): fruehere Sperren 30 Tage kennen (fuer bantime.increment).
+[DEFAULT]
+dbpurgeage = 30d

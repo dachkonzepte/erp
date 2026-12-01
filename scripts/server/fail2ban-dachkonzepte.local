@@ -1,0 +1,5 @@
+# NAS-Sicherung N-1b (Bauplan NAS, V5): laengere Sperren fuer Wiederholer, nur die Jail sshd.
+[sshd]
+bantime = 1h
+bantime.increment = true
+bantime.maxtime = 7d
