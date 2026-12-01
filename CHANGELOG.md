@@ -4,6 +4,18 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.62 – NAS-Sicherung, Runde N-2 (Teil 3): Hinweis auf „Start“ und Mail an die Admins
+
+Das ERP liest die drei Statusdateien der Sicherung (Sicherung, Abholung durch das NAS, Prüfung der Anmeldungen) ohne Datenbank (`app/sicherung.py`, Ordner
+aus `DK_SICHERUNG_STATUS`, im Betrieb `/var/lib/dk-sicherung`) und nennt, was nicht stimmt: Sicherung abgebrochen oder seit 26 Stunden keine, Abholung mit
+Fehler oder seit 26 Stunden keine, eine Sicherung seit über 6 Stunden nicht abgeholt, Prüfung zu alt oder unvollständig, Fehlversuche, gesperrte Adresse
+des NAS (mit dem Weg zum Entsperren), abgelehnte Aufrufe -- und eine fehlende oder kaputte Statusdatei, damit nie still alles grün ist. „Start“ zeigt das
+dem Admin als Hinweis „NAS-Sicherung“ (`GET /api/betrieb/sicherung`, nur Admin; dazu fehlende Mailadresse und gescheiterte letzte Mail).
+
+Stündlich prüft `scripts/sicherung_melden.py` (`erp-sicherung.timer`) dasselbe und schickt je Grund höchstens eine Mail am Tag an die Adresse auf der
+Mitarbeiterkarte der aktiven Admins -- nur den Grund und den Weg zu „Start“. Neue Versandart „sicherung“: ohne Firmenangaben, im Versandprotokoll wie die
+Aufgaben-Mails nur für den Admin. Tests `tests/test_v852_sicherung_hinweis.py`, Klicktest `klicktest_sicherung_hinweis.py`; am Server ist nichts geändert.
+
 ## 1.11.61 – NAS-Sicherung, Runde N-2 (Teil 2): backup.sh mit Status, Prüfung der Anmeldungen
 
 `backup.sh` liegt jetzt im Repo (`scripts/server/backup.sh`, installiert als Kopie nach `/home/tobias/backup.sh`): die Fassung vom Server ohne den Teil der

@@ -17,9 +17,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-# seit 1.11.61 dazu der Timer der NAS-Sicherung (dk-sicherung-pruefen, als root)
+# seit 1.11.61 dazu der Timer der NAS-Sicherung (dk-sicherung-pruefen, als root), seit 1.11.62 der Timer der Mail (erp-sicherung)
 EINHEITEN = ["dk-sicherung-pruefen.service", "dk-sicherung-pruefen.timer", "erp-portal.service", "erp-portalpost.service",
-             "erp-webanfragen.service", "erp-webanfragen.timer"]
+             "erp-sicherung.service", "erp-sicherung.timer", "erp-webanfragen.service", "erp-webanfragen.timer"]
 
 
 def _modul(name: str, pfad: Path):

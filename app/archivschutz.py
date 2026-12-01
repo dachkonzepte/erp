@@ -144,7 +144,8 @@ def pruefen_dokument(db: Session, document_type: str, document_id: int) -> None:
     """Versandprotokoll (Zustellung nachtragen, Empfang bzw. unzustellbar, Klären): ein Dokument eines Vorgangs im Archiv -- ImArchiv, bevor ein Beleg in
     die Ablage geht. Heute ist das nur ein Angebot; jede andere Art hängt an einem Auftrag (ein Projekt mit Auftrag ist nie im Archiv)."""
     from .dispatch_documents import document_row
-    zeile = document_row(db, document_type, document_id) if 0 < document_id <= INT4_MAX else None
+    # seit 1.11.62: eine Warnung zur NAS-Sicherung hat kein Dokument (document_id leer)
+    zeile = document_row(db, document_type, document_id) if document_id is not None and 0 < document_id <= INT4_MAX else None
     if zeile is None:
         return
     tabelle = zeile.__table__.name

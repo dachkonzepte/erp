@@ -1,0 +1,12 @@
+# Stündlich zur zehnten Minute die Warnungen der NAS-Sicherung prüfen (seit 1.11.62) -- nach der Prüfung der Anmeldungen (dk-sicherung-pruefen.timer, zur
+# fünften Minute). Mail nur bei einem Problem, höchstens eine je Grund und Tag.
+[Unit]
+Description=ERP: Warnungen der NAS-Sicherung stündlich prüfen
+
+[Timer]
+OnCalendar=*-*-* *:10:00
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -25,7 +25,7 @@ from .routers import (
     dashboard, document_categories, document_email_templates, document_layout, email_settings, employees, field_defects, field_view, findings, imports, incoming_invoices, inquiries, inspection_templates, invoices, labor_rate, maintenance_contracts, materials, modules, notice_letters, operational_assets, orders,
     outlook_sync_settings, pages, payment_terms, payments, planning, project_documents, project_participants, project_pipeline_columns, projects, properties, property_documents, quick_service_orders, quotes, recurring_costs, reminders,
     resource_planning, roof_areas, schlechtwetter, search, service_reports, services, settings, task_columns, tasks, tax_keys, time_backoffice, time_tracking, users,
-    aufbewahrung, kontaktvermerke, kundenportal, portal_freigaben, webanfragen, work_preparation, zeiten,
+    aufbewahrung, betrieb, kontaktvermerke, kundenportal, portal_freigaben, webanfragen, work_preparation, zeiten,
 )
 from .version import APP_VERSION
 
@@ -139,6 +139,7 @@ app.include_router(kundenportal.router)  # seit 1.11.7 (Stufe P1c): das Kundenpo
 app.include_router(portal_freigaben.router)  # seit 1.11.36 (Stufe P2c): Freigaben der Unterlagen fürs Kundenportal
 app.include_router(kontaktvermerke.router)  # seit 1.10.10 (Stufe W1c): Kontakt vermerken an Anfrage, Projekt und Kunde
 app.include_router(aufbewahrung.router)  # seit 1.10.11 (Stufe W1c): Archiv nach dem letzten Kontakt
+app.include_router(betrieb.router)  # seit 1.11.62 (NAS-Sicherung N-2): Warnungen der Sicherung für den Admin
 app.include_router(audit.router)
 app.include_router(imports.router)
 app.include_router(catalogs.router)

@@ -27,7 +27,7 @@ from ..dateiauslieferung import datei_antwort
 from ..archivschutz import pruefen_dokument
 from ..database import get_db
 from ..email_dispatch import (
-    DISPATCH_TYPES, MAX_RECEIPT_BYTES, STATUSES, DispatchConflict, actor_of, delivery_recipients, dispatch_authorizations,
+    DISPATCH_TYPES, INTERNE_MAILS, MAX_RECEIPT_BYTES, STATUSES, DispatchConflict, actor_of, delivery_recipients, dispatch_authorizations,
     dispatch_to_dict, list_dispatches, record_dispatch_outcome, record_manual_delivery, resolve_stuck_dispatch,
 )
 from ..invoices import InvoiceBlocked
@@ -119,7 +119,7 @@ def post_resolve_email_dispatch(dispatch_id: Id, payload: EmailDispatchResolve, 
     """Hängengebliebenen Versand klären (seit 1.8.19): nach Blick in den Postausgang als gesendet
     oder fehlgeschlagen, mit Pflicht-Notiz; steht am Eintrag und in der Änderungshistorie."""
     dispatch = db.get(EmailDispatch, dispatch_id)
-    if dispatch is None or (dispatch.document_type == "aufgabe" and not has_role(user, ROLE_ADMIN)):
+    if dispatch is None or (dispatch.document_type in INTERNE_MAILS and not has_role(user, ROLE_ADMIN)):
         raise HTTPException(status_code=404, detail="Protokolleintrag nicht gefunden.")
     _require_geld_for(user, dispatch.document_type)
     pruefen_dokument(db, dispatch.document_type, dispatch.document_id)  # seit 1.10.23: nicht an einem Vorgang im Archiv (409)
@@ -188,10 +188,10 @@ def post_dispatch_outcome(
     receipt: UploadFile | None = File(None), db: Session = Depends(get_db, scope="function"), user: AppUser = _role_dep,
 ):
     """"Empfang bestätigt am" bzw. "als unzustellbar markieren" (seit 1.8.41): einmal je gesendetem Eintrag eines
-    Dokuments, mit Datum, Notiz (bei unzustellbar Pflicht) und optional Beleg. Aufgaben-Benachrichtigungen haben kein
-    Ergebnis (404). Gewöhnliche def-Route (Bildprüfung des Belegs)."""
+    Dokuments, mit Datum, Notiz (bei unzustellbar Pflicht) und optional Beleg. Aufgaben-Benachrichtigungen und (seit 1.11.62) Warnungen zur
+    NAS-Sicherung haben kein Ergebnis (404). Gewöhnliche def-Route (Bildprüfung des Belegs)."""
     dispatch = db.get(EmailDispatch, dispatch_id)
-    if dispatch is None or dispatch.document_type == "aufgabe":
+    if dispatch is None or dispatch.document_type in INTERNE_MAILS:
         raise HTTPException(status_code=404, detail="Protokolleintrag nicht gefunden.")
     _require_module_for(db, dispatch.document_type)
     _require_geld_for(user, dispatch.document_type)

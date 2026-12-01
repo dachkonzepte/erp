@@ -1220,6 +1220,18 @@ class WebanfragenNichtAbgeholtOut(BaseModel):
     grund: str
 
 
+class SicherungGrundOut(BaseModel):
+    """Seit 1.11.62: ein Grund der Warnung zur NAS-Sicherung -- Art (fester Schlüssel) und fester Text vom Server (app/sicherung.py)."""
+    art: str
+    text: str
+
+
+class SicherungOut(BaseModel):
+    """Seit 1.11.62: Warnungen der NAS-Sicherung für den Hinweis auf „Start“ (nur Admin) -- ob die Überwachung eingerichtet ist und die Gründe."""
+    eingerichtet: bool
+    gruende: list[SicherungGrundOut]
+
+
 class PortalPostboteOut(BaseModel):
     """Seit 1.11.7: Stau des Postboten des Kundenportals für den Hinweis auf „Start“ -- „wartet“, „fehler“ oder keiner, mit festem Text (seit 1.11.9 je
     Rolle); bei „fehler“ der Auftrag und, ob das Konto ihn erledigen darf (nur der Admin)."""

@@ -368,3 +368,81 @@ Marker am Zeilenende, rot genau in den drei Tests.
 | 4 (Kennungen von OpenSSH 9.8/10) | nur `sshd` | rot, 1 |
 | 5 (gehärtet) | `ProtectHome` entfernt | rot, 1 |
 | 5 (als root) | `User=nobody` | rot, 1 |
+
+## Umsetzung 1.11.62 (N-2, Teil 3: Hinweis auf „Start“, Schnittstelle, Mail)
+
+### Was gebaut ist
+
+- `app/sicherung.py` liest die drei Statusdateien ohne Datenbank (`gruende()`): aus `DK_SICHERUNG_STATUS`, ohne Angabe im Betrieb `/var/lib/dk-sicherung`,
+  in Entwicklung und Test aus (`ordner()`, wie `app/logging_config.py::im_betrieb()`). Jede Datei wird streng gelesen (höchstens 64 KB, ASCII, Fassung 1,
+  Zeiten nur `JJJJ-MM-TTTHH:MM:SSZ`, Zahlen ganz, Quellen nur `[a-z0-9-]`); was nicht passt, ist der Grund „Status … fehlt oder ist nicht lesbar“ -- nie
+  still grün. Gründe (je ein fester Schlüssel und ein Satz, Zeiten in Berliner Zeit, nie eine Adresse, ein Pfad oder ein Inhalt):
+  `sicherung-fehler`, `sicherung-alt` (keine gelungene in 26 h), `abholung-fehler`, `abholung-alt` (keine gelungene seit 26 h), `nicht-abgeholt` (die letzte
+  gelungene Sicherung ist über 6 h alt und die letzte Abholung begann davor -- nur, wenn die Abholung nicht ohnehin zu alt ist), `pruefung-alt` (über 2 h),
+  `pruefung-unvollstaendig`, `fehlversuche`, `gesperrt` (mit Ende und dem Weg zum Entsperren), `ablehnungen`, `status-<Teil>`.
+- `GET /api/betrieb/sicherung` (`app/routers/betrieb.py`, nur Admin): ob die Überwachung eingerichtet ist und die Gründe; dazu aus der Datenbank
+  `mail-adresse` (kein aktives Admin-Konto mit E-Mail auf der Mitarbeiterkarte, NAS-13) und `mail-gescheitert` (die letzte Mail der Art „sicherung“ ist
+  gescheitert).
+- „Start“ (`dashboard.html`): nur für den Admin fragt die Seite (`sicherungHinweis()`, über `lesen()`), ein Hinweis „NAS-Sicherung“ wie der Stau des
+  Postboten, je Grund eine Zeile über `textContent`.
+- Mail (`scripts/sicherung_melden.py` über `erp-sicherung.service`/`.timer`, stündlich zur zehnten Minute als `tobias` mit `.env`): je Grund aus den
+  Dateien höchstens eine Mail am Tag (Schlüssel `sicherung:<Grund>:<Tag in Berlin>` im Versandprotokoll -- auch nach einem gescheiterten Versuch nicht noch
+  einmal am selben Tag), an alle Adressen der aktiven Admins in einer Mail; Text nur der Satz des Grunds und der Weg zu „Start“ (`public_base_url` aus den
+  Einstellungen, sonst „im ERP unter „Start““). Ohne Adresse keine Mail -- „Start“ zeigt das. Ein gescheiterter Versand hält die übrigen Gründe nicht auf.
+- Versandart „sicherung“ („Warnung zur NAS-Sicherung“): ohne Firmenangaben (`OHNE_FIRMENANGABEN`), im Versandprotokoll wie die Aufgaben-Mails nur für den
+  Admin und ohne Versandergebnis (`INTERNE_MAILS`); Klären eines hängenden Eintrags geht ohne Dokument (`app/archivschutz.py::pruefen_dokument()` nimmt eine
+  leere ID an).
+- `.env.example`: `DK_SICHERUNG_STATUS`.
+
+### Festlegungen 1.11.62 (Bitte bestätigen)
+
+1. Das ERP liest die Statusdateien ohne Datenbank aus `DK_SICHERUNG_STATUS`; ohne Angabe im Betrieb `/var/lib/dk-sicherung`, in Entwicklung und Test ist die
+   Überwachung aus. Eine fehlende oder nicht lesbare Datei ist selbst ein Grund.
+2. Gründe: Sicherung abgebrochen; keine gelungene Sicherung seit 26 h; Abholung mit Fehler; keine gelungene Abholung seit 26 h; Sicherung seit über 6 h
+   nicht abgeholt (statt „Abholung älter als die letzte Sicherung“, Fassung 2 4.5 -- das wäre jeden Tag zwischen 02:00 und 05:30 Uhr wahr); Prüfung über 2 h
+   alt oder unvollständig; Fehlversuche ab 1; Adresse gesperrt (mit Ende und dem Weg zum Entsperren); Ablehnungen ab 1.
+3. Texte mit Zeiten in Berliner Zeit, ohne Adresse, Pfad oder Inhalt.
+4. `GET /api/betrieb/sicherung` nur für den Admin; dazu fehlende Adresse und gescheiterte letzte Mail.
+5. „Start“: nur der Admin fragt und sieht den Hinweis, je Grund eine Zeile, nur Text.
+6. Mail stündlich zur zehnten Minute, je Grund aus den Dateien höchstens eine am Tag (auch nach einem gescheiterten Versuch), an die E-Mail der
+   Mitarbeiterkarte jedes aktiven Admin-Kontos in einer Mail (NAS-13); nur der Grund und der Weg zu „Start“; ohne Adresse keine Mail (NAS-11: einmal je Grund
+   und Tag, solange das Problem besteht).
+7. Versandart „sicherung“ ohne Firmenangaben, im Versandprotokoll nur für den Admin, ohne Versandergebnis.
+
+### Tests und Prüfung
+
+- Neu `tests/test_v852_sicherung_hinweis.py` (41 Tests): Ordner je Umgebung; alles in Ordnung; fehlende und elf Arten kaputter Dateien; jeder Grund mit
+  genauem Text in Berliner Zeit; Grenzen 26 h und 2 h je eine Minute davor und danach; „nicht abgeholt“ vor und nach 6 h; Texte ohne Adressen und Pfade;
+  Empfänger (nur aktive Admins, ohne doppelte); fehlende Adresse und gescheiterte Mail; Mail je Grund einmal am Tag, auch nach einem gescheiterten Versand
+  nicht noch einmal, genauer Text, ohne Firmenangaben, ohne Adresse keine; Schnittstelle nur mit der Abhängigkeit des Admins; „Start“ fragt nur als Admin
+  und setzt nur Text; Versandprotokoll: „sicherung“ nur für den Admin, ohne Versandergebnis (404), Klären ohne Dokument; Einheiten; Skript ohne
+  `DATABASE_URL` bricht ab.
+- Neuer Klicktest `scripts/klicktest_sicherung_hinweis.py` (13 Prüfungen, stehende Uhr 02.12.2026 11:00): kein Hinweis, wenn alles stimmt; drei Gründe als je
+  eine Zeile, nur Text; 412 px dunkel ohne Überlauf; Büro – Finanzen ohne Hinweis und ohne Anfrage. Bilder hell und dunkel angesehen.
+- **Angepasste Erwartungen**: `tests/test_v813_firmenangaben_mails.py::test_jede_versandart_eingeordnet` alt `OHNE_FIRMENANGABEN == {"aufgabe"}`, neu
+  `{"aufgabe", "sicherung"}`; `tests/test_v819_einheiten_vergleichen.py` `EINHEITEN` alt sechs, neu dazu `erp-sicherung.service` und `.timer` (acht).
+- Während der Arbeit fand der Wächter `tests/test_v754_reihenfolge.py` ein `order_by` auf der Mailadresse (darf leer sein) ohne `nulls_last()` -- behoben.
+
+**Gegenproben** -- 19 von 19 rot:
+
+| Festlegung | Gegenprobe | Ergebnis |
+|---|---|---|
+| 1 (in Entwicklung und Test aus) | immer `/var/lib/dk-sicherung` | rot, 2 |
+| 1 (kaputt ist ein Grund) | Fassung nicht geprüft | rot, 1 |
+| 2 (26 h) | 27 h | rot, 1 |
+| 2 (6 h bis zur Abholung) | 2 h | rot, 1 |
+| 2 (Prüfung 2 h) | 3 h | rot, 2 |
+| 3 (Berliner Zeit) | UTC | rot, 4 |
+| 4 (nur Admin) | ab Büro – Auftrag | rot, 1 |
+| 4 (gescheiterte Mail) | nie gemeldet | rot, 2 |
+| 5 (nur der Admin fragt) | Prüfung der Rolle entfernt | rot, 1 |
+| 5 (nur Text) | `innerHTML` | rot, 1 |
+| 6 (nur aktive Admins) | auch inaktive | rot, 1 |
+| 6 (je Grund und Tag) | Schlüssel je Lauf | rot, 2 |
+| 6 (nach Fehlschlag nicht noch einmal) | Prüfung des Schlüssels entfernt | rot, 2 |
+| 6 (ohne Adresse keine Mail) | Ersatzadresse | rot, 1 |
+| 6 (nur Grund und Link) | Ordner im Text | rot, 1 |
+| 6 (zur zehnten Minute) | zur vollen Stunde | rot, 1 |
+| 7 (ohne Firmenangaben) | „sicherung“ nicht in der Liste | rot, 3 |
+| 7 (nur Admin, ohne Ergebnis) | „sicherung“ nicht in `INTERNE_MAILS` | rot, 1 |
+| 7 (Klären ohne Dokument) | leere ID nicht abgefangen | rot, 1 |

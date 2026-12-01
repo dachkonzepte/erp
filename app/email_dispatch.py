@@ -87,11 +87,14 @@ DELIVERY_NOTE_MAX = 1000
 # Seit 1.11.5 (Stufe P1c): Mails des Kundenportals -- keine Dokumente (kein PDF, keine Ablage), nur über app/portal_mails.py::senden(), nur über
 # Microsoft 365 und ohne „Gesendete Elemente“ (gesendete_elemente=False).
 PORTAL_TYPES = {"portal_link": "Link zum Kundenportal", "portal_code": "Anmeldecode des Kundenportals"}
-DISPATCH_TYPES = {**DOCUMENT_TYPES, "aufgabe": "Aufgaben-Benachrichtigung", **PORTAL_TYPES}
+DISPATCH_TYPES = {**DOCUMENT_TYPES, "aufgabe": "Aufgaben-Benachrichtigung", "sicherung": "Warnung zur NAS-Sicherung", **PORTAL_TYPES}
 # Seit 1.11.17 (§ 35a GmbHG): unter jede Mail an Kunden und Beteiligte setzt dispatch_email() nach einer Leerzeile Name, Anschrift und Pflichtangaben aus
 # den Firmendaten (app/firmenangaben.py::text_fusszeile()) -- außer diesen Mails an Mitarbeiter. Die Mails des Portals tragen dieselben Angaben in ihrer
 # HTML-Fußzeile (app/portal_mails.py, dieselbe Quelle). Eine neue Versandart gehört in DISPATCH_TYPES und, geht sie nicht an Kunden, hierher.
-OHNE_FIRMENANGABEN = frozenset({"aufgabe"})
+OHNE_FIRMENANGABEN = frozenset({"aufgabe", "sicherung"})
+# Seit 1.11.62: Mails nur an Mitarbeiter -- im Versandprotokoll nur für den Admin, ohne Versandergebnis (die Warnung zur NAS-Sicherung hat kein
+# Dokument: document_id leer).
+INTERNE_MAILS = frozenset({"aufgabe", "sicherung"})
 NUR_MICROSOFT_365 = ("Mails des Kundenportals gehen nur über Microsoft 365 -- über SMTP läge jede Kopie mit Link oder Code in „Gesendete Elemente“. "
                      "Stell den Versand unter Einstellungen → E-Mail-Versand auf Microsoft 365 um. Es wurde nichts versendet.")
 # Seit 1.11.8: die Mails des Kundenportals gehen als HTML (app/portal_mails.py, nach dem Entwurf), alle anderen weiter als Text.
@@ -1148,8 +1151,8 @@ def list_dispatches(
         EmailDispatch.status == "in_arbeit", EmailDispatch.created_at < now - STUCK_AFTER,
     )
     if not include_task_mails:
-        query = query.where(EmailDispatch.document_type != "aufgabe")
-        stuck_query = stuck_query.where(EmailDispatch.document_type != "aufgabe")
+        query = query.where(EmailDispatch.document_type.not_in(INTERNE_MAILS))
+        stuck_query = stuck_query.where(EmailDispatch.document_type.not_in(INTERNE_MAILS))
     if status:
         query = query.where(EmailDispatch.status == status)
     if document_type:
