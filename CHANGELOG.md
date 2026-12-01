@@ -4,6 +4,18 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.61 – NAS-Sicherung, Runde N-2 (Teil 2): backup.sh mit Status, Prüfung der Anmeldungen
+
+`backup.sh` liegt jetzt im Repo (`scripts/server/backup.sh`, installiert als Kopie nach `/home/tobias/backup.sh`): die Fassung vom Server ohne den Teil der
+Plantafel (Antwort NAS-15), dazu der Status `/var/lib/dk-sicherung/sicherung/status.json` -- letzte Sicherung mit Rückgabe und Stempel und die letzte
+gelungene, geschrieben am Ende und bei jedem Abbruch (EXIT-Falle), atomar; ein Fehler beim Schreiben ändert die Rückgabe der Sicherung nicht.
+
+Neu ist die Prüfung der Anmeldungen als root (`scripts/server/dk_sicherung_pruefen.py`, stündlich über `dk-sicherung-pruefen.timer`): aus dem Journal von
+sshd die letzte Anmeldung von `nasbackup` und die Fehlversuche mit Passwort seitdem, aus fail2ban, ob eine Adresse des NAS gesperrt ist und bis wann, aus
+dem Journal des ForceCommand die Ablehnungen seit der letzten Abholung -- eine neue Option von UGOS fällt so binnen einer Stunde auf. Der Status
+`/var/lib/dk-sicherung/pruefung/status.json` enthält keine Adresse, nur Zeiten, Zahlen und die Namen gescheiterter Quellen. Tests mit der Bash von Git und
+nachgebautem pg_dump, setfacl, journalctl und fail2ban-client (`tests/test_v851_sicherung_status.py`); am Server ist nichts geändert.
+
 ## 1.11.60 – NAS-Sicherung, Runde N-2 (Teil 1): nur /home/tobias/backups, Status der Abholung, kein Schlüssel für nasbackup
 
 Nach N-1b am Server (01.12.2026) und den Vorgaben des Betriebs für N-2: der ForceCommand `scripts/server/dk_nas_abholung.py` bestimmt jetzt die Art jedes

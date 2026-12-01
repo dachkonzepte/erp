@@ -1,0 +1,15 @@
+# NAS-Sicherung N-2 (seit 1.11.61): schreibt als root den Status der Anmeldungen von nasbackup (Fehlversuche seit der letzten Anmeldung, Sperre in fail2ban,
+# Ablehnungen des ForceCommand) nach /var/lib/dk-sicherung/pruefung/status.json -- ohne Adressen. Ein Lauf, ausgelöst von dk-sicherung-pruefen.timer.
+# Einrichten: Server-Schritte N-2 (Archiv „NAS-Sicherung“).
+[Unit]
+Description=NAS-Sicherung: Anmeldungen von nasbackup prüfen
+After=fail2ban.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/dk-sicherung/dk_sicherung_pruefen.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+TimeoutStartSec=300

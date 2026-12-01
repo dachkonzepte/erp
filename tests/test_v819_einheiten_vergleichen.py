@@ -17,7 +17,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-EINHEITEN = ["erp-portal.service", "erp-portalpost.service", "erp-webanfragen.service", "erp-webanfragen.timer"]
+# seit 1.11.61 dazu der Timer der NAS-Sicherung (dk-sicherung-pruefen, als root)
+EINHEITEN = ["dk-sicherung-pruefen.service", "dk-sicherung-pruefen.timer", "erp-portal.service", "erp-portalpost.service",
+             "erp-webanfragen.service", "erp-webanfragen.timer"]
 
 
 def _modul(name: str, pfad: Path):
@@ -70,7 +72,7 @@ def test_abweichung_und_fehlende_mit_befehl_nichts_installiert(tmp_path):
             "&& sudo systemctl restart erp-portal.service") in zeilen
     assert f"!!! erp-webanfragen.timer ist nicht installiert ({(ziel / 'erp-webanfragen.timer').as_posix()} fehlt)" in text
     assert "erp-portalpost.service" not in text and "erp-webanfragen.service" not in text  # gleich -- nicht gemeldet
-    assert zeilen[-1] == "Einheiten: 4 im Repo, mindestens eine weicht ab -- nichts installiert."
+    assert zeilen[-1] == f"Einheiten: {len(EINHEITEN)} im Repo, mindestens eine weicht ab -- nichts installiert."
     assert _stand(ziel) == vorher  # nichts installiert, nichts geschrieben
 
 

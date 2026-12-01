@@ -1,0 +1,12 @@
+# Stündlich zur fünften Minute die Anmeldungen von nasbackup prüfen (NAS-Sicherung N-2, seit 1.11.61); den Hinweis auf „Start“ und die Mail prüft das ERP
+# danach (erp-sicherung.timer, zur zehnten Minute).
+[Unit]
+Description=NAS-Sicherung: Anmeldungen von nasbackup stündlich prüfen
+
+[Timer]
+OnCalendar=*-*-* *:05:00
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

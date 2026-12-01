@@ -290,3 +290,81 @@ Am Server ist nichts geändert; die Schritte (Statusordner, Freigabe, Installati
 Ohne eigene Gegenprobe: „kein Link“ bei der Freigabe (`O_NOFOLLOW`) -- unter Windows gibt es dafür keinen Test (übersprungen), geprüft in den Server-Schritten.
 Eine erste Fassung der Gegenprobe zu 6 („nicht vom Client“) kommentierte mit dem Marker den Rest der Zeile aus und traf einen weiteren Test; wiederholt mit dem
 Marker am Zeilenende, rot genau in den drei Tests.
+
+## Umsetzung 1.11.61 (N-2, Teil 2: backup.sh mit Status, Prüfung der Anmeldungen)
+
+### Was gebaut ist
+
+- `scripts/server/backup.sh`: die Fassung vom Server (Kopie `bildgrundlage/backup_server.sh`), installiert von Hand als `/home/tobias/backup.sh` (V6,
+  NAS-14: Kopie mit Vergleich, kein Link). Unverändert: Zwischenordner, `pg_dump -w` mit `~/.pgpass`, Prüfung auf „PostgreSQL database dump complete“,
+  `tar` mit Rückgabe 1 als gültig, `gzip -t`, `chmod 640`, `setfacl -m u:nasbackup:r`, `mv`, 14 Tage, „Backup fertig: <Stempel>“. Entfallen: der Teil der
+  Plantafel (NAS-15, Antwort 01.12.2026). Neu: der Status `/var/lib/dk-sicherung/sicherung/status.json` -- `{"fassung": 1, "letzte": {"beginn", "ende",
+  "rc", "stempel"}, "gelungen": {"beginn", "ende", "stempel"}}`, Zeiten UTC, geschrieben in der EXIT-Falle (am Ende und bei jedem Abbruch, auch `exit 1`)
+  über ein kurzes `python3 -I` (atomar: neue Datei, 644, umbenennen); „gelungen“ bleibt aus dem alten Status, wenn der Lauf scheitert. Scheitert das
+  Schreiben, steht „WARNUNG: Status der Sicherung … nicht geschrieben“ auf stderr (Journal `erp-sicherung`), die Rückgabe bleibt die der Sicherung.
+- `scripts/server/dk_sicherung_pruefen.py` (Bauplan NAS 4.3), installiert als `/usr/local/lib/dk-sicherung/dk_sicherung_pruefen.py` (root:root 755), nur
+  Standardbibliothek, ohne Shell; läuft stündlich zur fünften Minute als root über `dk-sicherung-pruefen.service`/`.timer` (NoNewPrivileges, PrivateTmp,
+  ProtectSystem=full, ProtectHome, Persistent). Es liest
+  - das Journal der letzten 15 Tage von sshd (`-t sshd -t sshd-session -t sshd-auth -g nasbackup`, OpenSSH ab 9.8 bzw. 10.0 meldet sich unter den neuen
+    Namen): letzte Anmeldung („Accepted … for nasbackup“) und die Fehlversuche mit Passwort seitdem („Failed password|keyboard-interactive/pam for
+    nasbackup“);
+  - das Journal des ForceCommand (`-t dk-nas-abholung`): Ablehnungen seit dem Beginn der letzten Abholung -- so fällt eine neue Option von UGOS nach einem
+    Update binnen einer Stunde auf, nicht erst nach 26 h (Ergänzung zu 4.3);
+  - `fail2ban-client get sshd banip --with-time`: ob eine Adresse des NAS gesperrt ist und bis wann (Adressen des NAS = die der letzten Anmeldung und die
+    mit Fehlversuchen seitdem, nur im Speicher; eine Zeile ohne lesbares Ende zählt als gesperrt ohne „bis“).
+  Es schreibt `/var/lib/dk-sicherung/pruefung/status.json`: Zeit, letzte Anmeldung, Zahl und letzter Fehlversuch, gesperrt (ja, nein, unbekannt) und bis,
+  Zahl und letzte Ablehnung, die Namen gescheiterter Quellen (`journal-sshd`, `journal-abholung`, `fail2ban`) -- keine Adresse (V8). Eine gescheiterte
+  Quelle verhindert den Status nicht.
+- Die Statusordner legen die Server-Schritte N-2 an (4.4): `/var/lib/dk-sicherung` root 755, darin `sicherung` (tobias), `abholung` (nasbackup), `pruefung`
+  (root), je 755, Dateien 644.
+
+### Festlegungen 1.11.61 (Bitte bestätigen)
+
+1. `backup.sh` liegt im Repo als `scripts/server/backup.sh` und wird als Kopie nach `/home/tobias/backup.sh` installiert (V6, NAS-14); Inhalt wie die Fassung
+   vom Server ohne den Teil der Plantafel (NAS-15).
+2. Status der Sicherung `/var/lib/dk-sicherung/sicherung/status.json`: Fassung, letzte (Beginn, Ende, Rückgabe, Stempel), letzte gelungene (Beginn, Ende,
+   Stempel), Zeiten UTC; geschrieben am Ende und bei jedem Abbruch, atomar; ein Fehler beim Schreiben ändert die Rückgabe nicht.
+3. Prüfung der Anmeldungen stündlich zur fünften Minute als root; Status `/var/lib/dk-sicherung/pruefung/status.json` ohne Adressen: letzte Anmeldung,
+   Fehlversuche mit Passwort seitdem, Sperre in fail2ban (Adressen des NAS = letzte Anmeldung und Fehlversuche seitdem) mit Ende, Ablehnungen des ForceCommand
+   seit der letzten Abholung, gescheiterte Quellen.
+4. Quellen nur Journal (15 Tage, Kennungen sshd, sshd-session, sshd-auth bzw. dk-nas-abholung) und `fail2ban-client`; eine gescheiterte Quelle steht unter
+   „fehler“, „gesperrt“ ist dann unbekannt; der Status wird trotzdem geschrieben.
+5. Die Einheit der Prüfung läuft als root mit NoNewPrivileges, PrivateTmp, ProtectSystem=full und ProtectHome; der Timer holt einen verpassten Lauf nach
+   (Persistent).
+
+### Tests und Prüfung
+
+- Neu `tests/test_v851_sicherung_status.py` (22 Tests): `backup.sh` als Kindprozess in der Bash von Git (`usr/bin/bash.exe` -- `bin/bash.exe` ist ein
+  Starter, der `usr/bin` vor PATH setzt und so den nachgebauten `setfacl` verdeckte) auf einer Kopie, in der nur die vier festen Pfade auf den Ordner des Tests
+  zeigen, mit nachgebautem `pg_dump`, `setfacl`, `python3`: gelungen mit Status und Dateien, Abbruch bei `pg_dump` und bei unvollständigem Auszug (Rückgabe,
+  letzte gelungene bleibt), Abbruch beim Archiv, kaputter alter Status, Status nicht schreibbar, 14 Tage und Reste im Zwischenordner, Aufbau (Befehle wie
+  vom Server, ohne Plantafel, kein Passwort, atomar). Prüfung der Anmeldungen: Auswertung von Anmeldungen, Fehlversuchen (nicht „Failed none“, nicht „invalid
+  user“), Ablehnungen; mit nachgebautem `journalctl` und `fail2ban-client` als Kindprozess: Aufrufe, Fehlversuche und Sperre ohne Adresse im Status, Sperre
+  ohne lesbares Ende, gescheiterte und fehlende Quellen, `journalctl` mit Rückgabe 1 ohne Einträge, Status atomar; Einheiten (root, gehärtet, zur fünften
+  Minute).
+- **Angepasste Erwartungen** in `tests/test_v819_einheiten_vergleichen.py`: `EINHEITEN` alt vier Einheiten, neu dazu `dk-sicherung-pruefen.service` und
+  `.timer` (sechs); `test_abweichung_und_fehlende_mit_befehl_nichts_installiert` alt „Einheiten: 4 im Repo …“, neu die Zahl aus `EINHEITEN`.
+- Das echte `pg_dump`, `journalctl`, fail2ban, die Rechte der Statusordner und den Lauf als root prüfen die Server-Schritte N-2.
+
+**Gegenproben** -- 18 von 18 rot:
+
+| Festlegung | Gegenprobe | Ergebnis |
+|---|---|---|
+| 1 (ohne Plantafel) | Zeile `PT=/opt/plantafel` zurück | rot, 1 |
+| 2 (Status am Ende und bei jedem Abbruch) | EXIT-Falle entfernt | rot, 7 |
+| 2 (letzte gelungene bleibt) | bei Fehler leer | rot, 2 |
+| 2 (Rückgabe bleibt) | Fehler beim Status gibt 9 | rot, 1 |
+| 2 (atomar) | direkt in die Datei | rot, 1 |
+| 3 (Fehlversuche seit der letzten Anmeldung) | alle Fehlversuche | rot, 1 |
+| 3 (nur Passwort) | jedes „Failed … for nasbackup“ | rot, 1 |
+| 3 (keine Adresse) | Adressen im Status | rot, 2 |
+| 3 (nur Adressen des NAS) | jede Sperre zählt | rot, 1 |
+| 3 (Sperre ohne lesbares Ende) | Zeile übergangen | rot, 1 |
+| 3 (Ablehnungen seit der letzten Abholung) | alle Ablehnungen | rot, 1 |
+| 3 (atomar) | direkt in die Datei | rot, 1 |
+| 3 (zur fünften Minute) | `OnCalendar=hourly` | rot, 1 |
+| 4 (trotz gescheiterter Quelle) | Fehler weitergeworfen | rot, 3 |
+| 4 (`journalctl` Rückgabe 1 ohne Einträge) | nur 0 gilt | rot, 1 |
+| 4 (Kennungen von OpenSSH 9.8/10) | nur `sshd` | rot, 1 |
+| 5 (gehärtet) | `ProtectHome` entfernt | rot, 1 |
+| 5 (als root) | `User=nobody` | rot, 1 |
