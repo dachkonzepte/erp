@@ -5065,3 +5065,48 @@ Keine Migration, keine Einheit, die Datei von nginx bleibt. Nach update.sh die W
 scripts/server/portal-wartung.html /etc/nginx/dk-portal/wartung.html`, dann `sha256sum` beider Dateien gleich und `grep -c 'noopener noreferrer'` = 2. nginx liest
 die Seite bei jeder Antwort 502/504 neu (`alias`), ein Neuladen ist nicht nötig; die Prüfsumme des Stils in der CSP bleibt
 (`EUOIZUiA0RHUezIOf/dViQX7Z4IFebx5X8TNA/xQOCo=`). `pruefe_einheiten.py` vergleicht die Wartungsseite nicht. Rückweg: die Sicherung zurück an denselben Ort.
+
+### Umsetzung 1.11.69 (P2g, Teil 2): zwei Freigaben eines Kunden nie mit demselben Titel
+
+Punkt 12 der Liste. Der Titel einer Freigabe ist im Portal Überschrift und Dateiname (`app/portal/routen.py::dateiname()`); zwei Fotos derselben Kategorie vom
+selben Tag hießen bis 1.11.68 beide „<Kategorie> vom <Datum>“, ebenso mehrere Fotos eines Berichts („Foto vom <Datum>“).
+
+- **Vorschlag (gebaut):** ist ein Titel beim Kunden schon vergeben, bekommt er beim Freigeben die kleinste freie Nummer ab 2 -- „… (2)“, „… (3)“
+  (`app/portal_freigaben.py::eindeutiger_titel()`, `vergebene_titel()`). Verglichen ohne Groß- und Kleinschreibung (Dateinamen); eine Nummer am Ende zählt mit
+  („… (2)“ wird „… (3)“, nie „… (2) (2)“); höchstens 120 Zeichen, gekürzt vor der Nummer. Es zählen nur die Freigaben desselben Kunden, die nicht zurückgenommen
+  sind (auch ruhende); ein anderer Kunde sieht die Titel nie.
+- **Wo:** `freigeben()` (von Hand, auch mit eigenem Titel und mehrere auf einmal -- die Nummern in der Reihenfolge der Auswahl) und `regeln_anwenden()`.
+- **Regeln:** die Regel nimmt jetzt zuerst die überholten Fassungen zurück und legt danach die neuen an (bis 1.11.68 umgekehrt, gleiche Wirkung) -- die neue
+  Fassung eines Angebots trägt denselben Titel wie die alte und hieße sonst „… (2)“.
+- **Bestand:** bestehende Freigaben behalten ihren Titel (keine Migration; auf dem Server nur der Rauchtest). Wer es ändern will: zurücknehmen und wieder
+  freigeben (ab 1.11.70 mit „Wieder freigeben“).
+- **Andere Wege, die erwogen wurden:** die Uhrzeit im Titel („… 14:32“) -- zwei Fotos aus einem Hochladen haben dieselbe Minute; der ursprüngliche Dateiname --
+  bewusst nie (P2, „Titel statt Dateiname“); nur der Dateiname mit Nummer, der Titel gleich -- im Portal stünden zwei gleiche Zeilen.
+
+#### Festlegungen 1.11.69 (Bitte bestätigen)
+
+1. Zwei Freigaben eines Kunden, die nicht zurückgenommen sind, tragen nie denselben Titel; verglichen ohne Groß- und Kleinschreibung.
+2. Ein vergebener Titel bekommt beim Freigeben die kleinste freie Nummer ab 2 („… (2)“); eine Nummer am Ende zählt mit; höchstens 120 Zeichen, gekürzt vor der Nummer.
+3. Das gilt von Hand (auch mit eigenem Titel, mehrere auf einmal) und in den Regeln; zurückgenommene Freigaben und andere Kunden zählen nicht.
+4. Die Regel nimmt überholte Fassungen zurück, bevor sie neue anlegt -- die neue Fassung heißt wie die alte.
+5. Bestehende Freigaben behalten ihren Titel (keine Migration).
+
+#### Tests und Prüfung 1.11.69
+
+Neu: `tests/test_v858_portal_titel_eindeutig.py` (14: die Regel der Nummer, Kürzen, zwei Fotos derselben Kategorie vom selben Tag mit verschiedenem Dateinamen, mehrere auf einmal, eigener Titel, zurückgenommene, je Kunde, neue Fassung eines Angebots, Regel neben einer von Hand). Angepasste Erwartungen: keine. Gegenproben: 10, alle rot aus dem geprüften Grund (Skript
+`gegenproben_11169.py`, je Datei zurück mit gleicher Prüfsumme):
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| G1 | 1, 2 | keine Nummer | `test_eindeutiger_titel` (4), `test_langer_titel_…`, `test_zwei_fotos_…` u. a. (9) |
+| G2 | 1 | mit Groß- und Kleinschreibung | `test_zwei_fotos_…`, `test_titel_von_hand_doppelt`, `test_regeln_nummerieren_…` |
+| G3 | 2 | Nummer am Ende zählt nicht mit | `test_eindeutiger_titel[… (2) …]` |
+| G4 | 2 | ohne Kürzen vor der Nummer | `test_langer_titel_gekuerzt_vor_der_nummer` |
+| G5 | 3 | der neue Titel nicht vergeben (mehrere auf einmal) | `test_eindeutiger_titel` (6), `test_mehrere_auf_einmal_nummeriert` |
+| G6 | 3 | zurückgenommene zählen | `test_zurueckgenommene_zaehlen_nicht`, `test_neue_fassung_heisst_wie_die_alte` |
+| G7 | 3 | alle Kunden zählen | `test_je_kunde` |
+| G8 | 3 | von Hand ohne Nummer | `test_zwei_fotos_…`, `test_mehrere_auf_einmal_nummeriert`, `test_titel_von_hand_doppelt` |
+| G9 | 3 | Regeln ohne Nummer | `test_regeln_nummerieren_neben_einer_von_hand` |
+| G10 | 4 | Titel von vor dem Zurücknehmen | `test_neue_fassung_heisst_wie_die_alte` |
+
+Ohne Gegenprobe: 1.11.69-5 (Bestand, kein Code). Klicktests des Portals und der Kundenakte (7) unverändert grün; die Oberfläche ändert sich nicht.

@@ -14,6 +14,8 @@ Modul ist die Seite des ERP dazu:
 - zuruecknehmen(): sofort unsichtbar, die Kopie entfernt der Postbote; auch im Archiv (wie Sperren). Die Zeile bleibt (Nachweis).
 - erneut(): eine gescheiterte Kopie noch einmal -- der Postbote versucht es von selbst nicht (Festlegung 1.11.33-5).
 - stand(): je Freigabe des Kunden Art, Titel, Zustand (sichtbar, wird vorbereitet, gescheitert, ruht mit Grund, zurückgenommen).
+- eindeutiger_titel(): seit 1.11.69 (P2g-12) tragen zwei Freigaben eines Kunden nie denselben Titel -- der Titel ist im Portal auch der Dateiname
+  (app/portal/routen.py::dateiname()); zwei Fotos derselben Kategorie vom selben Tag hießen sonst beide „Bilder / Fotos vom 03.12.2026“.
 
 Nichts hier zeigt dem Kunden etwas an -- das tun nur die Funktionen der Datenbank. Wer freigibt und zurücknimmt, steht in der Änderungshistorie
 (PortalFreigabe in app/audit.py, ohne die Felder der Kopie).
@@ -22,6 +24,7 @@ Nichts hier zeigt dem Kunden etwas an -- das tun nur die Funktionen der Datenban
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -303,6 +306,34 @@ def _kunde_text(db: Session, kunde_id: int) -> str:
     return f"Kunde {nummer} ({k.name})" if nummer else f"Kunde {k.name}"
 
 
+_NUMMER_AM_ENDE = re.compile(r" \((\d+)\)$")
+TITEL_LAENGE = 120  # portal_freigaben.titel
+
+
+def vergebene_titel(db: Session, kunde_id: int) -> set[str]:
+    """Die Titel der Freigaben des Kunden, die nicht zurückgenommen sind (auch ruhende) -- ohne Groß- und Kleinschreibung (Dateinamen)."""
+    return {t.casefold() for t in db.scalars(select(PortalFreigabe.titel).where(PortalFreigabe.customer_id == kunde_id,
+                                                                          PortalFreigabe.zurueckgenommen_am.is_(None))
+                                         .order_by(PortalFreigabe.id))}
+
+
+def eindeutiger_titel(titel: str, vergeben: set[str]) -> str:
+    """Seit 1.11.69 (P2g-12): ist der Titel beim Kunden schon vergeben, bekommt er die kleinste freie Nummer ab 2 -- „… (2)“, „… (3)“. Eine Nummer am
+    Ende zählt mit („… (2)“ wird „… (3)“, nie „… (2) (2)“). Höchstens TITEL_LAENGE Zeichen, gekürzt wird vor der Nummer. Trägt den neuen Titel in vergeben
+    ein (mehrere auf einmal)."""
+    titel = titel[:TITEL_LAENGE]
+    if titel.casefold() in vergeben:
+        stamm, n = _NUMMER_AM_ENDE.sub("", titel), 2
+        while True:
+            zusatz = f" ({n})"
+            titel = stamm[:TITEL_LAENGE - len(zusatz)] + zusatz
+            if titel.casefold() not in vergeben:
+                break
+            n += 1
+    vergeben.add(titel.casefold())
+    return titel
+
+
 def _bestehend(db: Session, quelle: str, quelle_id: int) -> PortalFreigabe | None:
     return db.scalar(select(PortalFreigabe).where(PortalFreigabe.quelle == quelle, PortalFreigabe.quelle_id == quelle_id,
                                                   PortalFreigabe.zurueckgenommen_am.is_(None)))
@@ -355,7 +386,9 @@ def freigeben(db: Session, kunde_id: int, quelle: str, quelle_ids: list[int], ti
     if not neu:
         raise FreigabeNicht(MELDUNG_SCHON)
     jetzt_ = utc_jetzt()
-    zeilen = [PortalFreigabe(customer_id=kunde_id, art=k.art, quelle=quelle, quelle_id=qid, titel=(titel or k.titel or ART_TEXT[k.art])[:120],
+    vergeben = vergebene_titel(db, kunde_id)  # seit 1.11.69: jeder Titel einmal je Kunde (eindeutiger_titel())
+    zeilen = [PortalFreigabe(customer_id=kunde_id, art=k.art, quelle=quelle, quelle_id=qid,
+                             titel=eindeutiger_titel(titel or k.titel or ART_TEXT[k.art], vergeben),
                              datum=k.datum or berlin_today(), regel=None, freigegeben_am=jetzt_, freigegeben_von_user_id=user_id,
                              freigegeben_von_name=user_name or "System") for qid, k in neu]
     db.add_all(zeilen)
@@ -663,6 +696,16 @@ def regeln_anwenden(db: Session, kunde: Customer) -> Angewandt:
     stand = Angewandt()
     liste, _vorschlaege, juengste = kandidaten(db, kunde)
     jetzt_ = utc_jetzt()
+    # Seit 1.11.69: zuerst die überholten Fassungen zurücknehmen, dann die neuen anlegen (bis 1.11.68 umgekehrt, gleiche Wirkung) -- die neue Fassung
+    # eines Angebots trägt denselben Titel wie die alte und hieße sonst „… (2)“ (eindeutiger_titel()).
+    for f in db.scalars(select(PortalFreigabe).where(PortalFreigabe.customer_id == kunde.id, PortalFreigabe.regel.is_not(None),
+                                                    PortalFreigabe.zurueckgenommen_am.is_(None)).order_by(PortalFreigabe.id)).all():
+        g = _gruppe(db, f)
+        if g is not None and g in juengste and juengste[g] != f.quelle_id:
+            f.zurueckgenommen_am, f.zurueckgenommen_von_user_id, f.zurueckgenommen_von_name, f.zurueckgenommen_grund = jetzt_, None, SYSTEM, UEBERHOLT
+            stand.ueberholt += 1
+    db.flush()
+    vergeben = vergebene_titel(db, kunde.id)
     for k in liste:
         zeilen = db.scalars(select(PortalFreigabe).where(PortalFreigabe.quelle == k.quelle, PortalFreigabe.quelle_id == k.quelle_id)
                             .order_by(PortalFreigabe.id)).all()
@@ -673,18 +716,13 @@ def regeln_anwenden(db: Session, kunde: Customer) -> Angewandt:
         kt = kette(db, k.quelle, k.quelle_id)
         try:
             with db.begin_nested():
-                db.add(PortalFreigabe(customer_id=kunde.id, art=kt.art, quelle=k.quelle, quelle_id=k.quelle_id, titel=(kt.titel or ART_TEXT[kt.art])[:120],
+                db.add(PortalFreigabe(customer_id=kunde.id, art=kt.art, quelle=k.quelle, quelle_id=k.quelle_id,
+                                      titel=eindeutiger_titel(kt.titel or ART_TEXT[kt.art], vergeben),
                                       datum=kt.datum or berlin_today(), regel=k.regel, freigegeben_am=jetzt_, freigegeben_von_user_id=None,
                                       freigegeben_von_name=REGEL_VON))
             stand.neu += 1
         except IntegrityError:
             pass  # eben von Hand freigegeben (gleichzeitig)
-    for f in db.scalars(select(PortalFreigabe).where(PortalFreigabe.customer_id == kunde.id, PortalFreigabe.regel.is_not(None),
-                                                    PortalFreigabe.zurueckgenommen_am.is_(None)).order_by(PortalFreigabe.id)).all():
-        g = _gruppe(db, f)
-        if g is not None and g in juengste and juengste[g] != f.quelle_id:
-            f.zurueckgenommen_am, f.zurueckgenommen_von_user_id, f.zurueckgenommen_von_name, f.zurueckgenommen_grund = jetzt_, None, SYSTEM, UEBERHOLT
-            stand.ueberholt += 1
     db.commit()
     return stand
 
