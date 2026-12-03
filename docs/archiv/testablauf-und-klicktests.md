@@ -1893,3 +1893,18 @@ ALLEIN, neu nicht. Klicktest `klicktest_fremde_seite` alt „Rahmen nicht angeze
 abgewiesen (Netzprotokoll)“ und „kein Rahmen mit einer Seite des ERP“. Gegenprobe (`gegenprobe_11154.py` außerhalb des Repos, Datei danach byte-gleich): in
 `app/anmeldeschranke.py::_schutzkoepfe()` ohne X-Frame-Options und frame-ancestors -- der Rahmen lädt, beide neuen Prüfungen rot (`[("Document", None)]`,
 `['http://127.0.0.1:…/account']`), dazu die alte „Anmeldeseite ohne Rahmen“; 7 von 10.
+
+## Schnittstelle der Sicherung mit fester Uhr (1.11.64, Nachtrag vom 03.12.2026)
+
+**Fund.** Im Lauf vor dem Commit der Doku zum Einspielen von N-2 (03.12.2026, 08:48 Uhr) war `test_v852_sicherung_hinweis.py::test_schnittstelle` rot,
+13094 andere grün. Die Testdaten (`basis`) stehen fest auf dem 02.12.2026 -- Sicherung 03:05 Uhr, Abholung 05:31 Uhr --, alle anderen Tests der Datei rufen
+`app/sicherung.py` mit `JETZT` auf. Dieser eine ruft die Schnittstelle `GET /api/betrieb/sicherung`, und die liest die Uhr selbst (`utc_jetzt()`): seit dem
+03.12., 05:05 Uhr in Berlin, war die Sicherung der Testdaten „seit über 26 Stunden“ alt, die Antwort hatte den Grund `sicherung-alt` vor `mail-adresse`. Grün
+war der Test nur bis zu diesem Zeitpunkt (geschrieben am 01.12.). Gesucht nach derselben Falle: kein anderer Test setzt `DK_SICHERUNG_STATUS` mit Testdaten
+eines festen Tages; `klicktest_sicherung_hinweis.py` läuft mit stehender Uhr (`uhr="2026-12-02 11:00"`).
+
+**Umsetzung.** Der Test setzt `app.berlin_time._utc_now` auf `JETZT` (wie `tests/test_v316_berlin_time.py`) und rechnet die Erwartung mit `JETZT`. Gegenprobe:
+der Lauf vom 03.12. selbst -- ohne die feste Uhr rot (`sicherung-alt` zusätzlich), mit ihr 50 von 50 grün.
+
+**Festlegung 1.11.64 (Nachtrag) zum Testablauf (Bitte bestätigen):** Ein Test, dessen Testdaten an einem festen Tag stehen, hält auch die Uhr fest, die der
+aufgerufene Code selbst liest (`app.berlin_time._utc_now`) -- sonst ist er nur bis zu einem Tag grün.

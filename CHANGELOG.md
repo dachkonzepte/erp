@@ -14,6 +14,8 @@ Zeitplans übergibt, jeder andere Aufruf „hand“; dazu hält der Status die l
 weiter jede Sicherung. Die Server-Schritte N-2 setzen die Zeitplanzeile auf `backup.sh --zeitplan`. Dazu im Archiv die nachgeholte Gegenprobe zu 1.11.62-3
 und der Wackler `klicktest_monteurin_regeln` aus dem Endlauf von 1.11.63.
 
+**Nachtrag (03.12.2026):** Im Lauf vor dem Commit der Doku zum Einspielen von N-2 war `test_v852_sicherung_hinweis.py::test_schnittstelle` rot. Seine Testdaten stehen auf dem 02.12.2026 (Sicherung 03:05 Uhr), die Schnittstelle las aber die echte Uhr: ab dem 03.12., 05:05 Uhr in Berlin, war die Sicherung der Testdaten „über 26 Stunden“ alt, und die Antwort hatte einen Grund mehr. Der Test hält die Uhr jetzt auf dem Zeitpunkt seiner Testdaten fest; am Programm ändert sich nichts.
+
 ## 1.11.63 – NAS-Sicherung, Runde N-2 (Teil 4): update.sh vergleicht auch die Dateien der Sicherung
 
 `scripts/pruefe_einheiten.py`, das `update.sh` vor FERTIG aufruft, vergleicht jetzt neben den Einheiten auch die sechs Dateien der NAS-Sicherung byte-genau

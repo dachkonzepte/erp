@@ -9,7 +9,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -21,6 +21,7 @@ from app.email_dispatch import DISPATCH_TYPES, OHNE_FIRMENANGABEN
 from app.email_sending import update_smtp_settings
 from app.models import AppUser, EmailDispatch, Employee, EmployeeProfile
 from app.routers.betrieb import router as betrieb_router
+from app import berlin_time
 
 ROOT = Path(__file__).resolve().parents[1]
 JETZT = datetime(2026, 12, 2, 10, 0, 0)          # naives UTC, 11:00 Uhr in Berlin
@@ -264,11 +265,14 @@ def test_melden_ohne_grund_ohne_adresse(db_session, basis, mailserver):
 # --- 4. Schnittstelle, Seite, Einheiten, Skript ---------------------------------------------------------------------------------------------------
 
 def test_schnittstelle(threaded_db_session, router_test_client, basis, monkeypatch):
+    # die Route liest die Uhr selbst: fest auf JETZT wie der Aufbau (bis 03.12.2026 die echte Uhr -- der Test wurde rot, sobald die Sicherung
+    # des Aufbaus vom 02.12. über 26 Stunden alt war)
+    monkeypatch.setattr(berlin_time, "_utc_now", lambda: JETZT.replace(tzinfo=timezone.utc))
     monkeypatch.setenv("DK_SICHERUNG_STATUS", str(basis))
     client = router_test_client(threaded_db_session, betrieb_router)
     antwort = client.get("/api/betrieb/sicherung")
     assert antwort.status_code == 200
-    assert antwort.json() == {"eingerichtet": True, "gruende": [{"art": "mail-adresse", "text": s.gruende_mit_mail(threaded_db_session, basis=basis)[1][0].text}]}
+    assert antwort.json() == {"eingerichtet": True, "gruende": [{"art": "mail-adresse", "text": s.gruende_mit_mail(threaded_db_session, JETZT, basis)[1][0].text}]}
 
 
 def test_startseite_zeigt_nur_dem_admin_und_nur_als_text():
