@@ -5110,3 +5110,61 @@ Neu: `tests/test_v858_portal_titel_eindeutig.py` (14: die Regel der Nummer, Kür
 | G10 | 4 | Titel von vor dem Zurücknehmen | `test_neue_fassung_heisst_wie_die_alte` |
 
 Ohne Gegenprobe: 1.11.69-5 (Bestand, kein Code). Klicktests des Portals und der Kundenakte (7) unverändert grün; die Oberfläche ändert sich nicht.
+
+### Umsetzung 1.11.70 (P2g, Teil 3): „Wieder freigeben“ in der Kundenakte
+
+Punkt 13 der Liste („mit Eintrag in Verlauf/Protokoll wie beim Freigeben“).
+
+- **Ein Weg:** „Wieder freigeben“ ist ein neues Freigeben -- derselbe Dialog („Im Portal zeigen“, `_im_portal.html`, abschließend), derselbe Endpunkt
+  (`POST /api/customers/{id}/portal/freigaben`), dieselben Prüfungen und dieselbe Änderungshistorie („Freigabe im Kundenportal“, angelegt) wie beim Freigeben.
+  Der Dialog trägt den bisherigen Titel und „<Art> – zurückgenommen am <Tag>“; die neue Zeile ist eine Freigabe von Hand (nicht „automatisch“). Die
+  zurückgenommene Zeile bleibt (Nachweis, wie bisher); sie steht danach ohne Knopf unter „Zurückgenommen“. Ein Portal-Protokoll der Freigaben gibt es nicht --
+  das Protokoll der Karte „Kundenportal“ führt nur Zugang, Link und Sitzungen (seit 1.11.10); „Verlauf/Protokoll wie beim Freigeben“ ist die Änderungshistorie.
+- **Ob der Knopf steht** (`app/portal_freigaben.py::wieder_freigeben()`, in `stand()` je Eintrag `wieder_freigeben` und `wieder_grund`): nur an der jüngsten
+  Zeile je Unterlage; nur wenn eine Person sie zurücknahm -- eine vom System als überholt zurückgenommene Fassung (Angebot, Auftragsbestätigung, Vertrag,
+  Abnahmeprotokoll) regelt weiter die Regel; nicht, wenn die Unterlage schon wieder im Portal dieses Kunden steht; nicht im Archiv (dort nur Zurücknehmen).
+  Sonst dieselben Prüfungen wie das Freigeben: steht sie noch bei einem anderen Kunden, gibt es sie nicht mehr, gehört sie heute zu einem anderen Kunden, gilt
+  ihre Kette nicht (z. B. Projekt im Archiv), ist sie kein PDF oder Bild oder größer als 25 MB -- dann statt des Knopfs „lässt sich nicht wieder freigeben:
+  <Grund>“ an der Zeile. Endgültig prüft wie immer der Server beim Freigeben.
+- **Mit 1.11.69:** steht inzwischen eine andere Unterlage mit demselben Titel im Portal, bekommt die wieder freigegebene eine Nummer („… (2)“).
+- Für Bauplan P2g-14 (Projektdateien einem Auftrag zuordnen) ist „Wieder freigeben“ zugleich der Weg, eine bestehende Freigabe mit anderem Auftrag neu
+  freizugeben.
+
+#### Festlegungen 1.11.70 (Bitte bestätigen)
+
+1. Unter „Zurückgenommen“ steht „Wieder freigeben“ (neutraler Knopf wie „Erneut versuchen“; Grün bleibt den Vorschlägen); ob, sagt der Server (`wieder_freigeben`), die Seite zeigt nur das.
+2. Der Knopf steht nur an der jüngsten Zeile je Unterlage.
+3. Eine vom System als überholt zurückgenommene Fassung bekommt keinen Knopf (die Regel regelt sie).
+4. Im Archiv kein Knopf (dort nur Zurücknehmen).
+5. Steht die Unterlage schon wieder im Portal dieses Kunden, kein Knopf und kein Grund; steht sie noch bei einem anderen Kunden, der Grund.
+6. Lässt sie sich heute nicht freigeben (gibt es nicht mehr, anderer Kunde, Kette gilt nicht, kein PDF oder Bild, über 25 MB), steht der Grund an der Zeile.
+7. „Wieder freigeben“ ist ein neues Freigeben über denselben Dialog und Endpunkt: neue Zeile von Hand, Änderungshistorie wie beim Freigeben; die zurückgenommene Zeile bleibt.
+
+#### Tests und Prüfung 1.11.70
+
+Neu: `tests/test_v859_portal_wieder_freigeben.py` (10: Knopf nach dem Zurücknehmen, Freigeben mit Historie, danach kein Knopf; jüngste Zeile je Unterlage;
+Projekt im Archiv, anderer Kunde, noch bei einem anderen Kunden, Typ und Größe mit Grund; Kunde im Archiv; vom System überholt; die Seite zeigt den Knopf nur
+nach dem Server). `tests/test_v554_kundenakte_funktionen.py`: neue Zeile in `FUNKTIONEN` („Im Portal: zurückgenommene wieder freigeben …“). Klicktest
+`klicktest_kundenportal_im_portal` 40 -> 45 Prüfungen (unter „Zurückgenommen“ an beiden Zeilen „Wieder freigeben“; Dialog mit dem alten Titel und „Dokument – zurückgenommen
+am …“; danach wieder in der Liste „Wird vorbereitet“, die alte Zeile ohne Knopf; Bilder `zurueckgenommen_wieder_freigeben.png`, `dialog_wieder_freigeben.png`).
+Angepasste Erwartungen: keine.
+
+Gegenproben: 11, alle rot aus dem geprüften Grund (Skript `gegenproben_11170.py`, je Datei zurück mit gleicher Prüfsumme; H7 im ersten Lauf mit einem
+Syntaxfehler der eigenen Ersetzung abgebrochen -- neu gefasst, im zweiten Lauf rot):
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| H1 | 3 | vom System überholt bekommt den Knopf | `test_vom_system_ueberholt_kein_knopf` |
+| H2 | 4 | im Archiv der Knopf | `test_im_archiv_kein_knopf` |
+| H3 | 5 | die aktive Zeile wird nicht beachtet | `test_noch_beim_anderen_kunden_freigegeben` |
+| H4 | 2 | jede Zeile bekommt den Knopf | `test_nur_die_juengste_zeile_je_quelle` |
+| H5 | 6 | die Kette gilt nicht (Projekt im Archiv) | `test_mit_grund_projekt_im_archiv` |
+| H6 | 6 | anderer Kunde | `test_mit_grund_anderer_kunde` |
+| H7 | 6 | ohne Prüfung des Typs | `test_mit_grund_typ_und_groesse[content_type-…]` |
+| H8 | 6 | ohne Prüfung der Größe | `test_mit_grund_typ_und_groesse[file_size-…]` |
+| H9 | 1 | die Seite zeigt den Knopf immer | `test_seite_knopf_nur_nach_dem_server` |
+| H10 | 6 | die Seite ohne Grund | `test_seite_knopf_nur_nach_dem_server` |
+| H11 | 1 | der Dialog ohne die Angabe des Servers | `test_seite_knopf_nur_nach_dem_server` |
+
+Ohne Gegenprobe: 1.11.70-1, Teil „neutraler Knopf“ (reine Anzeige, im Bild geprüft); 1.11.70-7 (derselbe Weg wie Freigeben, unverändert -- seine
+Gegenproben stehen bei 1.11.36; die Verdrahtung des Dialogs prüfen H11 und der Klicktest). Klicktests des Portals und der Kundenakte (7) grün.

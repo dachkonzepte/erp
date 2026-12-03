@@ -6,7 +6,8 @@
                         Grund (Projekt im Archiv); „Kopie gescheitert“ mit Grund und „Erneut versuchen“; „Zurückgenommen“ eingeklappt mit Zahl;
                         „Vorschläge“ (Angebot an eine andere Adresse) mit „Im Portal zeigen“
     Abläufe             Vorschlag freigeben (Dialog mit Titel, danach „Wird vorbereitet“, Vorschlag weg); Zurücknehmen mit Grund (Zeile wandert nach
-                        „Zurückgenommen“); Erneut versuchen (danach „Wird vorbereitet“); im Archiv nur „Zurücknehmen“
+                        „Zurückgenommen“); seit 1.11.70 „Wieder freigeben“ (Dialog mit dem alten Titel, danach wieder in der Liste, die
+                        zurückgenommene Zeile bleibt ohne Knopf); Erneut versuchen (danach „Wird vorbereitet“); im Archiv nur „Zurücknehmen“
     Sonst               dunkel, 412 px ohne Überlauf, Monteurin 403 an der Schnittstelle, keine JS-Fehler
 
 Alles in der Wegwerf-SQLite dieses Laufs (Regel 16); kein Postbote -- „Wird vorbereitet“ bleibt so. Stehende Uhr 27.11.2026 10:00.
@@ -138,6 +139,8 @@ async def _bild(tab, name, element="document.getElementById('reiter-importal')")
 ZEILEN = "[...document.querySelectorAll('#ipListe .ip-zeile')].map(z=>[z.querySelector('.ip-titel').textContent,z.querySelector('.chip').textContent])"
 GRUPPEN = "[...document.querySelectorAll('#ipListe .ip-gruppe')].map(g=>[g.firstChild.textContent,(g.querySelector('.ip-gruppe-unter')||{}).textContent||''])"
 KNOEPFE = "(t=>[...document.querySelectorAll('#ipListe .ip-zeile')].filter(z=>z.querySelector('.ip-titel').textContent===t)[0].querySelectorAll('button'))"
+# seit 1.11.70: je zurückgenommener Zeile Titel und Knöpfe
+ZURUECK = "[...document.querySelectorAll('#ipZurueck .ip-zeile')].map(z=>[z.querySelector('.ip-titel').textContent,[...z.querySelectorAll('button')].map(b=>b.textContent)])"
 
 
 async def _oeffnen(tab, p, seed, schluessel, anker="#uebersicht"):
@@ -203,6 +206,23 @@ async def pruefen(tab, seed, p):
     p.pruefe("Zurücknehmen: aus der Liste", any(z[0] == "Dachplan Süd" for z in await tab.js(ZEILEN)), False)
     p.pruefe("Zurücknehmen: unter „Zurückgenommen“ mit Grund", await tab.js(
         "[document.getElementById('ipZurueckZahl').textContent,document.getElementById('ipZurueck').textContent.includes('nicht mehr aktuell')]"), ["2", True])
+
+    # seit 1.11.70 (P2g-13): „Wieder freigeben“ -- derselbe Dialog wie „Im Portal zeigen“, eine neue Freigabe, die zurückgenommene Zeile bleibt
+    await tab.js("document.getElementById('ipZurueckBlock').open=true")
+    p.pruefe("Zurückgenommen: „Wieder freigeben“ an beiden", sorted(await tab.js(ZURUECK)),
+             [["Alte Skizze", ["Wieder freigeben"]], ["Dachplan Süd", ["Wieder freigeben"]]])
+    await _bild(tab, "zurueckgenommen_wieder_freigeben")
+    await tab.js("[...document.querySelectorAll('#ipZurueck .ip-zeile')].find(z=>z.querySelector('.ip-titel').textContent==='Dachplan Süd')"
+                 ".querySelector('[data-klick=\"ip-wieder\"]').click()")
+    p.pruefe("Wieder freigeben: Dialog mit dem alten Titel", await tab.js(
+        "[document.getElementById('imPortalDialog').open,document.getElementById('imPortalTitelFeld').value,"
+        "document.getElementById('imPortalWas').textContent.startsWith('Dokument – zurückgenommen am ')]"), [True, "Dachplan Süd", True])
+    await tab.bild("dialog_wieder_freigeben")
+    p.pruefe("Wieder freigeben", await tab.warte_auf_neu_geladene_liste("document.getElementById('imPortalKnopf').click()", "#ipListe"), True)
+    await tab.warte_auf_ruhe()
+    p.pruefe("Wieder freigeben: wieder in der Liste", ["Dachplan Süd", "Wird vorbereitet"] in await tab.js(ZEILEN), True)
+    p.pruefe("Wieder freigeben: die alte Zeile bleibt, ohne Knopf", sorted(await tab.js(ZURUECK)),
+             [["Alte Skizze", ["Wieder freigeben"]], ["Dachplan Süd", []]])
 
     p.pruefe("Erneut versuchen", await tab.warte_auf_neu_geladene_liste(KNOEPFE + "('Foto vom Schaden')[0].click()", "#ipListe"), True)
     p.pruefe("Erneut versuchen: wird vorbereitet", ["Foto vom Schaden", "Wird vorbereitet"] in await tab.js(ZEILEN), True)

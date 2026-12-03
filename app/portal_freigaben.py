@@ -13,7 +13,9 @@ Modul ist die Seite des ERP dazu:
   (vorgemerkt am 26.11.2026). Mehrere auf einmal (Nachtrag 6): alles oder nichts; schon freigegebene desselben Kunden zählen als „schon“.
 - zuruecknehmen(): sofort unsichtbar, die Kopie entfernt der Postbote; auch im Archiv (wie Sperren). Die Zeile bleibt (Nachweis).
 - erneut(): eine gescheiterte Kopie noch einmal -- der Postbote versucht es von selbst nicht (Festlegung 1.11.33-5).
-- stand(): je Freigabe des Kunden Art, Titel, Zustand (sichtbar, wird vorbereitet, gescheitert, ruht mit Grund, zurückgenommen).
+- stand(): je Freigabe des Kunden Art, Titel, Zustand (sichtbar, wird vorbereitet, gescheitert, ruht mit Grund, zurückgenommen); seit 1.11.70 (P2g-13)
+  an einer zurückgenommenen, ob sie sich wieder freigeben lässt (wieder_freigeben(), sonst der Grund). „Wieder freigeben“ ist ein neues Freigeben
+  (freigeben(), neue Zeile, Änderungshistorie wie beim Freigeben) -- die zurückgenommene Zeile bleibt als Nachweis.
 - eindeutiger_titel(): seit 1.11.69 (P2g-12) tragen zwei Freigaben eines Kunden nie denselben Titel -- der Titel ist im Portal auch der Dateiname
   (app/portal/routen.py::dateiname()); zwei Fotos derselben Kategorie vom selben Tag hießen sonst beide „Bilder / Fotos vom 03.12.2026“.
 
@@ -512,11 +514,44 @@ def zahlen(eintraege: list[dict]) -> list[dict]:
             for art in ART_TEXT if art in je_art]
 
 
+MELDUNG_ANDERER_KUNDE = "Die Unterlage gehört heute zu einem anderen Kunden."
+
+
+def wieder_freigeben(db: Session, kunde: Customer, f: PortalFreigabe) -> tuple[bool, str | None]:
+    """Seit 1.11.70 (P2g-13): lässt sich diese zurückgenommene Freigabe wieder freigeben? (ja, None) | (nein, Grund) | (nein, None) = kein Knopf und
+    kein Grund (die Unterlage steht schon wieder im Portal dieses Kunden, oder das System nahm eine überholte Fassung zurück -- die regelt die Regel).
+    Dieselben Prüfungen wie freigeben() bzw. unterlagen(), ohne zu schreiben. Nur an der jüngsten Zeile ihrer Quelle (stand())."""
+    if f.zurueckgenommen_am is None or (f.zurueckgenommen_von_user_id is None and f.zurueckgenommen_von_name == SYSTEM):
+        return False, None
+    if kunde.archiviert_am is not None:
+        return False, None  # im Archiv nur Zurücknehmen (die Seite zeigt den Hinweis über der Karte)
+    b = _bestehend(db, f.quelle, f.quelle_id)
+    if b is not None:
+        return (False, None) if b.customer_id == kunde.id else (False, _anderswo(db, b))
+    k = kette(db, f.quelle, f.quelle_id)
+    if k.kunde is None:
+        return False, "Die Unterlage gibt es nicht mehr."
+    if k.kunde != kunde.id:
+        return False, MELDUNG_ANDERER_KUNDE
+    if k.grund:
+        return False, k.grund
+    if k.typ is not None and k.typ not in FREIGEBBAR_TYPEN:
+        return False, MELDUNG_TYP
+    if k.groesse is not None and k.groesse > HOECHSTENS_BYTES:
+        return False, MELDUNG_GROESSE
+    return True, None
+
+
 def stand(db: Session, kunde: Customer, *, modul_an: bool = True) -> dict:
     """Was die Karte „Im Portal“ zeigt: je Freigabe des Kunden ein Eintrag, die jüngste zuerst; dazu, ob der Kunde das Portal sieht."""
     zeilen = db.scalars(select(PortalFreigabe).where(PortalFreigabe.customer_id == kunde.id)
                         .order_by(PortalFreigabe.freigegeben_am.desc(), PortalFreigabe.id.desc())).all()
     eintraege = [eintrag(db, f) for f in zeilen]
+    gesehen: set[tuple[str, int]] = set()  # seit 1.11.70: „Wieder freigeben“ nur an der jüngsten Zeile je Quelle
+    for f, e in zip(zeilen, eintraege):
+        if (f.quelle, f.quelle_id) not in gesehen:
+            gesehen.add((f.quelle, f.quelle_id))
+            e["wieder_freigeben"], e["wieder_grund"] = wieder_freigeben(db, kunde, f)
     je_art = zahlen(eintraege)  # seit 1.11.38: für die Karte und „vor dem Einladen“ (Nachtrag 6)
     return {"portal_aktiv": bool(kunde.portal_aktiv), "kunde_archiv": kunde.archiviert_am is not None, "eintraege": eintraege,
             "vorschlaege": vorschlaege(db, kunde), "zahlen": je_art, "zahlen_text": " · ".join(z["text"] for z in je_art),

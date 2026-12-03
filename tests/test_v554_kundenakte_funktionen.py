@@ -161,6 +161,8 @@ FUNKTIONEN = [
      [("POST", "/api/customers/{customer_id}/portal/freigaben/{freigabe_id}/zuruecknehmen"),
       ("POST", "/api/customers/{customer_id}/portal/freigaben/{freigabe_id}/erneut")], "Au", "importal",
      ['id="ipZurueckDialog"', 'data-klick="ip-zuruecknehmen"', "'ip-erneut'"]),
+    ("Im Portal: zurückgenommene wieder freigeben über den Dialog „Im Portal zeigen“ (seit 1.11.70, nur nach wieder_freigeben)", "Dialog",
+     [("POST", "/api/customers/{customer_id}/portal/freigaben")], "Au", "importal", ["'ip-wieder'", "e.wieder_freigeben"]),
     ("Versand des Kunden (bis 1.9.136 Karte „Versand“): Filter „Versand“, „Zustellung nachtragen“ samt Empfang bestätigt / unzustellbar im "
      "Dialog, „Versandprotokoll des Kunden“, Anker #versand", "Anzeige", [("GET", "/api/email-dispatches")], "Au", "verlauf",
      ['data-art="versand"', "renderDispatchHistory('zustellungVerlauf'", 'id="versandprotokollLink"', "ALTE_ANKER={versand:'verlauf'}"]),
