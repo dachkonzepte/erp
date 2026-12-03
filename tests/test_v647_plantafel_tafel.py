@@ -28,7 +28,7 @@ def _welt(db):
     tom, mia, kai = _person(db, "M-1", "Tom"), _person(db, "M-2", "Mia"), _person(db, "M-3", "Kai")
     nord = _kolonne(db, "Nord", [tom, mia])
     db.query(TeamEmployee).filter_by(team_id=nord.id, employee_id=tom.id).update({"is_crew_leader": True})
-    kran = _geraet(db, "K-1", "Kran")
+    kran = _geraet(db, "K-1", "Kran", typ="Kran")  # seit 1.11.65 ein Kran (K-5)
     db.commit()
     return {"tom": tom, "mia": mia, "kai": kai, "nord": nord, "kran": kran}
 

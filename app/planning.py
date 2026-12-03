@@ -51,7 +51,10 @@ EINSATZ_STATUS_FALSCH = "Der Status eines Einsatzes ist „vorläufig“ oder �
 # seit 1.9.240 (Stufe 6, R3b, Punkt 2): die Art eines Einsatzes, fest ab dem Anlegen
 EINSATZ_ARTEN = {"baustelle": "Baustelle", "kranvermietung": "Kranvermietung"}
 KRANVERMIETUNG_POSITION = "Kranvermietung nach Aufwand"
-KRAN_OHNE_GERAET = "Eine Kranvermietung braucht den Kran: bitte mindestens ein Gerät wählen."
+# seit 1.11.65 (K-5): ein Kran, nicht nur irgendein Gerät -- ein Kran ist ein Gerät mit „kran“ im Gerätetyp (K-4, ist_kran()); bis 1.11.64
+# „Eine Kranvermietung braucht den Kran: bitte mindestens ein Gerät wählen.“ (nur geprüft: mindestens ein Gerät)
+KRAN_FEHLT = "Eine Kranvermietung braucht einen Kran: bitte einen Kran wählen (ein Gerät mit „Kran“ im Gerätetyp)."
+KRAN_TERMIN_KEIN_KRAN = "Nur ein Termin aus dem Kalender eines Krans lässt sich als Kranvermietung übernehmen."
 KRAN_OHNE_KOLONNE = "Eine Kranvermietung hat keine Kolonne; Bediener bitte einzeln wählen."
 
 
@@ -561,6 +564,14 @@ def _geraete_pruefen(db: Session, geraete, start: date, ende: date) -> list[dict
     return ergebnis
 
 
+def _kran_dabei(db: Session, geraete: list[dict]) -> None:
+    """Seit 1.11.65 (K-5): unter den gewählten (schon geprüften) Geräten ist ein Kran -- sonst GeraeteUngueltig (422)."""
+    ids = [g["resource_id"] for g in geraete]
+    krane = {r.id for r in db.scalars(select(OperationalResource).where(OperationalResource.id.in_(ids))) if ist_kran(r)} if ids else set()
+    if not krane:
+        raise GeraeteUngueltig(KRAN_FEHLT)
+
+
 def _geraete_setzen(slot: PlanningSlot, geraete: list[dict]) -> None:
     """Die Geräte genau so setzen; wer bleibt, behält seine Zeile (die Tage werden übernommen)."""
     bleiben = {x.resource_id: x for x in slot.geraete}
@@ -824,7 +835,8 @@ def _create_slot(
     Seit 1.9.240 (Stufe 6, R3b, Punkt 2) die Art: „baustelle“ an einem Auftrag (order_id) oder „kranvermietung“ -- an einem bestehenden Auftrag
     (order_id) oder mit Kunde (customer_id, Objekt wahlweise): dann entstehen wie beim Schnellauftrag Projekt und Auftrag „Kranvermietung nach Aufwand“,
     in derselben Transaktion wie der Einsatz (eine Warnung lässt nichts zurück). Eine Kranvermietung hat keine Kolonne, mindestens ein Gerät (den Kran)
-    und Bediener als Besetzung, auch keine."""
+    und Bediener als Besetzung, auch keine. Seit 1.11.65 (K-5) muss unter den Geräten ein Kran sein (ist_kran()) -- nur hier, beim Anlegen (auch über
+    Prüfen, Tag setzen und die Übernahme eines Termins); ändern lässt sich eine Kranvermietung wie bisher ohne diese Prüfung (seit 1.9.263)."""
     if end_date < start_date:
         raise ValueError("Enddatum darf nicht vor dem Startdatum liegen.")
     if art not in EINSATZ_ARTEN:
@@ -833,7 +845,9 @@ def _create_slot(
     if kran and team_id is not None:
         raise BesetzungUngueltig(KRAN_OHNE_KOLONNE)
     if kran and not geraete:
-        raise GeraeteUngueltig(KRAN_OHNE_GERAET)
+        raise GeraeteUngueltig(KRAN_FEHLT)
+    if kran:  # seit 1.11.65 (K-5): unter den Geräten ein Kran -- erst bekannt und aktiv (_geraete_pruefen()), dann der Gerätetyp
+        _kran_dabei(db, _geraete_pruefen(db, geraete, start_date, end_date))
     if (order_id is None) == (customer_id is None) if kran else (order_id is None or customer_id is not None):
         raise ValueError("Eine Kranvermietung braucht einen Auftrag oder einen Kunden, nicht beides." if kran
                          else "Ein Einsatz auf der Baustelle braucht einen Auftrag.")
@@ -1955,9 +1969,11 @@ def termin_tage(termin) -> tuple[date, date]:
 def geraete_termine(db: Session, geraet_ids: set[int], start: date, end: date) -> list[dict]:
     """Seit 1.9.247 (Stufe 6, R4, Punkt 1): Termine im Kalender eines Geräts, die direkt in Outlook entstanden (nicht die der Einsätze,
     planning_slot_id leer), im Zeitraum der Tafel -- für die Zeile des Geräts. Ein privater Termin heißt „Belegt“. uebernehmbar: ein Einzeltermin
-    lässt sich als Kranvermietung übernehmen (kran_termin_uebernehmen()), ein Serienvorkommen nicht."""
+    lässt sich als Kranvermietung übernehmen (kran_termin_uebernehmen()), ein Serienvorkommen nicht -- seit 1.11.65 nur am Kran (K-5); serie sagt,
+    warum nicht."""
     if not geraet_ids:
         return []
+    krane = {r.id for r in db.scalars(select(OperationalResource).where(OperationalResource.id.in_(geraet_ids))) if ist_kran(r)}
     von, bis = datetime.combine(start, time.min), datetime.combine(end, time.max)
     out = []
     for modell in (CalendarEvent, OutlookSeriesOccurrence):
@@ -1968,7 +1984,8 @@ def geraete_termine(db: Session, geraet_ids: set[int], start: date, end: date) -
             erster, letzter = termin_tage(zeile)
             out.append({"id": zeile.id, "resource_id": zeile.resource_id, "titel": BUSY_PLACEHOLDER_TITLE if zeile.is_private else zeile.title,
                         "von": erster, "bis": letzter, "zeit": None if zeile.all_day else f"{zeile.start_at:%H:%M}",
-                        "uebernehmbar": modell is CalendarEvent, "privat": bool(zeile.is_private)})  # seit 1.9.251 privat
+                        "uebernehmbar": modell is CalendarEvent and zeile.resource_id in krane, "serie": modell is not CalendarEvent,
+                        "privat": bool(zeile.is_private)})  # seit 1.9.251 privat, seit 1.11.65 serie
     return out
 
 
@@ -2065,7 +2082,8 @@ def kran_termin_pruefen(db: Session, event_id: int, *, mit_art: bool = False, we
 
 
 def _kran_termin(db: Session, event_id: int) -> CalendarEvent:
-    """Der Termin am Gerät, gesperrt bis zum Commit -- 404 („Termin nicht gefunden.“) bzw. KranTerminUngueltig (kein Gerät, schon übernommen)."""
+    """Der Termin am Gerät, gesperrt bis zum Commit -- 404 („Termin nicht gefunden.“) bzw. KranTerminUngueltig (kein Gerät, schon übernommen, seit
+    1.11.65 kein Kran)."""
     termin = db.scalar(select(CalendarEvent).where(CalendarEvent.id == event_id).with_for_update())
     if termin is None:
         db.rollback()
@@ -2074,6 +2092,10 @@ def _kran_termin(db: Session, event_id: int) -> CalendarEvent:
         db.rollback()
         raise KranTerminUngueltig("Nur ein Termin aus dem Kalender eines Geräts lässt sich als Kranvermietung übernehmen." if termin.resource_id is None
                                   else "Dieser Termin gehört schon zu einem Einsatz der Plantafel.")
+    geraet = db.get(OperationalResource, termin.resource_id)
+    if geraet is None or not ist_kran(geraet):  # seit 1.11.65 (K-5): eine Kranvermietung braucht einen Kran
+        db.rollback()
+        raise KranTerminUngueltig(KRAN_TERMIN_KEIN_KRAN)
     return termin
 
 

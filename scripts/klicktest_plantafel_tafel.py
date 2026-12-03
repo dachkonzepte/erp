@@ -57,7 +57,8 @@ def befuellen(db, k):
     namen = ("Tom Monteur", "Mia Monteurin", "Ole Offen", "Kai Kolb", "Lia Lang", "Nele Neu")
     leute = {n.split()[0]: Employee(employee_number=f"M-{i}", first_name=n.split()[0], last_name=n.split()[1], employee_group="gewerblich",
                                     weekly_hours=Decimal("40"), active=True) for i, n in enumerate(namen, 1)}
-    kran = OperationalResource(resource_number="K-1", resource_type="Maschine", name="Kran Böcker AHK 36", identifier="AHK 36", active=True,
+    # seit 1.11.65 Gerätetyp „Kran“ (bis 1.11.64 „Maschine“): eine Kranvermietung braucht einen Kran (K-4, K-5)
+    kran = OperationalResource(resource_number="K-1", resource_type="Kran", name="Kran Böcker AHK 36", identifier="AHK 36", active=True,
                                outlook_mailbox="kran@dachkonzepte.example")
     p202 = OperationalResource(resource_number="F-1", resource_type="Fahrzeug", name="Pritsche HS-DK 202", identifier="HS-DK 202", active=True)
     p204 = OperationalResource(resource_number="F-2", resource_type="Fahrzeug", name="Pritsche HS-DK 204", identifier="HS-DK 204", active=True)

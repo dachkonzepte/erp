@@ -478,10 +478,19 @@ function abwesendText(ids){const erste=geo.spalten[0].d,letzte=geo.spalten[geo.s
 // die Abwesenheiten einer Person in „Personen“: genehmigt und Freistellung schraffiert, beantragt gestrichelt; die Art nur, wenn der Server sie schickt
 function abwesenheitItems(eid){return (board.abwesenheiten||[]).filter(a=>a.employee_id===eid).map(a=>{const antrag=a.stand==='beantragt';const text=a.art||(antrag?'beantragt':'abwesend');const leise=a.art?(antrag?'beantragt':a.stand==='genehmigt'?'genehmigt':''):'';return {von:a.von,bis:a.bis,b:{klasse:antrag?'beantragt':'abwesend',text,leise,title:text+(leise?' · '+leise:'')+'\n'+fmtSpanne(a.von,a.bis)}}})}
 function geraeteSortiert(){return board.resources.slice().sort((a,b)=>a.name.localeCompare(b.name,'de'))}
+/* seit 1.11.65 (K-4, K-9): Kran vorauswählen -- ein Kran ist ein aktives Gerät mit „kran“ im Gerätetyp (r.kran, wie sein Zeichen). Bei einer Kranvermietung
+   bleiben von den gewählten Geräten nur die Krane (N1: bis 1.11.64 blieben beim Wechsel der Art die Geräte der Kolonne); ist danach keiner gewählt und gibt
+   es genau einen, ist er vorgewählt, bei mehreren keiner -- die Krane stehen dann oben in „+ Gerät“. */
+function kranVorauswahl(liste){const krane=board.resources.filter(r=>r.kran),bleiben=(liste||[]).filter(g=>krane.some(r=>r.id===g.resource_id));
+  return bleiben.length?bleiben:krane.length===1?[{resource_id:krane[0].id,tage:null}]:[]}
+// die Geräte nach einem Wechsel der Art: Kranvermietung -> kranVorauswahl(), Baustelle -> null (die Kolonne schlägt ihre Geräte vor, wie beim Öffnen)
+function artGeraete(art,liste){return art==='kranvermietung'?kranVorauswahl(liste):null}
+// „+ Gerät“: jedes aktive Gerät, das noch nicht in der Liste steht -- bei einer Kranvermietung die Krane zuerst
+function geraeteZumDazunehmen(liste,kran){const rest=geraeteSortiert().filter(r=>!liste.some(g=>g.id===r.id));return kran?rest.filter(r=>r.kran).concat(rest.filter(r=>!r.kran)):rest}
 function geraetUnter(r){return [r.pruefung,r.kalender?'mit Outlook-Kalender':'',(!r.pruefung&&!r.kalender)?r.type:''].filter(Boolean)}
 function geraetFolgen(s,r){if(!r.tage)return [[s.start_date,s.end_date]];const t=r.tage.slice().sort(),out=[];for(const d of t){if(out.length&&addDays(out[out.length-1][1],1)===d)out[out.length-1][1]=d;else out.push([d,d])}return out}
 function geraetItems(rid){const items=[];for(const s of board.slots){const r=s.resources.find(x=>x.id===rid);if(!r)continue;for(const [von,bis] of geraetFolgen(s,r))items.push({von,bis,b:einsatzBalken(s,'geraet',undefined,undefined,rid,[von,bis])})}for(const t of (board.geraete_termine||[]).filter(t=>t.resource_id===rid)){const text=(t.zeit?t.zeit+' ':'')+t.titel;items.push({von:t.von,bis:t.bis,b:{klasse:'termin',text:'Outlook',leise:text,klick:'kranTermin',id:t.id,  // seit 1.9.251 ein Knopf (Zeichnung: title mit dem nächsten Schritt)
-    title:`Outlook · ${text}\nAus dem Kalender des Geräts · ${fmtSpanne(t.von,t.bis)} · belegt das Gerät${t.uebernehmbar?' · „Als Kranvermietung übernehmen …“':' · Termin einer Serie'}`,termin:true}})}return items}
+    title:`Outlook · ${text}\nAus dem Kalender des Geräts · ${fmtSpanne(t.von,t.bis)} · belegt das Gerät${t.uebernehmbar?' · „Als Kranvermietung übernehmen …“':t.serie?' · Termin einer Serie':''}`,termin:true}})}return items}
 /* seit 1.9.250 (Stufe 6, R4, Punkt 3): „Personen“ nach Kolonnen gruppiert -- je Kolonne ihre Mitglieder (Kolonnenführer zuerst), dann „Ohne Kolonne“ und
    „Bauleitung · Termine aus dem Kalender“; jede Person einmal, in ihrer ersten Kolonne. Eine Zeile je Person: Einsätze, Abwesenheiten und bei Personen mit
    Konto die Termine aus dem Kalender. Seit 1.9.253 (R4b, Punkt 1) nach dem Kennzeichen „Plantafel“ am Mitarbeiter, nicht mehr nach dem Konto: „Bauleitung“
@@ -761,7 +770,7 @@ async function openCreate(orderId=null,startDate=null,teamId,mehr={}){try{await 
   if(orderId&&!orders.some(x=>x.id===orderId)){await einsatzGesperrt(orderId);return}document.getElementById('einsatzHinweis').innerHTML='';
   const art=mehr.art||'baustelle',b=selectedBacklog(Number(orderId)),st=startDate||b?.suggested_start||iso(periodStart);
   einsatz={id:null,art,order_id:orderId||(art==='baustelle'&&orders.length?orders[0].id:null),customer_id:null,titel:'',team_id:art==='kranvermietung'?null:(teamId===undefined?(board.teams[0]?.id??null):teamId),
-    besetzung:mehr.employee_ids?mehr.employee_ids.map(id=>({employee_id:id,tage:null})):null,geraete:mehr.geraete??null,start_date:st,end_date:mehr.bis||(startDate&&!b?st:(b?.suggested_end||addDays(st,4))),status:'vorlaeufig',notes:mehr.notes||'',planned_hours:null,travel:board.settings?.default_travel_hours_per_employee_day??0,bezug:'kunde',kran_termin_id:mehr.kran_termin_id??null,termin:mehr.termin||null};
+    besetzung:mehr.employee_ids?mehr.employee_ids.map(id=>({employee_id:id,tage:null})):null,geraete:art==='kranvermietung'&&!mehr.kran_termin_id?kranVorauswahl(mehr.geraete):(mehr.geraete??null),start_date:st,end_date:mehr.bis||(startDate&&!b?st:(b?.suggested_end||addDays(st,4))),status:'vorlaeufig',notes:mehr.notes||'',planned_hours:null,travel:board.settings?.default_travel_hours_per_employee_day??0,bezug:'kunde',kran_termin_id:mehr.kran_termin_id??null,termin:mehr.termin||null};
   geaendert=new Set();weiterePersonen=[];weitereGeraete=[];pruefung=null;if(art==='kranvermietung')await kundenLaden();dialogFuellen();einsatzDialog.showModal();pruefenJetzt()}
 function openEdit(id){const s=findSlot(id);if(!s)return;currentSlot=s;einsatz={id:s.id,art:s.art,order_id:s.order_id,customer_id:null,titel:'',team_id:s.team_id,besetzung:s.employees.map(e=>({employee_id:e.id,tage:e.tage??null})),geraete:s.resources.map(r=>({resource_id:r.id,tage:r.tage})),start_date:s.start_date,end_date:s.end_date,status:s.status,notes:s.notes||'',planned_hours:s.planned_hours,travel:s.travel_hours_per_employee_day,slot:s};geaendert=new Set();weiterePersonen=[];weitereGeraete=[];pruefung=null;dialogFuellen();einsatzDialog.showModal();pruefenJetzt()}
 async function kundenLaden(){if(kunden)return;try{await lesen('kunden',()=>api('/api/customers'),k=>{kunden=k})}catch(e){kunden=[];document.getElementById('edMeldung').textContent='Fehler: '+e.message}}
@@ -822,7 +831,7 @@ function zustandZeichnen(){const p=pruefung;const personen=p?p.personen:(einsatz
   box.innerHTML=(w.length||h.length)?`<span class="ed-eb"><span class="punkt"></span>${esc([w.length?w.length+(w.length===1?' Warnung':' Warnungen'):'',h.length?h.length+(h.length===1?' Hinweis':' Hinweise'):''].filter(Boolean).join(' · '))}</span>${w.map(konfliktZeile).join('')}${h.map(c=>`<div class="klein ed-hinweis"><span class="hinweis-punkt" aria-hidden="true"></span>${konfliktZeile(c)}</div>`).join('')}`:'';
   document.getElementById('edSpeichern').textContent=w.length?'Trotzdem planen':(einsatz.id==null?'Einsatz speichern':'Speichern');
   const nicht=(liste,alle)=>alle.filter(x=>!liste.some(y=>y.id===x.id));document.getElementById('edPersonWahl').innerHTML='<option value="">Person wählen …</option>'+nicht(personen,board.employees).map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('');
-  document.getElementById('edGeraetWahl').innerHTML='<option value="">Gerät wählen …</option>'+nicht(geraete,geraeteSortiert()).map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}
+  document.getElementById('edGeraetWahl').innerHTML='<option value="">Gerät wählen …</option>'+geraeteZumDazunehmen(geraete,einsatz.art==='kranvermietung').map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}
 // Tage eines Geräts wählen: alle oder einzelne (Knöpfe je Tag des Einsatzes)
 function tageZeigen(id){const box=document.querySelector(`[data-tage-von="${Number(id)}"]`),g=(einsatz.geraete||[]).find(x=>x.resource_id===Number(id));if(!box||!g)return;if(!box.hidden){box.hidden=true;return}
   const tage=[];for(let d=einsatz.start_date;d<=einsatz.end_date;d=addDays(d,1))tage.push(d);box.innerHTML=tage.map(d=>`<button type="button" class="tag-knopf" data-klick="geraetTag" data-id="${Number(id)}" data-tag="${esc(d)}" aria-pressed="${!g.tage||g.tage.includes(d)}">${esc(wochentag(d)+' '+fmt(d))}</button>`).join('');box.hidden=false}
@@ -860,7 +869,8 @@ function terminZeigen(id){const t=(board.geraete_termine||[]).find(x=>x.id===id)
   document.getElementById('tdUnter').textContent=r?r.name:'';document.getElementById('tdText').textContent=t.titel;
   document.getElementById('tdZeit').textContent=fmtSpanne(t.von,t.bis)+(t.zeit?' · ab '+t.zeit:' · ganztägig');
   document.getElementById('tdHinweis').textContent=t.uebernehmbar?'Direkt in Outlook eingetragen – belegt das Gerät an diesen Tagen. Als Kranvermietung übernommen, gehört er zum Einsatz; die Plantafel ist dann führend.'
-    :'Ein Termin einer Serie – in Outlook ändern. Übernehmen lässt sich nur ein einzelner Termin.';
+    :t.serie?'Ein Termin einer Serie – in Outlook ändern. Übernehmen lässt sich nur ein einzelner Termin.'
+    :'Direkt in Outlook eingetragen – belegt das Gerät an diesen Tagen. Als Kranvermietung übernehmen lässt sich nur ein Termin am Kran.';  // seit 1.11.65 (K-5)
   document.getElementById('tdUebernehmen').hidden=!t.uebernehmbar;terminDialog.showModal()}
 function terminUebernehmen(){const t=terminOffen;if(!t||!t.uebernehmbar)return;terminDialog.close();
   return openCreate(null,t.von,null,{art:'kranvermietung',kran_termin_id:t.id,termin:{titel:t.titel},geraete:[{resource_id:t.resource_id,tage:null}],bis:t.bis,notes:t.privat?'':t.titel})}
@@ -973,7 +983,10 @@ document.getElementById('menueKran').addEventListener('click',()=>openCreate(nul
 ['edAuftrag','edBezug','edKunde','edKolonne','edVon','edBis'].forEach(id=>document.getElementById(id).addEventListener('change',()=>{if(id==='edBezug'||id==='edKunde'){felderLesen();dialogFuellen()}pruefen()}));
 ['edStunden','edAnfahrt','edNotiz','edTitel2'].forEach(id=>document.getElementById(id).addEventListener('change',()=>pruefen()));
 document.querySelectorAll('#edStatus button').forEach(b=>b.addEventListener('click',()=>{einsatz.status=b.dataset.status;geaendert.add('status');document.querySelectorAll('#edStatus button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))}));
-document.querySelectorAll('#edArt button').forEach(b=>b.addEventListener('click',async()=>{if(einsatz.id!=null||einsatz.art===b.dataset.art)return;felderLesen();einsatz.art=b.dataset.art;einsatz.team_id=b.dataset.art==='kranvermietung'?null:(board.teams[0]?.id??null);einsatz.besetzung=b.dataset.art==='kranvermietung'?[]:null;if(einsatz.art==='kranvermietung')await kundenLaden();dialogFuellen();pruefen()}));
+document.querySelectorAll('#edArt button').forEach(b=>b.addEventListener('click',async()=>{if(einsatz.id!=null||einsatz.art===b.dataset.art)return;felderLesen();einsatz.art=b.dataset.art;einsatz.team_id=b.dataset.art==='kranvermietung'?null:(board.teams[0]?.id??null);einsatz.besetzung=b.dataset.art==='kranvermietung'?[]:null;
+  einsatz.geraete=artGeraete(einsatz.art,einsatz.geraete);geaendert.delete('besetzung');geaendert.delete('geraete');  // seit 1.11.65: N1, Kran vorauswählen
+  pruefung=null;pruefungFuer=null;  // seit 1.11.65: die Prüfung galt der vorigen Art -- bis zur neuen zeigt der Dialog die Werte des Einsatzes, nicht ihre Geräte
+  if(einsatz.art==='kranvermietung')await kundenLaden();dialogFuellen();pruefen()}));
 document.getElementById('edPersonPlus').addEventListener('click',()=>{const w=document.getElementById('edPersonWahl');w.hidden=!w.hidden;document.getElementById('edPersonPlus').setAttribute('aria-expanded',String(!w.hidden));if(!w.hidden)w.focus()});
 document.getElementById('edGeraetPlus').addEventListener('click',()=>{const w=document.getElementById('edGeraetWahl');w.hidden=!w.hidden;document.getElementById('edGeraetPlus').setAttribute('aria-expanded',String(!w.hidden));if(!w.hidden)w.focus()});
 document.getElementById('edPersonWahl').addEventListener('change',()=>{const w=document.getElementById('edPersonWahl'),id=Number(w.value);if(!id)return;weiterePersonen.push(id);einsatz.besetzung=(einsatz.besetzung||[]).concat([{employee_id:id,tage:null}]);geaendert.add('besetzung');w.hidden=true;pruefenJetzt()});

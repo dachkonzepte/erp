@@ -9,8 +9,8 @@ Testdaten wie klicktest_plantafel_tafel (Zeichnung KW 45–46), dazu die Geräte
     Sofort       Kolonne Nord gewählt und gleich gespeichert: erst geprüft, die neuen Warnungen stehen da, nichts ist gespeichert
     Ändern       Kai abwählen -> keine Warnung, „Speichern“, Rechnung mit einer Person; wieder an; „+ Person“ Ole; Tage der Pritsche: nur Di und Mi;
                  „Trotzdem planen“ speichert (Besetzung Kai, Nele, Ole; Pritsche nur 03., 04.11.)
-    Kran         Menü „Kranvermietung anlegen“: Art Kranvermietung, Kunde, keine Kolonne, „Bediener“; Kunde, Lia, „+ Gerät“ Kran -> gespeichert, Balken in
-                 der Zeile des Krans
+    Kran         Menü „Kranvermietung anlegen“: Art Kranvermietung, Kunde, keine Kolonne, „Bediener“, der Kran vorgewählt (seit 1.11.65; bis 1.11.64 über
+                 „+ Gerät“); Kunde, Lia -> gespeichert, Balken in der Zeile des Krans
     Neu          „+ Einsatz“: „Einsatz planen“, Baustelle, ohne „Einsatz löschen“; Kolonne Süd schlägt Kai, Lia, Nele und ihre Geräte vor, dann Nord Tom, Mia, Ole
                  und die Pritsche 202; Tom von Hand abgewählt, dann Süd: Mia und Ole bleiben, die Geräte schlägt Süd vor
     Maße         1440, 1280 und 412 px: kein Feld ragt aus dem Dialog; hell und dunkel als Bild; dunkel: Dialog dunkel, Hintergrund dahinter
@@ -146,8 +146,8 @@ async def pruefen(tab, seed, p):
     await tab.warte_auf_ruhe()
     await tab.js("document.getElementById('edPersonPlus').click();{const w=document.getElementById('edPersonWahl');w.value=[...w.options].find(o=>o.textContent==='Lia Lang').value;w.dispatchEvent(new Event('change'))}")
     await tab.warte_auf_ruhe()
-    await tab.js("document.getElementById('edGeraetPlus').click();{const w=document.getElementById('edGeraetWahl');w.value=[...w.options].find(o=>o.textContent==='Kran Böcker AHK 36').value;w.dispatchEvent(new Event('change'))}")
-    await tab.warte_auf_ruhe()
+    # seit 1.11.65 (K-9): der einzige Kran ist vorgewählt -- bis 1.11.64 nahm der Test ihn über „+ Gerät“ dazu
+    p.pruefe("Kranvermietung: der Kran ist vorgewählt", await tab.js(GERAETE_GEWAEHLT), ["Kran Böcker AHK 36"])
     await tab.bild("dialog_kran_1440_hell")
     await tab.warte_auf_neu_geladene_liste("void einsatzSpeichern()", "#planner")
     await tab.warten("!document.getElementById('einsatzDialog').open", 10)

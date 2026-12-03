@@ -3810,7 +3810,8 @@ class PlanningSlotCreate(BaseModel):
             if self.team_id is not None:
                 raise ValueError("Eine Kranvermietung hat keine Kolonne; Bediener bitte einzeln wählen.")
             if not self.geraete:
-                raise ValueError("Eine Kranvermietung braucht den Kran: bitte mindestens ein Gerät wählen.")
+                # seit 1.11.65 derselbe Satz wie app/planning.py::KRAN_FEHLT (ob ein Kran dabei ist, prüft dort _kran_dabei())
+                raise ValueError("Eine Kranvermietung braucht einen Kran: bitte einen Kran wählen (ein Gerät mit „Kran“ im Gerätetyp).")
             return self
         if self.order_id is None or self.customer_id is not None or self.property_id is not None or self.titel is not None:
             raise ValueError("Ein Einsatz auf der Baustelle braucht einen Auftrag.")

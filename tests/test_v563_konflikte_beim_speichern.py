@@ -40,7 +40,8 @@ def _kolonne(db, nummer, personen=(), geraete=()):
 
 
 def _kran(db):
-    return create_resource(OperationalResourceCreate(resource_number="K-1", resource_type="Maschine", name="Kran 30 m", identifier="K1"), db)
+    # seit 1.11.65 Gerätetyp „Kran“ (bis 1.11.64 „Maschine“): eine Kranvermietung braucht einen Kran (K-5)
+    return create_resource(OperationalResourceCreate(resource_number="K-1", resource_type="Kran", name="Kran 30 m", identifier="K1"), db)
 
 
 def _body(order, team, start=MONTAG, ende=None, **mehr):

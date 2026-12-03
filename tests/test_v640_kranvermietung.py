@@ -37,7 +37,7 @@ def welt(threaded_db_session, router_test_client):
     db = threaded_db_session
     tom = _person(db, "M-1", "Tom")
     kunde = create_customer(CustomerCreate(last_name="Kranmieter"), db)
-    return {"db": db, "client": router_test_client(db, planning_router), "tom": tom, "kunde": kunde, "kran": _geraet(db, "K-1", "Kran 30 m"),
+    return {"db": db, "client": router_test_client(db, planning_router), "tom": tom, "kunde": kunde, "kran": _geraet(db, "K-1", "Kran 30 m", typ="Kran"),
             "nord": _kolonne(db, "N", [tom]), "a": setup_order(db, "1")}
 
 

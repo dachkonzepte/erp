@@ -32,8 +32,9 @@ VORHER = "e4b1c9d27a35"
 PG_URL = os.getenv("ERP_TEST_POSTGRES_URL")
 
 
-def _geraet(db, nummer, name, aktiv=True):
-    r = create_resource(OperationalResourceCreate(resource_number=nummer, resource_type="Maschine", name=name, identifier=nummer), db)
+def _geraet(db, nummer, name, aktiv=True, typ="Maschine"):
+    """typ="Kran" seit 1.11.65: eine Kranvermietung braucht einen Kran (K-5) -- ein Gerät mit „Kran“ im Gerätetyp (K-4)."""
+    r = create_resource(OperationalResourceCreate(resource_number=nummer, resource_type=typ, name=name, identifier=nummer), db)
     if not aktiv:
         db.get(OperationalResource, r.id).active = False
         db.commit()

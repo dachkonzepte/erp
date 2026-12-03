@@ -66,7 +66,7 @@ def welt(threaded_db_session, router_test_client):
     db = threaded_db_session
     tom, mia, kai = _person(db, "M-1", "Tom"), _person(db, "M-2", "Mia"), _person(db, "M-3", "Kai")
     alt = _person(db, "M-9", "Alt", aktiv=False)
-    pritsche, kran = _geraet(db, "F-1", "Pritsche"), _geraet(db, "K-1", "Kran")
+    pritsche, kran = _geraet(db, "F-1", "Pritsche"), _geraet(db, "K-1", "Kran", typ="Kran")  # seit 1.11.65 ein Kran (K-5)
     nord = create_team(TeamCreate(team_number="N", name="Nord", employees=[TeamEmployeeInput(employee_id=tom.id, role="Monteur"),
                                                                            TeamEmployeeInput(employee_id=mia.id, role="Monteur")],
                                   resources=[TeamResourceInput(resource_id=pritsche, role="Standard")]), db)

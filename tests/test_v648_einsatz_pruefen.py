@@ -32,7 +32,7 @@ def welt(threaded_db_session, router_test_client):
     db = threaded_db_session
     kai, nele, lia = _person(db, "M-1", "Kai"), _person(db, "M-2", "Nele"), _person(db, "M-3", "Lia")
     sued = _kolonne(db, "Süd", [kai, lia, nele])
-    kran, pritsche = _geraet(db, "K-1", "Kran"), _geraet(db, "F-1", "Pritsche")
+    kran, pritsche = _geraet(db, "K-1", "Kran", typ="Kran"), _geraet(db, "F-1", "Pritsche")  # seit 1.11.65 ein Kran (K-5)
     kunde = Customer(name="Familie Sommer", last_name="Sommer")
     db.add(kunde)
     db.commit()

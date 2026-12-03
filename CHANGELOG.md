@@ -4,6 +4,21 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.65 – Plantafel: Kran vorauswählen, der Wechsel der Art ohne die Geräte der Kolonne
+
+Eine Kranvermietung braucht jetzt einen Kran -- ein aktives Gerät mit „Kran“ im Gerätetyp, wie das Zeichen auf der Tafel (Entscheidungen des Betriebs K-4 und
+K-5 vom 30.11.2026, erster Schritt nach K-9). Der Dialog „Kranvermietung anlegen“ wählt den Kran vor, wenn es genau einen gibt; bei mehreren keinen, die Krane
+stehen dann oben in „+ Gerät“. Bis 1.11.64 begann die Kranvermietung ohne Gerät, nach der Wahl des Kunden kam „… bitte mindestens ein Gerät wählen.“ -- und wer
+im Dialog von Baustelle auf Kranvermietung wechselte, behielt die Geräte der Kolonne: eine Kranvermietung mit einer Pritsche und ohne Kran ließ sich speichern
+und stand in keinem Kran-Kalender (N1 aus dem Befund). Jetzt bleiben beim Wechsel nur Krane, zurück auf Baustelle schlägt die Kolonne wieder ihre Geräte vor,
+und der Dialog zeigt gleich nach dem Wechsel nicht mehr die Geräte der vorigen Prüfung.
+
+Der Server prüft beim Anlegen -- über den Dialog, „Tag setzen“ und die Übernahme eines Termins --, ob unter den Geräten ein Kran ist, sonst 422 „Eine
+Kranvermietung braucht einen Kran: bitte einen Kran wählen (ein Gerät mit „Kran“ im Gerätetyp).“ Ändern bleibt ohne diese Prüfung (wie seit 1.9.263), eine
+bestehende Kranvermietung ohne Kran bleibt, wie sie ist. Einen Termin im Kalender eines Geräts, das kein Kran ist, bietet die Tafel nicht mehr zur Übernahme an.
+Vor dem Einspielen: der Kran des Betriebs muss „Kran“ im Gerätetyp tragen (auf der Tafel am Kran-Zeichen zu erkennen) -- sonst lässt sich keine Kranvermietung
+mehr anlegen.
+
 ## 1.11.64 – NAS-Sicherung, N-2: „nicht abgeholt“ nur nach der nächtlichen Sicherung
 
 Korrektur zu 1.11.62 nach der Prüfung durch den Betrieb: `update.sh` ruft `/home/tobias/backup.sh` auch tagsüber auf. Mit Status zählte jede solche Sicherung

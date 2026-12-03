@@ -1346,7 +1346,10 @@ wurden. Bitte in jeder neuen Sitzung beachten, nicht neu lernen müssen:
   Seit 1.9.240 (Stufe 6, R3b) hat ein Einsatz eine Art (`PlanningSlot.art`,
   `EINSATZ_ARTEN`): „baustelle“ oder „kranvermietung“ -- an einem Auftrag oder mit Kunde (Projekt und Auftrag „Kranvermietung nach Aufwand“ über
   `app/quick_service_orders.py::auftrag_nach_aufwand(commit=False)`, in der Transaktion des Einsatzes), ohne Kolonne, mit mindestens einem Gerät, Bediener
-  = Besetzung (`tests/test_v640_kranvermietung.py`). Seit 1.9.241 steht ein Einsatz mit einem Gerät mit Postfach im Kalender des Geräts
+  = Besetzung (`tests/test_v640_kranvermietung.py`); seit 1.11.65 (K-4, K-5) muss beim Anlegen ein Kran darunter sein -- aktives Gerät mit „kran“ im
+  Gerätetyp (`ist_kran()`), sonst 422 `KRAN_FEHLT`, Ändern ohne diese Prüfung --, der Dialog wählt den einzigen Kran vor, der Wechsel der Art behält nur
+  Krane bzw. lässt die Kolonne vorschlagen (N1), ein Termin an einem Gerät ohne Kran ist nicht übernehmbar (`tests/test_v853_kran_vorauswahl.py`, Klicktest
+  `klicktest_kran_vorauswahl.py`). Seit 1.9.241 steht ein Einsatz mit einem Gerät mit Postfach im Kalender des Geräts
   (`app/kran_kalender.py`, `CalendarEvent.planning_slot_id`, je Folge von Tagen ein ganztägiger Termin): die Plantafel ist führend -- der Abgleich
   überschreibt Änderungen aus Outlook und legt Gelöschtes neu an, der Büro-Kalender ändert ihn nicht (409); ein Termin direkt in Outlook bleibt Termin am
   Kran und wird über `POST /api/planning/kran-termine/{id}/kranvermietung` eine Kranvermietung (`tests/test_v641_kran_kalender.py`). `Team`/`TeamEmployee` ist eine dauerhafte, zeitlose n:m-Mitgliedschaft;

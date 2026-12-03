@@ -2879,3 +2879,100 @@ Gebaut wird nach dem NAS (N-1b hat Vorrang). Befund mit den Fragen im Archiv der
 - K-8: hinnehmen -- im Büro-Kalender steht eine Kranvermietung mit eingetragenem Bediener zweimal (Kran und Person).
 - K-9: Reihenfolge -- erst „Kran vorauswählen“ und N1 (Wechsel der Art behält die Geräte der Kolonne), dann W1 Variante A (mit N2 Termin bis 00:00 und N3
   Übernahme mit Uhrzeit), dann W2 (Kalender der Person).
+
+## Kran vorauswählen und N1 (1.11.65, erster Schritt von K-9)
+
+Auftrag vom 03.12.2026: „Kran vorauswählen + N1 (der Wechsel der Art behält die Geräte der Kolonne) als eigene kleine Version, mit Befund, Tests, Gegenprobe
+und Bericht.“ Grundlage: Befund Kran-Kalender (W1.3, N1) und die Entscheidungen K-4, K-5, K-9 vom 30.11.2026 (oben).
+
+### Befund vor 1.11.65 (Stand be5627fb, nur gelesen)
+
+- **Wer legt eine Kranvermietung an?** Jeder Weg geht über `app/planning.py::_create_slot()`: `POST /api/planning/slots`, `POST /api/planning/slots/pruefen`
+  (derselbe Weg, danach rollback), die Übernahme eines Termins am Gerät (`kran_termin_uebernehmen()`, `kran_termin_pruefen()`) und „Tag setzen“, wenn es einen
+  neuen Einsatz anlegt (`app/tag_aktionen.py::tag_setzen()`, Art aus `_kran_pruefen()`). „Rückgängig“ legt keinen Einsatz neu an. Die Art ist ab dem Anlegen
+  fest (der Wechsel im Dialog nur bei einem neuen Einsatz, `einsatz.id!=null` kehrt zurück).
+- **Was geprüft wurde:** nur „mindestens ein Gerät“ -- im Schema (`PlanningSlotCreate`) und in `_create_slot()` (`KRAN_OHNE_GERAET`), nicht, ob es ein Kran
+  ist. Ändern prüft seit 1.9.263 nichts davon (der Kran darf weg, solange ein Bediener bleibt).
+- **Der Dialog wählte kein Gerät vor:** `openCreate()` mit Art Kranvermietung über das Menü -> `geraete: null` -> „Kein Gerät.“; nach der Wahl des Kunden lehnte
+  die Prüfung ab („… bitte mindestens ein Gerät wählen.“ als Liste der Schemaprüfung).
+- **N1 bestätigt:** nach jeder Prüfung setzt `pruefenJetzt()` `einsatz.geraete` ausdrücklich aus `p.geraete` -- bei einem neuen Einsatz mit Kolonne also die
+  Geräte der Kolonne. Der Wechsel der Art (`#edArt`, planning.html) leerte Kolonne und Besetzung, nicht die Geräte: eine Kranvermietung mit der Pritsche
+  der Kolonne und ohne Kran ließ sich speichern und stand in keinem Kran-Kalender. Zusätzlich zeichnete der Dialog nach dem Wechsel bis zur neuen Prüfung
+  (200 ms) die Geräte der alten Prüfung (`pruefung` blieb stehen).
+- **Termine am Gerät:** jeder Einzeltermin im Kalender eines Geräts mit Postfach galt als übernehmbar (`geraete_termine()`: `uebernehmbar = modell is
+  CalendarEvent`), auch an einem Gerät, das kein Kran ist.
+- **Testdaten:** der Kran der Tests und Klicktests war oft ein Gerät vom Typ „Maschine“ (`tests/test_v563_konflikte_beim_speichern.py::_kran`,
+  `tests/test_v634_geraete_je_einsatz.py::_geraet`, Testdaten von `klicktest_plantafel_tafel.py`) -- mit K-5 legten sie keine Kranvermietung mehr an.
+- **Bestand:** seit 1.9.240 kann es Kranvermietungen ohne Kran geben (über N1 oder mit „+ Gerät“). Die Prüfung gilt nur beim Anlegen; sie bleiben, wie sie sind.
+
+### Umsetzung 1.11.65
+
+- **Server:** `KRAN_FEHLT` ersetzt `KRAN_OHNE_GERAET`: „Eine Kranvermietung braucht einen Kran: bitte einen Kran wählen (ein Gerät mit „Kran“ im
+  Gerätetyp).“ `_create_slot()` prüft bei einer Kranvermietung erst die Geräte wie bisher (`_geraete_pruefen()`: bekannt, aktiv), dann `_kran_dabei()`: unter
+  ihnen ein Gerät mit `ist_kran()`, sonst `GeraeteUngueltig` (422). Das Schema nennt ohne Gerät denselben Satz. Ändern bleibt ohne diese Prüfung.
+- **Termin am Gerät:** `_kran_termin()` lehnt einen Termin an einem Gerät ohne Kran ab (`KranTerminUngueltig`, 409, `KRAN_TERMIN_KEIN_KRAN`);
+  `geraete_termine()` setzt `uebernehmbar` nur am Kran und sagt mit `serie`, ob es ein Termin einer Serie ist. Die Tafel nennt im title eines Termins an einem
+  anderen Gerät keinen Grund mehr, der Hinweis beim Klick sagt „Als Kranvermietung übernehmen lässt sich nur ein Termin am Kran.“
+- **Dialog** (planning.html): `kranVorauswahl(liste)` -- von den gewählten Geräten bleiben die Krane (`r.kran` vom Server, wie das Zeichen); bleibt keiner,
+  ist bei genau einem aktiven Kran dieser vorgewählt, bei mehreren keiner. `openCreate()` nimmt sie für eine neue Kranvermietung (Menü, freie Zelle; nicht für
+  die Übernahme eines Termins -- dort gilt das Gerät des Termins, gesperrt). Der Wechsel der Art setzt die Geräte über `artGeraete()`: Kranvermietung ->
+  `kranVorauswahl()`, Baustelle -> `null` (die Kolonne schlägt ihre Geräte vor, wie beim Öffnen), verwirft die Prüfung der vorigen Art (`pruefung=null`) und
+  nimmt „von Hand geändert“ für Besetzung und Geräte zurück. „+ Gerät“ bietet bei einer Kranvermietung die Krane zuerst an (`geraeteZumDazunehmen()`).
+
+### Festlegungen 1.11.65 (Bitte bestätigen)
+
+1. Ein Kran ist ein aktives Gerät mit „kran“ im Gerätetyp (K-4, `ist_kran()`); der Name zählt nicht.
+2. Beim Anlegen einer Kranvermietung (Dialog, Prüfen, „Tag setzen“, Übernahme eines Termins) muss unter den Geräten ein Kran sein, sonst 422 mit `KRAN_FEHLT`;
+   ohne Gerät nennt das Schema denselben Satz (K-5).
+3. Ändern einer Kranvermietung bleibt ohne diese Prüfung (wie seit 1.9.263).
+4. Ein Termin im Kalender eines Geräts ohne Kran lässt sich nicht als Kranvermietung übernehmen (409 `KRAN_TERMIN_KEIN_KRAN`; Tafel ohne „Als Kranvermietung
+   übernehmen …“, Hinweis beim Klick).
+5. Dialog bei Art Kranvermietung: von den gewählten Geräten bleiben nur Krane; ist danach keiner gewählt, ist bei genau einem aktiven Kran dieser vorgewählt, bei
+   mehreren keiner.
+6. „+ Gerät“ bietet bei einer Kranvermietung die Krane zuerst an, danach die übrigen Geräte, je nach Namen.
+7. Wechsel zurück auf Baustelle: keine Geräte von Hand, die erste Kolonne schlägt ihre Geräte vor (wie beim Öffnen).
+8. Der Wechsel der Art verwirft die Prüfung der vorigen Art; bis zur neuen zeigt der Dialog die Geräte des Einsatzes.
+9. Die Übernahme eines Termins behält das Gerät des Termins (keine Vorauswahl).
+
+### Tests und Prüfung 1.11.65
+
+- Neu `tests/test_v853_kran_vorauswahl.py` (17 Tests): Gerätetyp Kran, Autokran, „LKW mit Ladekran“ ja, Maschine und Fahrzeug nein (je ohne Projekt, Auftrag,
+  Einsatz); Kran mit weiterem Gerät; Prüfen; ohne Gerät derselbe Satz in Schema und Server; inaktiver Kran; Ändern ohne Kran; „Tag setzen“ neu nur mit Kran;
+  Termin an einem Gerät ohne Kran (409, `uebernehmbar`, `serie`); in node `kranVorauswahl()`, `artGeraete()`, `geraeteZumDazunehmen()`.
+- Neu `scripts/klicktest_kran_vorauswahl.py` (21 Prüfungen): Menü mit einem Kran (vorgewählt, „+ Gerät“ ohne ihn, gespeichert); N1 Süd (Pritsche 204 und
+  Kran) -> Kranvermietung nur der Kran, auch gleich nach dem Wechsel; zurück auf Baustelle Kolonne Nord mit ihrer Pritsche; wieder Kranvermietung -> der Kran;
+  zwei Krane (keiner vorgewählt, beide oben, ohne Gerät die Meldung des Schemas, nur die Pritsche die Meldung des Servers, mit dem Autokran gespeichert); freie
+  Zelle des Autokrans -> Kranvermietung behält ihn; dunkel; keine JS-Fehler.
+- **Angepasste Erwartungen und Aufbau:**
+  - `klicktest_plantafel_dialog.py`, Schritt „Kranvermietung anlegen“: alt nahm der Test den Kran über „+ Gerät“ dazu, neu prüft er „der Kran ist vorgewählt“.
+  - Aufbau: der Kran heißt in den Tests vom Typ „Kran“ statt „Maschine“ -- `tests/test_v563_konflikte_beim_speichern.py::_kran` (auch für v579, v641, v651),
+    `tests/test_v634_geraete_je_einsatz.py::_geraet(typ=…)` mit `typ="Kran"` in v640, v647, v648, v660; Testdaten von `klicktest_plantafel_tafel.py`
+    (auch für die Klicktests, die sie übernehmen). Keine Erwartung geändert.
+- Im ersten Lauf vor dem Commit war `test_v754_reihenfolge.py::test_jede_folge_hat_ein_order_by` rot: `_kran_dabei()` las die Geräte über `any()` aus
+  der Abfrage (eine Folge ohne `order_by`). Jetzt eine Menge wie in `geraete_termine()`; Gegenproben 1 und 2 danach noch einmal, weiter rot.
+- Die Meldung ohne Gerät steht im Dialog als „Fehler: Bitte die Eingabe prüfen – Eine Kranvermietung braucht einen Kran: … Gerätetyp)..“ -- mit zwei Punkten:
+  `fehlerText()` hängt an die Liste der Schemaprüfung einen Punkt an, auch wenn der Satz schon mit einem endet. So schon vor 1.11.65 (alter Satz), nicht
+  geändert (Nebenbefund).
+
+### Gegenproben 1.11.65
+
+Je Festlegung `gegenprobe_11165.py` (außerhalb des Repos): Stelle mit Marker `GEGENPROBE` ausgehebelt, Tests laufen lassen, Datei danach
+byte-gleich zurück (SHA-256 geprüft), am Ende kein Marker unter `app/`.
+
+| Nr. | ausgehebelt | Ergebnis |
+|---|---|---|
+| 1 | `ist_kran()` zählt auch den Namen | rot: `test_kran_am_geraetetyp[Maschine]`, `[Fahrzeug]` (Gerät „Kran 2“) |
+| 2 | `_create_slot()` ohne `_kran_dabei()` | rot: `test_kran_am_geraetetyp[Maschine]`, `[Fahrzeug]`, `test_pruefen_lehnt_ebenso_ab`, `test_tag_setzen_neue_kranvermietung_nur_mit_kran` |
+| 2 (Schema) | das Schema mit dem alten Satz | rot: `test_ohne_geraet_derselbe_satz_im_schema_und_im_server` |
+| 3 | `_geraete_setzen()` prüft beim Ändern auf einen Kran | rot: `test_aendern_ohne_kran_bleibt_erlaubt` |
+| 4 (Server) | `_kran_termin()` ohne Prüfung auf einen Kran | rot: `test_termin_am_geraet_ohne_kran_nicht_uebernehmbar` |
+| 4 (Tafel) | `uebernehmbar` für jeden Einzeltermin | rot: `test_termin_am_geraet_ohne_kran_nicht_uebernehmbar` |
+| 5 | `kranVorauswahl()` lässt alle gewählten Geräte stehen | rot: vier node-Tests (eins vorgewählt, mehrere, ohne Kran, Wechsel der Art) |
+| 5 (mehrere) | bei mehreren Kranen der erste vorgewählt | rot: `test_mehrere_krane_keiner_vorgewaehlt_ein_gewaehlter_bleibt` |
+| 6 | „+ Gerät“ nur nach Namen | rot: `test_plus_geraet_krane_zuerst` |
+| 7 | zurück auf Baustelle behält die Geräte | rot: `test_wechsel_der_art` |
+| 8 | Wechsel der Art ohne `pruefung=null` | rot: `klicktest_kran_vorauswahl` 19 von 21 -- gleich nach dem Wechsel Kran und Pritsche 204 bzw. der Kran von eben |
+| 9 | -- | keine Gegenprobe möglich: solange nur Termine am Kran übernehmbar sind (Nr. 4), behält auch die Vorauswahl das Gerät des Termins -- ohne Wirkung zu prüfen |
+
+Dazu: „aktiv“ in Nr. 1 prüft schon die Regel für jedes Gerät (`_geraete_pruefen()`, „nicht aktiv“ seit 1.9.234) -- `test_ein_inaktiver_kran_zaehlt_nicht` hält sie
+fest, eine eigene Gegenprobe am neuen Code gibt es dafür nicht.
