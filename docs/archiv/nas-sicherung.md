@@ -1,13 +1,14 @@
 # NAS-Sicherung (Bauplan NAS, ab 28.11.2026; Runde N-1b ab 1.11.59)
 
 Das NAS des Betriebs (UGOS) holt die Sicherungen des Servers ab: täglich um 05:30 Berlin meldet es sich als `nasbackup` mit Passwort per SSH an und
-liest mit rsync `/home/tobias/backups` (dort legt `backup.sh` um 02:00 UTC Datenbank, `erp-data` und Plantafel ab, 14 Tage). Der Bauplan „NAS-Sicherung
+liest mit rsync `/home/tobias/backups` (dort legt `backup.sh` um 02:00 UTC Datenbank und `erp-data` ab, bis 1.11.61 auch die Plantafel, 14 Tage). Der Bauplan „NAS-Sicherung
 absichern und überwachen“ liegt in Fassungen im Archiv der Berichte (`C:\DACHKONZEPTE-ERP\Archiv\berichte\`): Fassung 1 (28.11.2026), Fassung 2
-(29.11.2026), Fassung 3 (01.12.2026, nur die Änderungen gegenüber Fassung 2; bestätigt am 01.12.2026, seitdem im Archiv der Berichte) -- Fassung 2 liegt
-noch in `bildgrundlage/`. Frühere Notizen (W3, Antworten NAS-1 bis NAS-10): Archiv „Webseite und Kundenportal“, „Server-Schritte S2-0 und Antworten zu
+(29.11.2026), Fassung 3 (01.12.2026, nur die Änderungen gegenüber Fassung 2; bestätigt am 01.12.2026, seitdem im Archiv der Berichte) -- Fassung 2 seit
+03.12.2026 ebenfalls dort. Frühere Notizen (W3, Antworten NAS-1 bis NAS-10): Archiv „Webseite und Kundenportal“, „Server-Schritte S2-0 und Antworten zu
 1.11.54 und zum Bauplan NAS“.
 
-Runden: N-1a Beobachtung (erledigt), N-1b Regeln (am Server 01.12.2026, geplanter Lauf offen), N-2 Überwachung (ab 1.11.60) (Status von `backup.sh` und der Abholung, Warnung auf „Start“, Mail),
+Runden: N-1a Beobachtung (erledigt), N-1b Regeln (am Server 01.12.2026, geplanter Lauf am 03.12.2026 in Ordnung), N-2 Überwachung (ab 1.11.60, am Server
+03.12.2026, geplanter Lauf offen) (Status von `backup.sh` und der Abholung, Warnung auf „Start“, Mail),
 N-3 Verschlüsselung und Frist auf dem NAS, N-4 Herkunft (feste Adresse).
 
 ## Ergebnis der Beobachtung N-1a (Betreiberangabe 01.12.2026)
@@ -561,3 +562,44 @@ Gegenprobe als 1.11.64, die Server-Schritte N-2 angepasst (Zeitplanzeile).
 
 Ohne eigene Gegenprobe: 5 (Zeitplanzeile) -- eine Einstellung am Server, geprüft in den Server-Schritten (grep und diff, am nächsten Morgen „art“:
 „zeitplan“ im Status).
+
+## Einspielen von N-2 (Betreiberangabe 03.12.2026)
+
+N-2 (1.11.60 bis 1.11.64) am 03.12.2026 eingespielt, Schritte 1–9 der Server-Schritte auf be5627fb; Festlegungen 1.11.64-1 bis -5 bestätigt. Schritt 10
+(geplanter Lauf am 04.12.2026) folgt. NAS-17: ja, jetzt -- Fassung 2 des Bauplans und die Server-Schritte N-1a liegen seit 03.12.2026 im Archiv der
+Berichte, `bildgrundlage/backup_server.sh` ist gelöscht (die Fassung auf dem Server ist seit 1.11.61 `scripts/server/backup.sh`).
+
+- **N-1b, Schritt 10:** der geplante Lauf am 02.12. um 05:30 Uhr scheiterte einmal mit „unauthorized“ -- der Planer im NAS nutzte noch das alte Passwort,
+  „Jetzt sichern“ am 01.12. lief schon mit dem neuen. Am 03.12. um 05:30 Uhr ohne Eingriff in Ordnung (Accepted password, `-svtre`, rc=0). `backup.log` und
+  `/root/nasbackup-schluessel-entfernt` gelöscht.
+- `update.sh` c28f1e2d -> be5627fb mit den erwarteten „!!!“-Meldungen, alle Prüfsummen gleich; rsync 3.5.2 mit `--confine-root`.
+- Proben (Schritt 3a–3c): viermal abgelehnt (außerhalb `/home/`, außerhalb `/etc/`, Option `--confine-root=/`, ohne „r“); „/“ 1 und rc=0, 141 = 141 und rc=0,
+  `/home/` rc=12, Kopie gleich, Status in Ordnung (`.sperre` und `status.json`); Ordnerauswahl mit Freigabe in Ordnung, ohne rc=12.
+- Nach 3c versehentlich den Rückweg R3 ausgeführt (ForceCommand von 1.11.59); der von 1.11.60 ist danach wieder installiert (Prüfsumme `caa0d57d…`, Probe
+  `/etc/` -> „abgelehnt grund=ausserhalb“).
+- sshd: im Vergleich nur `pubkeyauthentication no` und `authorizedkeysfile none`; neue Sitzung in Ordnung.
+- `backup.sh` installiert (`9f603da1…`), Lauf von Hand rc=0, Status `art` „hand“, `zeitplan` null; Zeitplanzeile mit `--zeitplan`.
+- „Jetzt sichern“: Auflistung von „/“ und Abholung `-svtre` aus `/home/tobias/backups/`, beide rc=0, Status in Ordnung.
+- Prüfung der Anmeldungen: Kennung `sshd-session`; Status ohne Fehler, 0 Fehlversuche, 0 Ablehnungen; Timer zur fünften Minute. Mail-Timer: 0 Gründe.
+- „Start“ zeigte „Für die Mail zur Sicherung fehlt eine Adresse“: das Konto „Admin“ hat keine Mitarbeiterkarte; der Betrieb hat die E-Mail auf der Karte
+  des anderen Admin-Kontos eingetragen, der Hinweis ist weg (so gebaut: der Hinweis steht nur, solange kein aktives Admin-Konto eine Adresse hat).
+- `pruefe_einheiten.py`: Einheiten und Dateien wie im Repo, rc=0. Home: `o-rwx` auch auf die neuen Sicherungskopien, `nasbackup` liest außerhalb von
+  `backups` 0 Einträge.
+
+**Merkposten für den Betrieb:** nach jedem Wechsel des Passworts von `nasbackup` den nächsten geplanten Lauf prüfen -- der Planer im NAS übernimmt das neue
+Passwort nicht mit „Passwort bestätigen“ oder „Jetzt sichern“ (02.12.2026). Seit N-2 meldet „Start“ eine ausgebliebene Abholung sechs Stunden nach dem Ende
+der nächtlichen Sicherung, die Mail kommt mit dem nächsten Lauf des Mail-Timers (zur zehnten Minute jeder Stunde).
+
+**Für künftige Server-Schritte** (Hinweise des Betriebs vom 03.12.2026):
+
+- `ls -1 /home/tobias/backups | tail -n 3` zeigt alphabetisch die Dateien der Plantafel (bis sie nach 14 Tagen wegfallen) -- die jüngsten zeigt
+  `ls -1t … | head -n 3`.
+- `journalctl -u erp-sicherung … | tail -n 3` zeigt nur die Zeilen von systemd -- die Zeile des ERP findet `… | grep 'Sicherung geprüft'`. Schritt 10 von
+  N-2 steht deshalb korrigiert in `bildgrundlage/server_schritte_n2_abschluss_be5627fb.txt`.
+
+**Aufräumen unter `/home/tobias`** (Vorgabe 03.12.2026, ausgeführt nach Schritt 10 von N-2): alle Sicherungskopien aus den Server-Schritten -- N-1a, N-1b,
+N-2 (`…vor-1.11.59/60/61/64`, `sshd-T-*`, `crontab.*`, `rechte-home.vor-n1b`) und aus früheren Schritten (`crontab.vor-1.11.49` aus S2-0,
+`erp.service.vor-1.11.22` aus S6b, `update.sh.vor-p1` aus P1, `update.sh.vor-1.11.26` aus S11, `kunde.dachkonzepte.gmbh.conf.vor-1.11.47` und
+`wartung.html.vor-1.11.47`). Befehl mit fester Liste (kein Muster) in derselben Datei; was danach noch nach einer Sicherungskopie aussieht, wird nur genannt.
+Außerhalb von `/home/tobias` liegen aus der Zeit vor der Regel vom 28.11.2026 `/root/kunde.dachkonzepte.gmbh.conf.vor-p2b`, `…vor-1.11.40` und neben der
+`pg_hba.conf` deren `…vor-p1` -- nicht Teil der Liste.
