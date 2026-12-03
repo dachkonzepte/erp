@@ -18,7 +18,7 @@ from sqlalchemy import create_engine, func, select, text
 from app.invoices import effort_only
 from app.main import create_customer
 from app.models import Order, PlanningSlot, Project, Property, Quote
-from app.planning import BesetzungUngueltig, GeraeteUngueltig, create_slot, list_todays_assignments_for_employee, update_slot
+from app.planning import KRAN_FEHLT, BesetzungUngueltig, GeraeteUngueltig, create_slot, list_todays_assignments_for_employee, update_slot
 from app.routers.planning import router as planning_router
 from app.schemas import CustomerCreate, PlanningSlotCreate
 from tests.test_v090_planning_board import setup_order
@@ -196,8 +196,11 @@ def test_aendern_einer_kranvermietung(welt):
     # Gegenprobe 240_5b (erst grün): mit dem Kran in derselben Anfrage fällt kein Gerät weg -- abgelehnt wird allein wegen der Kolonne
     r = client.put(url, json={"team_id": welt["nord"].id, "geraete": [{"resource_id": welt["kran"]}]})
     assert r.status_code == 422 and "keine Kolonne" in r.json()["detail"], r.text
-    # seit 1.9.263 (Antwort 4): die Kranvermietung braucht ihr Gerät nur beim Anlegen -- mit Bediener darf der Kran weg (bis 1.9.262: 422 „der Kran bleibt“)
-    assert client.put(url, json={"geraete": []}).status_code == 200
+    # seit 1.11.66 (K-5 auch beim Ändern, Antwort 1 vom 03.12.2026): der Kran bleibt, auch mit Bediener -- 422, nichts geändert (1.9.263–1.11.65: mit
+    # Bediener durfte der Kran weg, bis 1.9.262 422 „der Kran bleibt“)
+    r = client.put(url, json={"geraete": []})
+    assert r.status_code == 422 and r.json()["detail"] == KRAN_FEHLT, r.text
+    assert _geraete(db, e["id"]) == [(welt["kran"], None)]
     assert client.put(url, json={"geraete": [{"resource_id": welt["kran"]}]}).status_code == 200
     r = client.put(url, json={"employee_ids": []})  # ohne Bediener geht
     assert r.status_code == 200 and r.json()["employees"] == [], r.text
@@ -212,6 +215,7 @@ def test_aendern_einer_kranvermietung(welt):
     assert (db.get(PlanningSlot, e["id"]).start_date, db.get(PlanningSlot, e["id"]).end_date) == (MONTAG + timedelta(days=8), MONTAG + timedelta(days=8))
     r = client.put(url, json={"geraete": []})
     assert r.status_code == 409 and r.json()["rueckfrage"]["art"] == "einsatz_leer", r.text
+    assert r.json()["rueckfrage"]["optionen"] == ["loeschen"], r.text  # seit 1.11.66: ohne Kran nur löschen (bis 1.11.65 auch „behalten“)
     assert _geraete(db, e["id"]) == [(welt["kran"], None)]
 
 

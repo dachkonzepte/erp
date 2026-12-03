@@ -1347,9 +1347,11 @@ wurden. Bitte in jeder neuen Sitzung beachten, nicht neu lernen müssen:
   `EINSATZ_ARTEN`): „baustelle“ oder „kranvermietung“ -- an einem Auftrag oder mit Kunde (Projekt und Auftrag „Kranvermietung nach Aufwand“ über
   `app/quick_service_orders.py::auftrag_nach_aufwand(commit=False)`, in der Transaktion des Einsatzes), ohne Kolonne, mit mindestens einem Gerät, Bediener
   = Besetzung (`tests/test_v640_kranvermietung.py`); seit 1.11.65 (K-4, K-5) muss beim Anlegen ein Kran darunter sein -- aktives Gerät mit „kran“ im
-  Gerätetyp (`ist_kran()`), sonst 422 `KRAN_FEHLT`, Ändern ohne diese Prüfung --, der Dialog wählt den einzigen Kran vor, der Wechsel der Art behält nur
-  Krane bzw. lässt die Kolonne vorschlagen (N1), ein Termin an einem Gerät ohne Kran ist nicht übernehmbar (`tests/test_v853_kran_vorauswahl.py`, Klicktest
-  `klicktest_kran_vorauswahl.py`). Seit 1.9.241 steht ein Einsatz mit einem Gerät mit Postfach im Kalender des Geräts
+  Gerätetyp (`ist_kran()`), sonst 422 `KRAN_FEHLT`; seit 1.11.66 auch nach jeder Änderung (`_kran_am_einsatz()` in `_update_slot()`: Dialog, Prüfen,
+  Tag-Aktionen, Rückgängig; ein Kran am Einsatz zählt auch inaktiv; wird sie leer, fragt die Rückfrage nur „Löschen“, `EinsatzWirdLeer.optionen`;
+  `tests/test_v854_kran_beim_aendern.py`) --, der Dialog wählt den einzigen Kran vor, der Wechsel der Art behält nur
+  Krane bzw. lässt die Kolonne vorschlagen (N1), ein neuer Dialog beginnt ohne Kunden (seit 1.11.66), ein Termin an einem Gerät ohne Kran ist nicht
+  übernehmbar (`tests/test_v853_kran_vorauswahl.py`, Klicktest `klicktest_kran_vorauswahl.py`). Seit 1.9.241 steht ein Einsatz mit einem Gerät mit Postfach im Kalender des Geräts
   (`app/kran_kalender.py`, `CalendarEvent.planning_slot_id`, je Folge von Tagen ein ganztägiger Termin): die Plantafel ist führend -- der Abgleich
   überschreibt Änderungen aus Outlook und legt Gelöschtes neu an, der Büro-Kalender ändert ihn nicht (409); ein Termin direkt in Outlook bleibt Termin am
   Kran und wird über `POST /api/planning/kran-termine/{id}/kranvermietung` eine Kranvermietung (`tests/test_v641_kran_kalender.py`). `Team`/`TeamEmployee` ist eine dauerhafte, zeitlose n:m-Mitgliedschaft;
@@ -1708,7 +1710,9 @@ Herleitung in der jeweils verlinkten Archivdatei, nicht hier dupliziert.
   Formular), seit 1.8.109 Einstellungen, Plantafel und Arbeitsvorbereitung; **seit 1.9.352 jede Vorlage** (bis dahin reichten 37 `detail` roh weiter,
   "[object Object]" bei 422): keine liest `.detail` an `fehlerText()` vorbei, jeder Zweig `if(!x.ok)`, der etwas zeigt, ruft ihn, wer ihn aufruft, bindet
   `_fehlertext.html` selbst ein (mehrfach einbindbar: nur `var` und Funktion); vierter Parameter `ersatz` für eine Antwort ohne Text. Wächter
-  `tests/test_v752_fehlertext_ueberall.py` (Ausnahme mit Grund in `AUSNAHMEN`, nur kürzer).
+  `tests/test_v752_fehlertext_ueberall.py` (Ausnahme mit Grund in `AUSNAHMEN`, nur kürzer). Seit 1.11.66 genau ein Punkt am Ende der Liste: jeder Teil
+  ohne seinen Schlusspunkt (drei Punkte bleiben), am Ende einer, nach ?, ! und … keiner -- ein Satz der Schemaprüfung bringt seinen Punkt mit
+  (`tests/test_v855_fehlertext_ein_punkt.py`: Baustein, jede Meldung eines Validators, die echte Ablehnung je betroffener Seite).
 - **Jede Liste mit fester Reihenfolge** (seit 1.9.354): jede Listen-Beziehung hat `order_by` (ohne eigene Ordnung die ID, mit `sort_order` dann ID); jede
   Abfrage, deren Ergebnis eine Folge ist (`.all()`, Schleife, `list()`), hat `order_by` -- ohne nur mit Grund in `OHNE_REIHENFOLGE` (Zuordnung, Menge, Summe,
   Prüfung, danach sortiert); jedes `order_by` auf einer Spalte, die leer sein darf, sagt `nulls_last()`. Wächter `tests/test_v754_reihenfolge.py`.

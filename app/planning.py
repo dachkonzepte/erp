@@ -64,7 +64,12 @@ WENN_LEER = ("loeschen", "behalten")
 
 class EinsatzWirdLeer(Exception):
     """Seit 1.9.263: eine Änderung nähme dem Einsatz den letzten Tag mit jemandem (keine Person, kein Gerät mehr) -- nichts gespeichert, 409 mit der
-    Rückfrage „Löschen | Behalten“; gefragt wird erneut mit wenn_leer."""
+    Rückfrage „Löschen | Behalten“; gefragt wird erneut mit wenn_leer. Seit 1.11.66 nennt sie ihre Optionen: eine Kranvermietung ohne Kran lässt sich
+    nicht behalten (K-5 auch beim Ändern) -- dort nur „Löschen“."""
+
+    def __init__(self, text: str, optionen: tuple[str, ...] = WENN_LEER):
+        super().__init__(text)
+        self.optionen = optionen
 
 
 class PlanungsWarnung(Exception):
@@ -572,6 +577,13 @@ def _kran_dabei(db: Session, geraete: list[dict]) -> None:
         raise GeraeteUngueltig(KRAN_FEHLT)
 
 
+def _kran_am_einsatz(db: Session, slot: PlanningSlot) -> None:
+    """Seit 1.11.66 (K-5 auch beim Ändern, Antwort 1 vom 03.12.2026): nach jeder Änderung einer Kranvermietung steht ein Kran an ihr -- an mindestens
+    einem Tag, nach dem Gerätetyp (ist_kran()). Ein Kran, der schon am Einsatz steht, zählt auch, wenn er inzwischen inaktiv ist; ob ein Gerät aktiv ist,
+    prüft _geraete_pruefen(), wenn es gewählt wird."""
+    _kran_dabei(db, [{"resource_id": x.resource_id} for x in slot.geraete])
+
+
 def _geraete_setzen(slot: PlanningSlot, geraete: list[dict]) -> None:
     """Die Geräte genau so setzen; wer bleibt, behält seine Zeile (die Tage werden übernommen)."""
     bleiben = {x.resource_id: x for x in slot.geraete}
@@ -835,8 +847,8 @@ def _create_slot(
     Seit 1.9.240 (Stufe 6, R3b, Punkt 2) die Art: „baustelle“ an einem Auftrag (order_id) oder „kranvermietung“ -- an einem bestehenden Auftrag
     (order_id) oder mit Kunde (customer_id, Objekt wahlweise): dann entstehen wie beim Schnellauftrag Projekt und Auftrag „Kranvermietung nach Aufwand“,
     in derselben Transaktion wie der Einsatz (eine Warnung lässt nichts zurück). Eine Kranvermietung hat keine Kolonne, mindestens ein Gerät (den Kran)
-    und Bediener als Besetzung, auch keine. Seit 1.11.65 (K-5) muss unter den Geräten ein Kran sein (ist_kran()) -- nur hier, beim Anlegen (auch über
-    Prüfen, Tag setzen und die Übernahme eines Termins); ändern lässt sich eine Kranvermietung wie bisher ohne diese Prüfung (seit 1.9.263)."""
+    und Bediener als Besetzung, auch keine. Seit 1.11.65 (K-5) muss unter den Geräten ein Kran sein (ist_kran()) -- beim Anlegen (auch über Prüfen, Tag
+    setzen und die Übernahme eines Termins); seit 1.11.66 ebenso nach jeder Änderung (_update_slot(), 1.11.65 nur beim Anlegen)."""
     if end_date < start_date:
         raise ValueError("Enddatum darf nicht vor dem Startdatum liegen.")
     if art not in EINSATZ_ARTEN:
@@ -953,7 +965,9 @@ def _update_slot(db: Session, slot_id: int, *, trotzdem_planen: bool = False, al
     Seit 1.9.263 (Punkt 4, der leere Tag): am Rand fällt jeder Tag ohne Person und Gerät weg (_raender_kuerzen()); in der Mitte bleibt der Einsatz einer.
     Nähme die Änderung dem Einsatz den letzten Tag mit jemandem, fragt sie zurück (EinsatzWirdLeer, nichts gespeichert): wenn_leer="loeschen" löscht ihn
     (Rückgabe None), "behalten" lässt ihn mit dem zuletzt geleerten Tag stehen („niemand“) -- werden mehrere Tage zugleich leer (Dialog), mit dem ersten. Ohne Kolonne darf er danach leer sein; eine Kranvermietung
-    braucht ihr Gerät nur beim Anlegen (bis 1.9.262: ohne Kolonne immer eine Person, eine Kranvermietung immer ein Gerät -- je 422).
+    brauchte ihr Gerät 1.9.263–1.11.65 nur beim Anlegen (bis 1.9.262: ohne Kolonne immer eine Person, eine Kranvermietung immer ein Gerät -- je 422).
+    Seit 1.11.66 (K-5 auch beim Ändern): nach jeder Änderung steht ein Kran an einer Kranvermietung (_kran_am_einsatz(), sonst GeraeteUngueltig, 422) --
+    auch beim Prüfen, in den Tag-Aktionen und bei Rückgängig; wird sie leer, fragt die Rückfrage nur „Löschen“ (behalten ginge nicht).
     Seit 1.9.277 (Stufe 6, R5c, Punkt 0b): tage_abbild (Tag -> Tag, app/tag_aktionen.py::verschiebung()) -- beim Verschieben in Arbeitstagen bekommt jede
     Zeile die Abbilder ihrer bisherigen Tage statt _tage_mitnehmen() (Kalendertage); wer neu dazukommt (Kolonne gewechselt), die Abbilder aller bisherigen
     Tage. Stehen sie danach an allen Tagen des Einsatzes, heißt das „alle Tage“, sonst einzelne Tage (ein Wochenende dazwischen bleibt frei)."""
@@ -1024,8 +1038,8 @@ def _update_slot(db: Session, slot_id: int, *, trotzdem_planen: bool = False, al
     # seit 1.9.263 (Punkt 4): am Rand kein Tag ohne jemanden; wird der Einsatz leer, die Rückfrage (Antwort 3)
     leer = bool(besetzt_vorher) and not _besetzte_tage(slot)
     if leer:
-        if _pruefen is None and wenn_leer is None:
-            raise EinsatzWirdLeer(EINSATZ_LEER)
+        if _pruefen is None and wenn_leer is None:  # seit 1.11.66: eine Kranvermietung ohne Kran nur löschen (K-5 auch beim Ändern)
+            raise EinsatzWirdLeer(EINSATZ_LEER, ("loeschen",) if kran else WENN_LEER)
         if _pruefen is None and wenn_leer == "loeschen":
             kran_kalender.entfernen(db, slot.id)
             db.delete(slot)
@@ -1042,6 +1056,8 @@ def _update_slot(db: Session, slot_id: int, *, trotzdem_planen: bool = False, al
         _tage_mitnehmen(slot, alt_s, alt_e)
     else:
         _raender_kuerzen(slot)
+    if kran:  # seit 1.11.66 (K-5 auch beim Ändern): nach jeder Änderung ein Kran an der Kranvermietung -- auch beim Prüfen und in den Tag-Aktionen
+        _kran_am_einsatz(db, slot)
     start_date, end_date = slot.start_date, slot.end_date
     for key in ("status", "notes"):
         if key in changes:

@@ -4,6 +4,21 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.66 – Plantafel: eine Kranvermietung behält ihren Kran, ein neuer Dialog ohne Kunden; ein Punkt am Ende der Meldung
+
+Antworten des Betriebs vom 03.12.2026 zum Bericht 1.11.65. K-5 gilt jetzt auch beim Ändern: nach jeder Änderung einer Kranvermietung steht ein Kran an ihr --
+im Dialog, beim Prüfen, beim Herausnehmen und Umsetzen auf der Tafel und bei „Rückgängig“; sonst 422 „Eine Kranvermietung braucht einen Kran: …“, nichts
+geändert. 1.9.263–1.11.65 galt das nur beim Anlegen, mit einem Bediener durfte der Kran gehen. Eine Kranvermietung ohne Kran aus dem Bestand lässt sich danach
+nur noch mit Kran ändern (oder löschen) -- die Server-Schritte fragen das vor dem Einspielen nur lesend ab. Ein Kran, der schon am Einsatz steht, zählt auch,
+wenn er inzwischen inaktiv ist. Wird eine Kranvermietung durch eine Änderung leer, bietet die Rückfrage „Der Einsatz hat dann niemanden mehr.“ nur noch
+„Löschen“ an (behalten ginge ohne Kran nicht); die Optionen kommen vom Server.
+
+Dazu die beiden Nebenbefunde aus 1.11.65: `fehlerText()` hängte an eine Meldung der Schemaprüfung immer einen Punkt, auch wenn sie schon mit einem Satz
+endete („…Gerätetyp)..“) -- auf jeder Seite, deren Schema mit einem ganzen Satz ablehnt (Plantafel, Akte, Einstellungen, Zeiten, Meine Zeiten, Heute,
+Stammdaten, Betriebsmittel, Start). Jetzt verliert jeder Teil seinen Schlusspunkt und am Ende steht genau einer, nach ?, ! und … keiner. Und ein neuer
+Einsatz-Dialog begann als Baustelle mit der Kundenwahl des vorigen: der Wechsel auf Kranvermietung las sie wieder ein. Jetzt füllt der Dialog die Kundenauswahl
+immer aus dem Einsatz -- ein neuer Dialog beginnt ohne Kunden.
+
 ## 1.11.65 – Plantafel: Kran vorauswählen, der Wechsel der Art ohne die Geräte der Kolonne
 
 Eine Kranvermietung braucht jetzt einen Kran -- ein aktives Gerät mit „Kran“ im Gerätetyp, wie das Zeichen auf der Tafel (Entscheidungen des Betriebs K-4 und

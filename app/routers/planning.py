@@ -23,7 +23,7 @@ from ..permissions import (ABWESENHEIT_LOESCHEN_NUR_ADMIN, ABWESENHEIT_LOESCHEN_
                            darf_abwesenheiten_aller, has_min_role, require_min_role, require_planungsgrundlagen, require_role)
 from .absence_requests import antrag_fuer, kalendertag_frage_antwort
 from ..auftragsstatus import AuftragGeschlossen
-from ..planning import GERMAN_STATES, WENN_LEER, BesetzungUngueltig, _load_slot, EinsatzWirdLeer, KranTerminUngueltig, PlanungsWarnung, create_slot, einsatz_pruefen, kran_termin_pruefen, kran_termin_uebernehmen, delete_slot, einsatz_konflikte, load_planning_settings, load_region_settings, offene_auftraege, planning_board, planning_settings_dict, planning_suggestion, slot_to_dict, sync_school_holidays, update_planning_settings, update_slot
+from ..planning import GERMAN_STATES, BesetzungUngueltig, _load_slot, EinsatzWirdLeer, KranTerminUngueltig, PlanungsWarnung, create_slot, einsatz_pruefen, kran_termin_pruefen, kran_termin_uebernehmen, delete_slot, einsatz_konflikte, load_planning_settings, load_region_settings, offene_auftraege, planning_board, planning_settings_dict, planning_suggestion, slot_to_dict, sync_school_holidays, update_planning_settings, update_slot
 from ..zugehoerigkeit import IdNichtGefunden, PropertyCustomerMismatch
 from ..schemas import EmployeeAbsenceCreate, EmployeeAbsenceOut, EmployeeAbsencePlanningOut, PlanningHolidayCreate, PlanningHolidayOut, PlanningSettingsOut, PlanningSettingsUpdate, KranTerminPruefung, KranTerminUebernahme, PlanningSlotCreate, PlanningSlotUpdate, PlanningSuggestionRequest, EinsatzPruefungNeu, EinsatzPruefungAenderung, Rueckgaengig, TagHerausnehmen, TagSetzen, TagUmsetzen, TagVerlaengern, EinsatzVerschieben
 from ..auftragsliste import auftragsliste
@@ -376,8 +376,8 @@ def remove_planning_slot(slot_id: Id, db: Session = Depends(get_db, scope="funct
 
 def _leer_antwort(exc: EinsatzWirdLeer) -> JSONResponse:
     """Seit 1.9.263: 409 mit der Rückfrage „Der Einsatz hat dann niemanden mehr.“ Löschen | Behalten -- nichts gespeichert (seit 1.9.268 eine Stelle für
-    PUT und die Tag-Aktionen)."""
-    return JSONResponse(status_code=409, content={"detail": str(exc), "rueckfrage": {"art": "einsatz_leer", "text": str(exc), "optionen": list(WENN_LEER)}})
+    PUT und die Tag-Aktionen). Seit 1.11.66 die Optionen der Ausnahme: bei einer Kranvermietung nur „loeschen“ (ohne Kran ginge behalten nicht, K-5)."""
+    return JSONResponse(status_code=409, content={"detail": str(exc), "rueckfrage": {"art": "einsatz_leer", "text": str(exc), "optionen": list(exc.optionen)}})
 
 
 def _tag_antwort(db: Session, ergebnis: dict, role: AppUser) -> dict:

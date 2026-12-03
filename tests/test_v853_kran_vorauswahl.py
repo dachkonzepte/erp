@@ -3,7 +3,8 @@
     Kran         ein Gerät mit „kran“ im Gerätetyp (K-4, ist_kran() -- wie das Zeichen auf der Tafel); der Name zählt nicht
     Server       eine Kranvermietung braucht beim Anlegen einen Kran, nicht nur irgendein Gerät (K-5): Anlegen, Prüfen im Dialog, Tag setzen (neu) und die
                  Übernahme eines Termins -- sonst 422 mit KRAN_FEHLT; ein Termin am Gerät ohne Kran lässt sich nicht übernehmen (409) und ist auf der
-                 Tafel nicht „übernehmbar“. Ändern bleibt ohne diese Prüfung (wie seit 1.9.263 „Gerät nur beim Anlegen“).
+                 Tafel nicht „übernehmbar“. Ändern blieb bis 1.11.65 ohne diese Prüfung (wie seit 1.9.263 „Gerät nur beim Anlegen“); seit 1.11.66 auch
+                 beim Ändern (tests/test_v854_kran_beim_aendern.py).
     Dialog       Kranvermietung (Menü oder Wechsel der Art): von den gewählten Geräten bleiben nur die Krane (N1: bis 1.11.64 blieben die Geräte der
                  Kolonne); ist keiner gewählt und gibt es genau einen aktiven, ist er vorgewählt, bei mehreren keiner -- in „+ Gerät“ stehen die Krane
                  oben. Zurück auf Baustelle: die Kolonne schlägt ihre Geräte vor (wie beim Öffnen).
@@ -84,15 +85,16 @@ def test_ein_inaktiver_kran_zaehlt_nicht(welt):
     assert r.status_code == 422 and "nicht aktiv" in r.json()["detail"], r.text  # wie jedes inaktive Gerät
 
 
-def test_aendern_ohne_kran_bleibt_erlaubt(welt):
-    """Festlegung 1.11.65 Nr. 3: geprüft wird beim Anlegen -- wie seit 1.9.263 „eine Kranvermietung braucht ihr Gerät nur beim Anlegen“."""
+def test_aendern_ohne_kran_abgelehnt(welt):
+    """Festlegung 1.11.65 Nr. 3 galt bis 1.11.65 (geprüft nur beim Anlegen); seit 1.11.66 (K-5 auch beim Ändern, Antwort 1 vom 03.12.2026) lehnt auch
+    das Ändern ab, wenn danach kein Kran mehr an der Kranvermietung steht -- nichts geändert. Bis 1.11.65 hier: 200, die Pritsche statt des Krans."""
     db, client = welt["db"], welt["client"]
     pritsche = _geraet(db, "F-1", "Pritsche")
     slot = client.post("/api/planning/slots", json=_miete(welt)).json()
     r = client.put(f"/api/planning/slots/{slot['id']}", json={"geraete": [{"resource_id": pritsche}], "trotzdem_planen": True})
-    assert r.status_code == 200, r.text
-    assert _geraete(db, slot["id"]) == [(pritsche, None)]
-    assert update_slot(db, slot["id"], geraete=[{"resource_id": welt["kran"]}], trotzdem_planen=True) is not None
+    assert r.status_code == 422 and r.json()["detail"] == KRAN_FEHLT, r.text
+    assert _geraete(db, slot["id"]) == [(welt["kran"], None)]
+    assert update_slot(db, slot["id"], geraete=[{"resource_id": welt["kran"]}, {"resource_id": pritsche}], trotzdem_planen=True) is not None
 
 
 def test_tag_setzen_neue_kranvermietung_nur_mit_kran(tag_welt):  # noqa: F811

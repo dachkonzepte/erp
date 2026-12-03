@@ -49,7 +49,11 @@ function fehlerText(body,status,felder,ersatz){
       const text=typeof e.msg==='string'&&e.msg.trim()?e.msg.replace(/^Value error,\s*/,''):'ist ungültig';
       return feld?`${feld}: ${text}`:text;
     });
-    return 'Bitte die Eingabe prüfen – '+[...new Set(teile)].join('; ')+'.';
+    // seit 1.11.66: ein ganzer Satz der Schemaprüfung bringt seinen Punkt mit -- bis dahin stand am Ende ein zweiter („…Gerätetyp)..“). Jeder Teil ohne
+    // seinen Schlusspunkt (drei Punkte bleiben), danach erst doppelte zusammen; ein Punkt am Ende, außer nach ? ! oder …
+    const ohnePunkt=s=>/[^.]\.$/.test(s)?s.slice(0,-1):s;
+    const liste=[...new Set(teile.map(ohnePunkt))],letzter=liste[liste.length-1];
+    return 'Bitte die Eingabe prüfen – '+liste.join('; ')+(/[.!?…]$/.test(letzter)?'':'.');
   }
   if(d&&typeof d==='object'&&typeof d.message==='string'&&d.message.trim())return d.message;
   if(typeof ersatz==='string'&&ersatz)return ersatz;

@@ -2919,7 +2919,9 @@ und Bericht.“ Grundlage: Befund Kran-Kalender (W1.3, N1) und die Entscheidunge
   `kranVorauswahl()`, Baustelle -> `null` (die Kolonne schlägt ihre Geräte vor, wie beim Öffnen), verwirft die Prüfung der vorigen Art (`pruefung=null`) und
   nimmt „von Hand geändert“ für Besetzung und Geräte zurück. „+ Gerät“ bietet bei einer Kranvermietung die Krane zuerst an (`geraeteZumDazunehmen()`).
 
-### Festlegungen 1.11.65 (Bitte bestätigen)
+### Festlegungen 1.11.65 (bestätigt vom Betrieb am 03.12.2026; Nr. 3 seit 1.11.66 ersetzt, siehe unten)
+
+1.11.65 ist geprüft und eingespielt (be5627fb -> 796ca027, Betreiberangabe 03.12.2026).
 
 1. Ein Kran ist ein aktives Gerät mit „kran“ im Gerätetyp (K-4, `ist_kran()`); der Name zählt nicht.
 2. Beim Anlegen einer Kranvermietung (Dialog, Prüfen, „Tag setzen“, Übernahme eines Termins) muss unter den Geräten ein Kran sein, sonst 422 mit `KRAN_FEHLT`;
@@ -2976,3 +2978,121 @@ byte-gleich zurück (SHA-256 geprüft), am Ende kein Marker unter `app/`.
 
 Dazu: „aktiv“ in Nr. 1 prüft schon die Regel für jedes Gerät (`_geraete_pruefen()`, „nicht aktiv“ seit 1.9.234) -- `test_ein_inaktiver_kran_zaehlt_nicht` hält sie
 fest, eine eigene Gegenprobe am neuen Code gibt es dafür nicht.
+
+## K-5 auch beim Ändern, ein Punkt am Ende, ein neuer Dialog ohne Kunden (1.11.66)
+
+Antworten des Betriebs vom 03.12.2026 auf den Bericht zu 1.11.65:
+
+1. K-5 gilt auch beim Ändern einer Kranvermietung. Vorher in den Server-Schritten die nur lesende Abfrage, ob es bestehende Kranvermietungen ohne Kran gibt.
+2. Den doppelten Punkt zentral in `fehlerText()` beheben, mit Tests für die betroffenen Seiten.
+3. Nebenbefund 2: Ein neuer Dialog beginnt immer ohne Kunden.
+
+### Befund vor 1.11.66 (Stand 796ca027, nur gelesen)
+
+- **Wege, die eine Kranvermietung ändern:** alle über `app/planning.py::_update_slot()` -- der Dialog (`PUT /api/planning/slots/{id}`), „Prüfen“ beim Ändern
+  (`…/{id}/pruefen`, danach rollback), die Tag-Aktionen Herausnehmen, Umsetzen (auch die Quelle) und Verschieben (`app/tag_aktionen.py`, `_offen=True`) und
+  „Rückgängig“ mit den Schritten weg und dazu. Nur „Rückgängig“ mit „loeschen“ setzt die Geräte des eben angelegten Einsatzes direkt (`_zuruecksetzen()`) --
+  der Einsatz wird dabei gelöscht oder auf einen Stand vor dem Anlegen gesetzt, der schon einen Kran hatte. Keiner dieser Wege prüfte auf einen Kran.
+- **„niemand mehr“:** eine Kranvermietung, der der Kran als einziges Gerät genommen wird, fragte wie jeder Einsatz „Löschen | Behalten“; „Behalten“ ließ sie
+  ohne Kran stehen.
+- **Doppelter Punkt:** `fehlerText()` setzte an die Liste einer 422 der Schemaprüfung immer einen Punkt; ein ganzer Satz aus einem Validator bringt seinen
+  eigenen mit (FastAPI: „Value error, <Satz>“). Betroffen jede Seite, die eine solche Meldung zeigen kann -- gefunden über alle Validatoren mit einem Satz und
+  die Seiten, die an ihren Endpunkt senden (`scratchpad`, nicht im Repo): Plantafel, Akte (Status, Beteiligte), Einstellungen (Basiszinssatz,
+  Planungsgrundlagen), Zeiten, Meine Zeiten, Heute, Stammdaten-Formular (Mitarbeiter), Betriebsmittel, Start (Antrag). Einige Sätze erreicht die
+  Oberfläche nicht (Auswahlliste statt Eingabe), sie laufen aber über denselben Baustein.
+- **Kunde im Dialog (Nebenbefund 2 zu 1.11.65):** `dialogFuellen()` füllte die Kundenauswahl nur bei einer Kranvermietung. Ein neuer Dialog als Baustelle
+  behielt so die Wahl des vorigen Dialogs; der Wechsel auf Kranvermietung las sie mit `felderLesen()` wieder ein -- die neue Kranvermietung hatte den Kunden
+  von eben. Der Titel kam nicht mit (er wird bei jedem neuen Dialog gesetzt).
+- **Bestand:** lokal (Wegwerf-PostgreSQL mit Testdaten) zählt die Abfrage unten richtig: 2 Kranvermietungen, 1 ohne Kran. Wie viele es auf dem Server gibt,
+  ist offen -- die Abfrage läuft dort vor dem Einspielen.
+
+### Umsetzung 1.11.66
+
+- **Server:** `_update_slot()` prüft nach jeder Änderung einer Kranvermietung `_kran_am_einsatz()` -- unter den Geräten des Einsatzes an mindestens einem Tag
+  ein Gerät mit `ist_kran()`, sonst `GeraeteUngueltig` mit `KRAN_FEHLT` (422), im selben Weg wie beim Anlegen, auch beim Prüfen und in den Tag-Aktionen;
+  Rückgängig geht über denselben Weg. Ein Kran, der schon am Einsatz steht, zählt auch inaktiv (ob ein neu gewähltes Gerät aktiv ist, prüft weiter
+  `_geraete_pruefen()`).
+- **„niemand mehr“:** `EinsatzWirdLeer` trägt ihre Optionen; bei einer Kranvermietung nur `("loeschen",)`. Die Antwort 409 nennt sie
+  (`rueckfrage.optionen`); „behalten“ mitgeschickt endet in 422 `KRAN_FEHLT`. Die Seite blendet „Behalten“ aus und erklärt warum (`leerFrage()`), ein Klick
+  auf den verborgenen Knopf sendet nichts (`leerEntscheiden()`). Ohne `optionen` (ältere Antwort) zeigt sie beide wie bisher.
+- **`fehlerText()`** (`_fehlertext.html`): jeder Teil verliert seinen Schlusspunkt (drei Punkte bleiben), erst danach werden gleiche Teile zusammengefasst;
+  am Ende ein Punkt, außer nach ?, ! oder ….
+- **Dialog:** `dialogFuellen()` füllt die Kundenauswahl bei jedem neuen Dialog aus dem Einsatz (`customer_id`, neu leer); innerhalb desselben Dialogs bleibt
+  die Wahl über den Wechsel der Art erhalten (`felderLesen()` wie bisher).
+- **Server-Schritt:** vor `update.sh` die nur lesende Abfrage (im Bericht als psql-Block mit `BEGIN READ ONLY` und `ROLLBACK`):
+
+      SELECT count(*) AS gesamt, count(*) FILTER (WHERE NOT EXISTS (…Kran…)) AS ohne_kran FROM planning_slots s WHERE s.art = 'kranvermietung';
+      SELECT s.id, von, bis, status, Zahl der Geräte, Zahl der Bediener … WHERE s.art = 'kranvermietung' AND NOT EXISTS (…Kran…) ORDER BY s.id;
+
+  „Kran“ dort wie `ist_kran()`: `lower(coalesce(resource_type,'')) LIKE '%kran%'`. Ohne Treffer einspielen; mit Treffern zuerst je Einsatz einen Kran
+  dazunehmen oder ihn löschen (sonst lässt er sich nach 1.11.66 nur noch zusammen mit einem Kran ändern).
+
+### Festlegungen 1.11.66 (Bitte bestätigen)
+
+1. K-5 gilt nach jeder Änderung einer Kranvermietung -- Dialog, Prüfen beim Ändern, Herausnehmen, Umsetzen (auch die Quelle), Verschieben, Rückgängig: an
+   mindestens einem Tag ein Kran unter den Geräten, sonst 422 `KRAN_FEHLT`, nichts geändert.
+2. Das gilt für jede Änderung, auch ohne Änderung an den Geräten (Notiz, Status, Zeitraum): eine Kranvermietung ohne Kran aus dem Bestand lässt sich nur
+   zusammen mit einem Kran ändern oder löschen.
+3. Ein Kran, der schon am Einsatz steht, zählt auch, wenn das Gerät inzwischen inaktiv ist.
+4. Wird eine Kranvermietung leer, fragt die Rückfrage nur „Löschen“ (`rueckfrage.optionen` vom Server, die Seite blendet „Behalten“ aus und sagt warum);
+   „behalten“ ergibt 422. „Prüfen“ meldet dann 422 statt „niemand mehr“.
+5. „Rückgängig“ ist eine Änderung: nähme es den Kran, 422.
+6. `fehlerText()`: jeder Teil ohne seinen Schlusspunkt (drei Punkte bleiben), gleiche Teile einmal, ein Punkt am Ende, keiner nach ?, ! oder ….
+7. Ein neuer Dialog beginnt ohne Kunden; im selben Dialog bleibt die Wahl über den Wechsel der Art erhalten.
+8. Server-Schritt: vor `update.sh` die nur lesende Abfrage; bei Treffern je Kranvermietung einen Kran dazunehmen oder sie löschen, dann einspielen.
+
+### Tests und Prüfung 1.11.66
+
+- Neu `tests/test_v854_kran_beim_aendern.py` (16 Tests): der Kran bleibt beim Ändern; ein Kran an einem Tag reicht; jede Änderung braucht ihn, auch ohne
+  Geräte (Bestand ohne Kran); inaktiver Kran am Einsatz zählt; Prüfen beim Ändern; leer nur löschen (auch über die Schnittstelle, `optionen`); eine Baustelle
+  fragt weiter beides; Herausnehmen (Funktion und Schnittstelle); Umsetzen nimmt der Quelle den Kran; Verschieben behält ihn; Rückgängig ohne Kran
+  abgelehnt; in node die Rückfrage nur mit „Löschen“ und ein verborgenes „Behalten“ sendet nicht, ein neuer Dialog beginnt ohne Kunden; die Seite trägt die
+  Optionen des Servers.
+- Neu `tests/test_v855_fehlertext_ein_punkt.py` (16 Tests): der Baustein mit zehn Fällen (ein Satz, zwei Sätze, ohne Punkt, ?, !, …, drei Punkte, doppelt mit
+  und ohne Punkt, Feldmeldung); es gibt Meldungen mit Satz; jede Meldung eines Validators unter `app/` endet mit einem Schlusszeichen (AST); je betroffener
+  Seite (zwölf Fälle auf neun Seiten) die echte 422 des Endpunkts über `router_test_client` durch `fehlerText()` der Seite -- genau ein Punkt; jede Seite der
+  Liste sendet wirklich an diesen Endpunkt.
+- `scripts/klicktest_kran_vorauswahl.py` jetzt 28 Prüfungen (bis 1.11.65: 21): N1 ohne Kunden aus dem vorigen Dialog; Dialog „Ändern“ mit abgewähltem Autokran
+  (Meldung, Speichern speichert nicht, Server unverändert); Herausnehmen aus der Zelle (Meldung, keine Rückfrage); Herausnehmen des einzigen Krans (Rückfrage
+  nur „Löschen“, gelöscht).
+- Die Abfrage des Server-Schritts lief lokal als psql-Block gegen ein Wegwerf-Schema mit einer Kranvermietung mit Kran und einer ohne (`gesamt 2, ohne_kran 1`,
+  die Zeile ohne Kran mit Datum, Status, Geräten, Bedienern; danach ROLLBACK).
+- **Angepasste Erwartungen:**
+  - `tests/test_v640_kranvermietung.py::test_aendern_einer_kranvermietung`: alt (seit 1.9.263) `PUT geraete: []` mit Bediener -> 200, die Kranvermietung ohne
+    Gerät; neu 422 `KRAN_FEHLT`, Geräte unverändert. Neu dazu: die Rückfrage am Ende nennt `optionen == ["loeschen"]`.
+  - `tests/test_v853_kran_vorauswahl.py::test_aendern_ohne_kran_bleibt_erlaubt` heißt jetzt `test_aendern_ohne_kran_abgelehnt`: alt 200 mit der Pritsche
+    allein (Festlegung 1.11.65 Nr. 3); neu 422, mit Kran und Pritsche gespeichert.
+  - `klicktest_kran_vorauswahl.py`, „ohne Gerät: die Meldung des Schemas“: alt nur Anfang und Satz ohne Punkt (die Meldung endete mit „..“); neu die ganze
+    Meldung mit genau einem Punkt.
+
+### Gegenproben 1.11.66
+
+Je Festlegung `gegenprobe_11166.py` (außerhalb des Repos): Stelle mit Marker `GEGENPROBE` ausgehebelt, Tests und Klicktest laufen lassen, Datei danach
+byte-gleich zurück (SHA-256 geprüft), am Ende kein Marker unter `app/`.
+
+| Nr. | ausgehebelt | Ergebnis |
+|---|---|---|
+| 1 | `_update_slot()` ohne `_kran_am_einsatz()` | rot: 8 Tests in v854, `test_v640::test_aendern_einer_kranvermietung` |
+| 2 | geprüft nur, wenn sich Geräte ändern | rot: `test_jede_aenderung_braucht_den_kran_auch_ohne_geraete` |
+| 3 | ein inaktiver Kran am Einsatz zählt nicht | rot: `test_ein_inaktiver_kran_am_einsatz_zaehlt` |
+| 4 (Server) | die Rückfrage immer mit beiden Optionen | rot: `test_leer_nur_loeschen`, `test_herausnehmen_ueber_die_schnittstelle`, `test_v640::test_aendern_einer_kranvermietung` |
+| 4 (Seite) | „Behalten“ immer sichtbar | rot: 3 Tests in v854, `klicktest_kran_vorauswahl` 27 von 28 |
+| 5 | Rückgängig ohne Prüfung | rot: `test_rueckgaengig_ohne_kran_abgelehnt` |
+| 6 | `fehlerText()` wie bis 1.11.65 (immer ein Punkt dazu) | rot: 14 von 16 in v855, `klicktest_kran_vorauswahl` 27 von 28 (Meldung mit „..“) |
+| 6 (?!…) | nach ?, ! oder … trotzdem ein Punkt | rot: `test_baustein` |
+| 6 (doppelt) | gleiche Teile vor dem Abschneiden zusammengefasst | rot: `test_baustein` |
+| 6 (drei Punkte) | auch drei Punkte abgeschnitten | rot: `test_baustein` |
+| 7 | Kundenauswahl nur bei einer Kranvermietung gefüllt | rot: `test_neuer_dialog_beginnt_ohne_kunden`, `klicktest_kran_vorauswahl` 27 von 28 (der Kunde des vorigen Dialogs gewählt) |
+| 8 | -- | keine Gegenprobe möglich: Arbeitsweise (Server-Schritt); die Abfrage selbst lief lokal gegen Testdaten mit und ohne Kran |
+
+Die Klicktests der Proben 6 und 7 liefen im ersten Durchgang in den Arbeitsordner der Probe 4 (Seite) und brachen sofort ab („Arbeitsordner ist nicht leer“); noch einmal mit eigenem
+Ordner, beide rot wie oben.
+
+### Nebenbefunde 1.11.66 (nicht geändert)
+
+- Wählt man im Dialog „Bearbeiten“ einer Kranvermietung den Kran ab, zeigt der Dialog nach der Prüfung nur noch die gewählten Geräte -- der Kran steht nicht
+  mehr in der Liste und kommt nur über „+ Gerät“ zurück (so für jedes abgewählte Gerät, seit 1.9.248).
+- Die Fehlerzeile über der Tafel bleibt stehen, bis eine neue Meldung kommt -- auch während danach die Rückfrage „niemand mehr“ für einen anderen Einsatz offen
+  ist.
+- Einige Sätze der Schemaprüfung erreicht die Oberfläche nicht (Steuersatz als Auswahl, „Erfasst von“, Sichtbarkeitsgrenze, Mitarbeitergruppe); sie laufen
+  über denselben Baustein, der AST-Test hält ihren Schlusspunkt fest.

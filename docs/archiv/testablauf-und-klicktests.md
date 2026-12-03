@@ -1906,5 +1906,5 @@ eines festen Tages; `klicktest_sicherung_hinweis.py` läuft mit stehender Uhr (`
 **Umsetzung.** Der Test setzt `app.berlin_time._utc_now` auf `JETZT` (wie `tests/test_v316_berlin_time.py`) und rechnet die Erwartung mit `JETZT`. Gegenprobe:
 der Lauf vom 03.12. selbst -- ohne die feste Uhr rot (`sicherung-alt` zusätzlich), mit ihr 50 von 50 grün.
 
-**Festlegung 1.11.64 (Nachtrag) zum Testablauf (Bitte bestätigen):** Ein Test, dessen Testdaten an einem festen Tag stehen, hält auch die Uhr fest, die der
-aufgerufene Code selbst liest (`app.berlin_time._utc_now`) -- sonst ist er nur bis zu einem Tag grün.
+**Festlegung 1.11.64 (Nachtrag) zum Testablauf (bestätigt vom Betrieb am 03.12.2026):** Ein Test, dessen Testdaten an einem festen Tag stehen, hält auch die
+Uhr fest, die der aufgerufene Code selbst liest (`app.berlin_time._utc_now`) -- sonst ist er nur bis zu einem Tag grün.
