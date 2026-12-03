@@ -19,8 +19,9 @@ import uuid
 from datetime import date, datetime, time, timedelta
 
 import pytest
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, select, text, update
 
+from app.berlin_time import berlin_today
 from app.heute import einsatz_details
 from app.kran_uhrzeit import (MITTERNACHT_BIS, UHRZEIT_EIN_TAG, UHRZEIT_FOLGE, UHRZEIT_MINUTEN, UHRZEIT_NUR_KRAN, UHRZEIT_PAAR, termin_uhrzeit,
                               ueberschneiden)
@@ -341,6 +342,24 @@ def test_der_abgleich_haelt_die_uhrzeit(postfach_welt):  # noqa: F811
     [t] = _termine(w, e["id"])
     assert (t.all_day, t.start_at, t.show_as) == (False, datetime(2026, 11, 2, 8), "tentative")
     assert [x[1:] for x in _outlook(w)] == [(False, "tentative")]
+
+
+def test_bestand_bekommt_show_as_beim_abgleich(postfach_welt):  # noqa: F811
+    """Festlegung 1.11.67 Nr. 9 (Nachtrag): ein Termin der Plantafel von vor 1.11.67 (show_as leer, in Outlook ohne showAs) bekommt es beim nächsten
+    Abgleich des Kran-Postfachs -- nachziehen() vor dem Abgleich, ohne dass jemand den Einsatz speichert."""
+    w = postfach_welt
+    heute = berlin_today()
+    montag = heute + timedelta(days=7 - heute.weekday())  # nachziehen() nimmt Einsätze, die heute oder später enden
+    e = _pw_vermietung(w, montag).json()
+    [t] = _termine(w, e["id"])
+    w.db.execute(update(CalendarEvent).where(CalendarEvent.id == t.id).values(show_as=None))  # der Stand nach der Migration
+    w.db.commit()
+    w.ms.postfach(KRAN).events[t.outlook_event_id].pop("showAs")
+    assert [x[1:] for x in _outlook(w)] == [(True, None)]  # so stehen die Termine bis 1.11.66 in Outlook
+    zaehler = _lauf(w)  # nachziehen() ändert den Termin im ERP, der Lauf sendet ihn (Outlook selbst ist unverändert: „plantafel“ zählt das nicht)
+    w.db.refresh(t)
+    assert t.show_as == "tentative" and not any(v for k, v in zaehler.items() if k.endswith("failed")), zaehler
+    assert [x[1:] for x in _outlook(w)] == [(True, "tentative")]
 
 
 # --- Heute ---------------------------------------------------------------------------------------------------------------------------------------

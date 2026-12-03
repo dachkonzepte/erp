@@ -3202,6 +3202,11 @@ am 30.11. entschieden.“ Grundlage: Befund Kran-Kalender (W1.2, W1.3 A, N2, N3)
   neuen Felder und die Werte von showAs nicht (Festlegung 14 nachgezogen), `test_v568::test_seite_schickt_leer_als_null_und_beim_bearbeiten_nichts` brauchte
   im node-Lauf `uhrzeitFeld()` (Aufbau, wie v660), `test_v339::test_klicktests_mit_monteur_auf_mobil_halten_die_uhr_fest` erkennt nur eine wörtliche Uhr
   (`uhr="2026-11-03 10:00"` statt `uhr=f"{HEUTE} 10:00"`). Kein Commit auf dem roten Stand.
+- **Nachtrag nach dem Commit c266f2aa:** Festlegung 9 sagt auch, dass ein Termin von vor 1.11.67 sein showAs beim nächsten Abgleich bekommt -- das prüfte
+  kein Test (die Gegenproben 9a/9b trafen nur neue Termine; ein Vergleich ohne showAs blieb grün). Neu `test_bestand_bekommt_show_as_beim_abgleich` (v856
+  damit 29 Tests): ein Einsatz ab nächstem Montag (`nachziehen()` nimmt Einsätze, die heute oder später enden), am Termin show_as geleert und in Outlook
+  ohne showAs wie bis 1.11.66, ein Lauf des Kran-Postfachs -> „tentative“ im ERP und in Outlook. Gegenproben 9c und 9d unten. Eigener Commit
+  „1.11.67 (Nachtrag)“.
 - **Angepasster Aufbau:** die Graph-Attrappe (`tests/test_v297_outlook_calendar_sync.py::_fields_from_payload()`) hält `showAs`, wenn es mitkommt (wie Graph);
   ohne `showAs` bleibt der bisherige Wert. `tests/test_v364_feste_werte_spaltenlaenge.py` kennt `calendar_events.show_as` (Werte aus `ANZEIGEN_ALS`).
 
@@ -3226,6 +3231,8 @@ laufen lassen, Datei danach byte-gleich zurück (SHA-256 geprüft), am Ende kein
 | 8 | 8 | Verschieben und Umsetzen auf einen Tag leeren die Uhrzeit | rot: 3 in v856 |
 | 9a | 9 | kein showAs am Termin | rot: 3 in v856 |
 | 9b | 9 | showAs nicht an Graph | rot: 3 in v856 |
+| 9c | 9 (Nachtrag) | ein bestehender Termin: showAs nicht verglichen | rot: nur `test_bestand_bekommt_show_as_beim_abgleich` (vorher von keinem Test erfasst) |
+| 9d | 9 (Nachtrag) | kein `nachziehen()` vor dem Abgleich | rot: `test_bestand_bekommt_show_as_beim_abgleich`, `test_v641::test_postfach_nach_der_planung_zieht_der_abgleich_nach` |
 | 10 | 10 | Kran-Kalender ganztägig trotz Uhrzeit | rot: 3 in v856, `test_v641::test_termin_aus_outlook_als_kranvermietung_uebernehmen` |
 | 11 | 11 | N3: Übernehmen ohne Uhrzeit (wie bis 1.11.66) | rot: `test_uebernehmen_mit_uhrzeit`, v641 wie bei 10, Klicktest 19/20 |
 | 12a | 12 | Balken ohne Uhrzeit | rot: `test_balken_und_title_mit_uhrzeit`, Klicktest 19/20 |

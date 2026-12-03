@@ -20,6 +20,11 @@ belegte beim Speichern eines Einsatzes auch den Folgetag (N2), und „Als Kranve
 Kranvermietung -- jetzt behält sie die Uhrzeit des Termins (N3). Tafel, Ansicht „Aufträge“ und „Heute“ der Monteurin nennen die Uhrzeit. Migration
 `a2c6e8f1d4b7`: zwei leere Spalten am Einsatz, eine am Kalendertermin.
 
+**Nachtrag (03.12.2026):** Dass ein Termin der Plantafel von vor 1.11.67 (ohne showAs) „Mit Vorbehalt“ bzw. „Gebucht“ beim nächsten Abgleich des
+Kran-Postfachs bekommt (Festlegung 9), prüfte bis dahin kein Test -- die Gegenproben zu Nr. 9 trafen nur neue Termine. Neu
+`test_v856::test_bestand_bekommt_show_as_beim_abgleich` mit zwei Gegenproben (showAs nicht verglichen, kein Nachziehen vor dem Abgleich); am Programm ändert
+sich nichts.
+
 ## 1.11.66 – Plantafel: eine Kranvermietung behält ihren Kran, ein neuer Dialog ohne Kunden; ein Punkt am Ende der Meldung
 
 Antworten des Betriebs vom 03.12.2026 zum Bericht 1.11.65. K-5 gilt jetzt auch beim Ändern: nach jeder Änderung einer Kranvermietung steht ein Kran an ihr --
