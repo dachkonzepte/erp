@@ -5168,3 +5168,30 @@ Syntaxfehler der eigenen Ersetzung abgebrochen -- neu gefasst, im zweiten Lauf r
 
 Ohne Gegenprobe: 1.11.70-1, Teil „neutraler Knopf“ (reine Anzeige, im Bild geprüft); 1.11.70-7 (derselbe Weg wie Freigeben, unverändert -- seine
 Gegenproben stehen bei 1.11.36; die Verdrahtung des Dialogs prüfen H11 und der Klicktest). Klicktests des Portals und der Kundenakte (7) grün.
+
+### Befund zu Punkt 15: Termine im Portal vor Beginn der Arbeiten (03.12.2026, nur Befund, nichts gebaut)
+
+- **Status eines neuen Auftrags: immer „läuft“.** Einen Auftrag legt genau eine Stelle an, `app/orders.py::create_order_from_quote()` (`Order(…, status=LAEUFT)`).
+  Darüber gehen das Beauftragen eines Angebots in der Akte, der Schnellauftrag (`app/quick_service_orders.py`, legt Projekt, Angebot und Auftrag an), die
+  Kranvermietung nach Aufwand und der Auftrag aus einem Wartungsvertrag. Einen Auftrag „von Hand“ ohne Angebot gibt es nicht; ein Status beim Beauftragen oder
+  im PUT ist 422 (seit 1.9.124, `tests/test_v544_auftragsstatus.py`). Eine Annahme im Portal gibt es erst mit P3 -- dort wäre derselbe Weg zu nehmen.
+- **Ein fester Einsatz erscheint vor Beginn.** `app/portal_schaufenster.py::termine()` nimmt je Auftrag des Kunden mit Status läuft oder pausiert die Tage
+  fester Einsätze der Art Baustelle, an denen jemand eingeplant ist (Tage je Person wie die Plantafel); `portal_termine()` prüft live noch einmal Kunde, Status
+  und offenes Projekt, ohne Datumsfilter -- das Portal teilt in „kommend“ (endet heute oder später) und „vergangen“ (`app/portal/bereiche.py::termine()`).
+  Weil ein Auftrag mit „läuft“ beginnt, sieht der Kunde den ersten festen Einsatz, sobald er fest ist -- auch wenn noch keine Stunde gebucht ist. Nicht
+  sichtbar: vorläufige Einsätze, Kranvermietungen, Tage ohne Person, abgeschlossene und stornierte Aufträge, Projekte im Archiv und Mustervorgänge
+  (`tests/test_v832_portal_schaufenster.py::test_termine_feste_baustellentage_je_auftrag_mit_unterbrechung`, `test_termine_nie`,
+  `test_pausiert_bleibt_und_die_tabelle_hat_keine_namen`). Der Weckruf hängt an `planning_slots` und `planning_slot_employees`: „fest“ setzen oder eine
+  Person dazu erscheint nach Sekunden im Portal.
+- **Vorschlag:** so lassen -- der Kunde sieht den Starttermin, sobald das Büro den Einsatz auf „fest“ setzt; „vorläufig“ ist der Schalter dafür. Offen zur
+  Entscheidung: soll ein pausierter Auftrag seine künftigen Tage weiter zeigen? Heute ja (1.11.42-4). Wer pausiert, verschiebt meist die Einsätze -- ändert
+  das Büro sie nicht, sähe der Kunde Termine, die nicht stattfinden. Möglich wäre: bei „pausiert“ nur die vergangenen Tage. Nicht gebaut.
+
+### Bauplan zu Punkt 14: Projektdateien beim Freigeben einem Auftrag zuordnen (03.12.2026, wartet auf Bestätigung)
+
+Kurzer Bauplan als `bildgrundlage/bauplan_p2g14_214f6c00.txt` (nach der Bestätigung im Archiv der Berichte). Kern: Spalte `portal_freigaben.auftrag_id` (nur für
+Projektdateien, CHECK), Feld „Auftrag“ im Dialog „Im Portal zeigen“ mit der Vorbelegung vom Server (genau ein nicht stornierter Auftrag des Projekts, sonst
+„ohne bestimmten Auftrag“), Prüfung nach Regel 25 (Auftrag des Projekts der Datei, fremd wie unbekannt 404, storniert 409), danach fest (ändern nur über
+Zurücknehmen und „Wieder freigeben“, 1.11.70); im Portal gruppiert unter dem Auftrag der Freigabe, die Kette (wer sieht) bleibt. Fragen: F1 bestehende
+Freigaben in der Migration wie die Vorbelegung zuordnen (Vorschlag) oder alle ohne Auftrag lassen; F2 Objekt- und Kundendateien bleiben ohne Auftrag;
+F3 abgeschlossene Aufträge wählbar, stornierte nicht.
