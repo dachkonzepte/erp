@@ -66,11 +66,13 @@ POSTBOTE_HAELT = threading.Event()  # seit 1.11.16: gesetzt erledigt der Postbot
 LINKS = {name: secrets.token_urlsafe(32) for name in ("muster", "erika", "firma", "alex", "bremse", "gesperrt", "alt", "langsam", "zehn")}
 UNBEKANNT = secrets.token_urlsafe(32)
 BILDER = {"an": True}  # unter einer Gegenprobe (Regel 24: höchstens 2 min) ohne Bilder -- die Prüfungen bleiben
-# seit 1.11.47: der Fuß jeder Seite -- Text, Ziel und sichtbar je Link (Impressum und Datenschutz sind Pflicht)
+# seit 1.11.47: der Fuß jeder Seite -- Text, Ziel und sichtbar je Link (Impressum und Datenschutz sind Pflicht); seit 1.11.68 (P2g-1) dazu target und rel:
+# beide öffnen einen neuen Tab, ohne Opener und Referrer
 FUSS = ("[...document.querySelectorAll('footer.fuss a')].map(a=>[a.textContent,a.getAttribute('href'),"
-        "a.getClientRects().length>0&&getComputedStyle(a).visibility!=='hidden'])")
+        "a.getClientRects().length>0&&getComputedStyle(a).visibility!=='hidden',a.getAttribute('target'),a.getAttribute('rel')])")
 WEBSEITE = "www.example.invalid"
-FUSS_SOLL = [["Impressum", f"https://{WEBSEITE}/impressum", True], ["Datenschutz", f"https://{WEBSEITE}/datenschutz", True]]
+NEUER_TAB = ["_blank", "noopener noreferrer"]
+FUSS_SOLL = [["Impressum", f"https://{WEBSEITE}/impressum", True, *NEUER_TAB], ["Datenschutz", f"https://{WEBSEITE}/datenschutz", True, *NEUER_TAB]]
 ANSICHTEN = [(390, 844, True, "light"), (390, 844, True, "dark"), (1280, 900, False, "light"), (1280, 900, False, "dark"), (360, 740, True, "light")]
 
 
@@ -543,7 +545,14 @@ async def pruefen(tab, seed, p):
     p.pruefe("E: Diese Seite gibt es nicht", await laden(tab, "/gibt-es-nicht", sichtbar("seite-e")) and await tab.js(text_von("e-titel")),
              "Diese Seite gibt es nicht")
     p.pruefe("E: 404 vom Dienst", await tab.js("fetch('/gibt-es-nicht').then(r=>r.status)"), 404)
+    p.pruefe("E: „Zur Startseite des Portals“ (seit 1.11.68)", (await tab.js(sichtbar("e-start")), await tab.js(text_von("e-start"))),
+             (True, "Zur Startseite des Portals"))
     await bilder(tab, p, "e_nicht_gefunden")
+    # ohne Sitzung führt der Weg zu „Bitte über den Link anmelden“ (mit Sitzung zur Übersicht: klicktest_portal_bereiche.py)
+    await tab.js("document.getElementById('e-start').click()")
+    p.pruefe("E: Startseite ohne Sitzung -> über den Link anmelden", await tab.warten(
+        "location.pathname==='/'&&document.getElementById('e-titel').textContent==='Bitte über den Link anmelden'", 20), True)
+    p.pruefe("E: dort kein Weg zur Startseite", await tab.js(sichtbar("e-start")), False)
     p.pruefe("keine Verletzung der CSP, kein JS-Fehler", (await tab.js("window.__dkErsatz.csp"), tab.fehler), (0, []))
 
     # ohne JavaScript: kein Aufruf ins Skript der Seite (Runtime.evaluate wartete dort ewig) -- geprüft über das DOM, die Bilder ohne Wartezeit aufs

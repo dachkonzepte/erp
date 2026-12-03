@@ -13,7 +13,9 @@ Sitzung bzw. Vorstufe (routen.py).
   Browsers bleiben; eine geänderte Datei hat eine neue Adresse. Die Seite selbst nie (no-store).
 - Ohne JavaScript zeigt <noscript> die Fehlerseite „JavaScript ist ausgeschaltet“ samt Kontakt.
 - Eine Adresse, die es nicht gibt (GET/HEAD außerhalb von /api/), beantwortet die Fehlerseite „Diese Seite gibt es nicht“ mit 404; liest die Seite
-  die Firmendaten nicht, „Gerade klappt etwas nicht“ mit 500 (data-fall am <body>, FAELLE).
+  die Firmendaten nicht, „Gerade klappt etwas nicht“ mit 500 (data-fall am <body>, FAELLE). Seit 1.11.68 (P2g-9) führt „Diese Seite gibt es nicht“ mit
+  „Zur Startseite des Portals“ auf / -- angemeldet die Übersicht, sonst „Bitte über den Link anmelden“.
+- Seit 1.11.68 (P2g-1) öffnen Impressum und Datenschutz im Fuß einen neuen Tab (rel="noopener noreferrer").
 
 Das Paket importiert aus dem ERP nur app.portal, app.berlin_time und app.design_dateien (tests/test_v799_portal_rechte.py) -- deshalb steht die Prüfung
 der Webseite hier noch einmal (wie app/portal_mails.py::webseite_host(); ein Test hält beide gleich).
@@ -35,7 +37,8 @@ ORDNER = Path(__file__).resolve().parent / "seiten"
 SEITE = "portal.html"
 DATEIEN = {"portal.js": "text/javascript; charset=utf-8", "portal.css": "text/css; charset=utf-8"}
 DAUERHAFT = "public, max-age=31536000, immutable"
-FAELLE = ("nicht_gefunden", "technisch")  # was der Server selbst als Fehlerseite setzt; alle übrigen Fälle wählt das Skript
+# was der Server selbst als Fehlerseite setzt; alle übrigen Fälle wählt das Skript. Seit 1.11.68 (P2g-8) „abgemeldet“: ein Dateiweg als Seite ohne Sitzung
+FAELLE = ("nicht_gefunden", "technisch", "abgemeldet")
 PORTAL = "Kundenportal"
 
 _HOST = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}")

@@ -219,10 +219,13 @@ dialog.blatt .text { font-size: 15px; }
 .zeile-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .zeile-titel { font-weight: 600; overflow-wrap: anywhere; }
 .zeile-art-breit { width: 170px; flex: none; }
+@media (min-width: 900px) { .zeile-art { display: none; } }  /* seit 1.11.68 (P2g-5): breit stehen Art und Datum in eigenen Spalten -- nicht noch einmal unter dem Titel */
 .zeile-datum { width: 110px; flex: none; }
 .betrag { width: 130px; flex: none; text-align: right; white-space: nowrap; }
 .zustand { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 220px; flex: none; }
-.zustand-hinweis { font-size: 14px; color: var(--ds-signal-text); }
+/* seit 1.11.68 (P2g-6): die Warnfarbe erst ab „fällig seit“ -- „fällig am“ und „noch offen“ in der Farbe des Nebentexts (bis 1.11.67 alle in der Warnfarbe) */
+.zustand-hinweis { font-size: 14px; color: var(--ds-text-2); }
+.zustand-hinweis.warn { color: var(--ds-signal-text); }
 .chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap;
   background: var(--ds-flaeche-2); color: var(--ds-text-2); }
 .chip.warn { background: var(--ds-signal-hell); color: var(--ds-signal-text); }
@@ -251,15 +254,19 @@ dialog.blatt .text { font-size: 15px; }
 .foto.ohne-bild img { visibility: hidden; }
 .foto-mehr { margin-top: 14px; }
 .hinweis.neutral { background: var(--ds-flaeche-2); border: 1px solid var(--ds-linie); color: var(--ds-stark); }
-.foto-gross { width: min(100vw, 1100px); max-width: 100vw; height: min(100vh, 900px); max-height: 100vh; padding: 0; border: 0; border-radius: 16px;
+/* seit 1.11.68 (P2g-11): Höhe nach dem sichtbaren Bereich (dvh) -- 100vh ist in Safari auf dem iPhone höher als das, was zwischen den Leisten zu sehen ist,
+   die Knöpfe unten waren angeschnitten; vh bleibt davor für Browser ohne dvh */
+.foto-gross { width: min(100vw, 1100px); max-width: 100vw; height: min(100vh, 900px); max-height: 100vh; height: min(100dvh, 900px); max-height: 100dvh;
+  padding: 0; border: 0; border-radius: 16px;
   background: #121416; color: #fff; }
 .foto-gross::backdrop { background: rgba(0, 0, 0, 0.7); }
 .foto-gross-innen { display: flex; flex-direction: column; height: 100%; }
 .foto-gross-kopf { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; }
 .foto-gross-kopf h2 { color: #fff; font-size: 16px; }
+.foto-gross-kopf h2:focus { outline: none; }  /* seit 1.11.68: der Titel bekommt beim Öffnen den Fokus (autofocus), ohne Rahmen -- wie h1 */
 .foto-gross-bild-rahmen { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 0; }
 .foto-gross-bild-rahmen img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.foto-gross-fuss { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 18px; }
+.foto-gross-fuss { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 18px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
 .foto-gross-knoepfe { display: flex; gap: 10px; align-items: center; }
 .foto-gross .knopf.zweit { background: #26292c; color: #fff; border-color: #3a3e42; }
 .foto-gross .knopf.hell { background: #fff; color: #121416; border: 0; flex: 1 1 auto; }
@@ -288,5 +295,5 @@ dialog.blatt .text { font-size: 15px; }
   .zeile-text { cursor: pointer; }
   .mahnung { padding-left: 28px; }
   .foto-raster { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .foto-gross { width: 100vw; height: 100vh; border-radius: 0; }
+  .foto-gross { width: 100vw; height: 100vh; height: 100dvh; border-radius: 0; }
 }

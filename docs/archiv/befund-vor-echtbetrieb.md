@@ -4957,3 +4957,19 @@ Kleine Punkte, festgehalten, nicht gebaut -- bei Gelegenheit oder auf Vorgabe de
   lange Adresse unter An (über rund 20 Zeichen, ohne Umbruch) macht die Zeile breiter als die Spalte -- die Spalte rollt seitlich, das Kennzeichen „Gesendet“ ist
   angeschnitten. Die Adresse bestimmt die Breite (schon vor 1.11.57 so). Weg z. B.: Adressen im Versandverlauf umbrechen lassen (`overflow-wrap:anywhere`) oder
   das Kennzeichen unter die Zeile.
+
+Vom Betrieb am 03.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.66 und 1.11.67, „jetzt nicht bauen“):
+
+- **Plantafel, Gerät im Dialog abgewählt** (Nebenbefund 1.11.66): wählt man im Dialog „Bearbeiten“ ein Gerät ab, fehlt es nach der Prüfung in der Liste und
+  kommt nur über „+ Gerät“ zurück (so seit 1.9.248).
+- **Plantafel, Fehlerzeile bleibt** (Nebenbefund 1.11.66): die Fehlerzeile über der Tafel bleibt stehen, bis eine neue Meldung kommt -- auch während danach eine
+  Rückfrage für einen anderen Einsatz offen ist.
+- **Sätze der Schemaprüfung ohne Oberfläche** (Nebenbefund 1.11.66): einige erreicht die Oberfläche nicht (Steuersatz als Auswahl, „Erfasst von“,
+  Sichtbarkeitsgrenze, Mitarbeitergruppe); sie laufen über denselben Baustein, der AST-Test hält ihren Schlusspunkt fest.
+- **Plantafel, Klicktests lesen nach 200 ms** (Nebenbefund 1.11.67): die Seite prüft den Dialog 200 ms nach jeder Änderung; ein Klicktest, der sofort liest,
+  sieht bis zur Antwort den alten Stand. Die übrigen Klicktests der Plantafel warten auf Ruhe und lesen erst nach einem Kunden- oder Gerätewechsel.
+- **Schmale eintägige Kranbalken** (Rauchtest 1.11.67): zwei Kranvermietungen an einem Tag, „Nicht eingeplant“ offen -- der Balken zeigt nur „Verm…“. Die
+  Uhrzeit gehört zuerst („08–12“).
+- **Dunkelmodus, Symbole in Datums- und Zeitfeldern** (Rauchtest 1.11.67): Kalender- und Uhr-Symbol der Felder sind im Dunkelmodus kaum sichtbar.
+- **Rückfrage bei leerer Kranvermietung** (Rauchtest 1.11.67): „Der Einsatz hat dann niemanden mehr.“ -- bei einer Kranvermietung „Der Einsatz hat dann
+  keinen Kran mehr.“

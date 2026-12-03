@@ -99,7 +99,7 @@
   </div>
   <button type="button" class="knopf haupt" id="b-senden">Code senden</button>
   <div class="hinweis signal" id="b-meldung" role="alert" hidden><span id="b-meldung-text"></span>{% if firma.telefon %}{% if firma.tel %}<a class="meldung-telefon" id="b-telefon" href="tel:{{ firma.tel }}" hidden>{{ firma.telefon }}</a>{% else %}<span class="meldung-telefon" id="b-telefon" hidden>{{ firma.telefon }}</span>{% endif %}{% endif %}</div>
-  <p class="leise">Danach bleiben Sie auf diesem Gerät 30 Tage angemeldet.</p>
+  <p class="leise">Danach bleiben Sie auf diesem Gerät angemeldet, solange Sie das Kundenportal mindestens alle 30 Tage öffnen.</p>
   <div class="karte sicher">{{ symbol("schild") }}<span>Wir fragen Sie nie nach einem Passwort oder nach Bankdaten.</span></div>
 </section>
 
@@ -225,6 +225,8 @@
   <span class="kachel gross">{{ symbol("link") }}</span>
   <h1 tabindex="-1" id="e-titel"></h1>
   <p class="text" id="e-satz"></p>
+  {#- seit 1.11.68 (P2g-9): nur bei „Diese Seite gibt es nicht“ -- / zeigt angemeldet die Übersicht, sonst „Bitte über den Link anmelden“ -#}
+  <a class="knopf zweit" id="e-start" href="/" hidden>Zur Startseite des Portals</a>
   {{ kontakt(firma, "e", "e-kontakt") }}
 </section>
 </main>
@@ -232,7 +234,7 @@
 <footer class="fuss">
   <div class="fuss-innen">
     {% if firma.name %}<span class="fuss-copy">© {{ jahr }} {{ firma.name }}</span>{% endif %}
-    {% if firma.impressum and firma.datenschutz %}<a href="{{ firma.impressum }}">Impressum</a><a href="{{ firma.datenschutz }}">Datenschutz</a>{% endif %}
+    {% if firma.impressum and firma.datenschutz %}<a href="{{ firma.impressum }}" target="_blank" rel="noopener noreferrer">Impressum</a><a href="{{ firma.datenschutz }}" target="_blank" rel="noopener noreferrer">Datenschutz</a>{% endif %}
   </div>
 </footer>
 
@@ -243,10 +245,11 @@
   <button type="button" class="knopf zweit" id="dialog-ueberall-nein">Abbrechen</button>
 </dialog>
 
-{#- seit 1.11.46: ein Foto groß (Entwurf P2, Seite 4) -#}
+{#- seit 1.11.46: ein Foto groß (Entwurf P2, Seite 4). Seit 1.11.68 (P2g-11) bekommt beim Öffnen der Titel den Fokus (autofocus), nicht „Schließen“ --
+    Safari zeigte am Schließen-Knopf nach einem Tippen den Fokusrahmen. -#}
 <dialog class="foto-gross" id="foto-gross" aria-labelledby="foto-gross-titel">
   <div class="foto-gross-innen">
-    <div class="foto-gross-kopf"><h2 id="foto-gross-titel"></h2><button type="button" class="knopf zweit klein" id="foto-gross-zu" aria-label="Schließen">{{ symbol("schliessen") }}</button></div>
+    <div class="foto-gross-kopf"><h2 id="foto-gross-titel" tabindex="-1" autofocus></h2><button type="button" class="knopf zweit klein" id="foto-gross-zu" aria-label="Schließen">{{ symbol("schliessen") }}</button></div>
     <div class="foto-gross-bild-rahmen"><img id="foto-gross-bild" alt=""></div>
     <div class="foto-gross-fuss">
       <p class="leise" id="foto-gross-text"></p>

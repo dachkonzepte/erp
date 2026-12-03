@@ -4908,3 +4908,160 @@ derselben Zugangsregel frei wie Mahnung und Rechnung (`app/email_dispatch.py::zu
 „E-Mail“ oder „E-Mail 2“ des Kunden oder einen Empfangsbevollmächtigten (nicht archiviert, Vollmacht beim Versand festgehalten), nachgetragen an den
 Auftraggeber, einen Empfangsbevollmächtigten oder ohne Empfängerauswahl, sonst ab „Empfang bestätigt“; sonst bleibt es ein Vorschlag. Mails von vor 1.11.58
 (ohne Vermerk) bleiben, wie sie waren (P2-4: „E-Mail“ von heute unter An). Einzelheiten: `docs/archiv/zahlungen.md`, „Umsetzung 1.11.58“.
+
+## P2g: Nacharbeiten aus dem Rauchtest P2f (ab 1.11.68)
+
+### Liste des Betriebs (03.12.2026)
+
+Mit der Bestätigung von 1.11.66 und 1.11.67: „Als Nächstes P2g, danach W2.“ Portal: (1) Impressum und Datenschutz im Fuß jeder Seite, auch der Fehlerseiten,
+im neuen Tab mit `rel="noopener noreferrer"`; (2) „Ansehen“ im neuen Tab -- der Tab öffnet synchron im Klick, die Adresse kommt erst nach der Anforderung, bei
+„Nicht mehr verfügbar“ geht der leere Tab zu und die Meldung steht im Portal; (3) Titel des Tabs ist die Nummer („5“) -- der Titel der Unterlage, wenn es ohne
+Umweg geht, sonst begründen; (4) Kachel: Datum doppelt; (5) Unterlagen am Rechner: Art und Datum doppelt; (6) Warnfarbe erst ab „fällig seit“ (mit dem Entwurf
+vergleichen); (7) nach „Nicht mehr verfügbar“ die Liste neu laden oder die Zeile entfernen; (8) `GET /datei/<n>` ohne Sitzung: als Seite „Sie sind abgemeldet“,
+401 bleibt, JSON nur für fetch; (9) Seite 404 mit „Zur Startseite des Portals“; (10) Anmeldeseite: 30 Tage wie die Übersicht; (11) Safari auf dem iPhone, Foto
+groß: Knöpfe angeschnitten (dvh, safe-area), Fokusrahmen am Schließen nur bei `:focus-visible`; (12) zwei Fotos mit gleichem Titel unterscheidbar -- Vorschlag im
+Bericht. ERP: (13) Kundenakte „Im Portal“ -> „Zurückgenommen“: „Wieder freigeben“ mit Eintrag in Verlauf bzw. Protokoll; (14) Projektdateien beim Freigeben
+einem Auftrag zuordnen -- kurzer Bauplan vor dem Bau. Nur Befund: (15) Status eines neuen Auftrags und ob ein fester Einsatz eines nicht begonnenen Auftrags in
+`portal_termine` erscheint (nur läuft/pausiert) -- mit Vorschlag. Sonst: (16) `p2f_rauchtest.txt` nachziehen (Abschnitt 8 über die Entwicklertools statt curl,
+„alter Link“ = der Link vor einem neuen „Link senden“, „Allgemeine Fotos“ -> Gruppe Adresse „ohne bestimmten Auftrag“ bzw. nach 14 unter dem Auftrag, Plan für
+die Bremse mit 3 Codes je 15 Minuten).
+
+### Umsetzung 1.11.68 (P2g, Teil 1): Unterlagen im neuen Tab, Fehlerseiten statt JSON, Kleinigkeiten
+
+Punkte 1, 2 und 4 bis 11; Punkt 3 als Befund (unten).
+
+- **Fuß im neuen Tab** (Punkt 1): Impressum und Datenschutz tragen `target="_blank" rel="noopener noreferrer"` -- im Portal in jedem Zustand A bis E (die
+  Fehlerseiten kommen aus derselben Vorlage) und auf der Wartungsseite von nginx (`scripts/server/portal-wartung.html`; ihr Stil bleibt, die Prüfsumme in der
+  CSP von `nginx-kunde.conf` auch). Der Link der Webseite in der Kontaktkarte bleibt im selben Tab (Nebenbefund unten).
+- **„Ansehen“ im neuen Tab** (Punkt 2, `portal.js`): `anfordern()` öffnet vor der Anfrage im Klick `leererTab()` (`window.open('', '_blank')`, ohne Adresse,
+  `opener` gelöscht) -- noch in der Geste, sonst sperrt der Browser ihn als Popup. Nach 200 setzt `zurDatei(freigabe, false, tab)` die Adresse im neuen Tab
+  (`tab.location.replace('/datei/' + n)`), der Knopf im Portal wird wieder frei. Scheitert die Anforderung (401, 404, 429, Fehler), schließt `tabSchliessen()` den
+  leeren Tab, die Meldung steht im Portal. Kam kein Tab zustande (Browser sperrt trotzdem), öffnet die Unterlage im selben Tab wie bis 1.11.67. Am Handy gilt
+  dasselbe für das Tippen auf die Zeile. Herunterladen öffnet keinen Tab; das große Foto bleibt ein Dialog. Es bleiben genau zwei Stellen, die eine Adresse
+  setzen (`zurDatei()`, `vorschauSetzen()`), je mit festem Anfang und einer ganzen Zahl; `window.open` genau einmal, ohne Adresse (Wächter `test_v811`).
+- **Datum einmal** (Punkt 4, `bereiche.mit_datum()`): „Zuletzt: …“ hängt „vom <Datum>“ nur an, wenn der Titel das Datum nicht schon trägt -- die Titel, die das
+  ERP vorschlägt, enden oft auf „vom <Datum>“.
+- **Art und Datum am Rechner** (Punkt 5, `portal.css`): ab 900 px fehlt die Zeile unter dem Titel (`.zeile-art`), Art und Datum stehen nur in ihren Spalten;
+  darunter bleibt die Zeile unter dem Titel (dort gibt es die Spalten nicht).
+- **Warnfarbe erst ab „fällig seit“** (Punkt 6, `bereiche._zustand()`, `routen.HinweisAus`): jeder Hinweis unter dem Kennzeichen ist jetzt `{text, warn}`; nur
+  „fällig seit …“ trägt `warn` (Klasse `.zustand-hinweis.warn`, `--ds-signal-text`), „fällig am …“ und „noch offen …“ stehen in `--ds-text-2`. Der Entwurf P2
+  (Seiten 3 und 5) zeigt alle Hinweise in der Warnfarbe -- Abweichung unten. Das Kennzeichen selbst („offen“, „teilweise bezahlt“) bleibt wie bisher.
+- **„Nicht mehr verfügbar“ lädt neu** (Punkt 7, `nichtVerfuegbar()`): auf 404 der Anforderung schließt das große Foto (falls offen), der Bereich lädt neu
+  (`bereichLaden()` gibt jetzt `true` bei 200 zurück) -- die Zeile ist weg --, danach steht die Meldung mit Telefon über der Liste. Jede Meldung in einer Liste
+  rollt ins Bild (`scrollIntoView({block: 'nearest'})`).
+- **Dateiweg als Seite** (Punkt 8, `routen.aufruf_als_seite()`, `_datei_fehler()`): ruft der Browser `/datei/<n>`, `/datei/<n>/herunterladen` oder
+  `/datei/<n>/vorschau` als Seite auf (`Sec-Fetch-Mode: navigate`; ohne diese Kopfzeile `Accept` mit `text/html`), antwortet der Dienst ohne Sitzung mit der
+  Fehlerseite „Sie sind abgemeldet“ (401, neuer Fall `abgemeldet` in `seiten.FAELLE`), ohne gültige Anforderung mit „Diese Seite gibt es nicht“ (404). fetch()
+  und `<img>` bekommen weiter das JSON (`{"fehler": "sitzung"}` bzw. `"nicht_gefunden"`). Anlass: Neuladen des Tabs nach Ablauf der Anforderung zeigte rohes JSON.
+- **Weg zur Startseite** (Punkt 9): nur „Diese Seite gibt es nicht“ trägt „Zur Startseite des Portals“ (`e-start`, `href="/"`) -- angemeldet die Übersicht,
+  sonst „Bitte über den Link anmelden“; die übrigen Fehlerseiten ohne (dort führt nur der Link aus der Mail weiter).
+- **30 Tage** (Punkt 10): die Anmeldeseite sagt „Danach bleiben Sie auf diesem Gerät angemeldet, solange Sie das Kundenportal mindestens alle 30 Tage öffnen.“
+  -- wie die Übersicht (die Sitzung verlängert sich mit jeder Nutzung).
+- **Foto groß in Safari** (Punkt 11): Höhe `min(100dvh, 900px)`, am Handy `100dvh`, davor die vh-Werte für Browser ohne dvh; der Fuß unten mindestens
+  `env(safe-area-inset-bottom)`. Beim Öffnen bekommt der Titel den Fokus (`autofocus`, `tabindex="-1"`, ohne Rahmen) statt „Schließen“ -- `showModal()` gibt den
+  Fokus sonst dem ersten Knopf, Safari zeigte daran nach einem Tippen den Rahmen. Rahmen an Knöpfen gab es schon nur über `:focus-visible`. Headless Chrome hat
+  keine einblendenden Leisten: der Unterschied von dvh zu vh lässt sich lokal nicht messen, der Nachweis bleibt dem Rauchtest auf dem iPhone.
+
+#### Befund zu Punkt 3: Titel des Tabs
+
+Versuch lokal (eigener Server auf 127.0.0.1, Chrome headless mit eigenem Profil, beendet über die PID): `/datei/1` mit derselben Antwort wie der Dienst
+(`Content-Disposition: inline; filename=…; filename*=UTF-8''…`, Name aus dem Titel der Freigabe, `routen.dateiname()`). Chrome zeigt
+- bei einem PDF mit Titel in den Metadaten diesen Titel -- jedes PDF des ERP trägt einen (`document_frame.py`, `title=` je Renderer: „R-2026-0001 - Rechnung“ …);
+- bei einem PDF ohne Titel den Namen aus `Content-Disposition` -- also den Titel der Freigabe (hochgeladene PDFs);
+- bei einem Bild „<letzter Teil der Adresse> (B×H)“, für `/datei/3` also „3 (40×30)“ -- Bilder öffnet das Portal aber nie im Tab, nur im Dialog „Foto groß“.
+
+Die „5“ kam also nicht aus Chrome mit einem PDF, vermutlich aus einem Browser, der den Titel aus der Adresse nimmt -- hier nicht prüfbar (kein Safari);
+welcher Browser es war, ist eine Frage an den Betrieb. Ohne Umweg lässt sich das nicht
+ändern: der Titel eines PDF-Tabs gehört dem Betrachter des Browsers, eine HTML-Seite drum herum (iframe) bräuchte eine eigene Seite mit Skript und CSP-Ausnahme
+für den PDF-Betrachter. Der Umweg wäre der Name in der Adresse (`/datei/5/Rechnung-R-2026-0001.pdf`): neue Routen, der Name stünde im Protokoll von nginx (das
+Format müsste ihn weglassen -- Server-Schritt) und im Verlauf des Browsers. Nicht gebaut; Entscheidung des Betriebs.
+
+#### Nebenbefunde 1.11.68
+
+- Der Link der Webseite in der Kontaktkarte (Übersicht, Fehlerseiten) öffnet weiter im selben Tab -- Punkt 1 nennt nur den Fuß. Auch in einen neuen Tab?
+- Die Titel, die das ERP beim Freigeben vorschlägt, enden auf „vom <Datum>“ -- unter „Unterlagen“ steht das Datum damit im Titel und in der Spalte „Datum“.
+- Das Kennzeichen „offen“ einer Rechnung, die noch nicht fällig ist, bleibt in der Signalfarbe (Chip `warn`) -- nur der Hinweis darunter ist neutral. Auch
+  das Kennzeichen erst ab „fällig seit“ in der Signalfarbe?
+- Der Satz unter „Unterlagen“ sagt weiter „„Ansehen“ öffnet die Unterlage hier im Browser.“ (Entwurf P2) -- stimmt noch, aber „in einem neuen Tab“ wäre genauer.
+
+#### Festlegungen 1.11.68 (Bitte bestätigen)
+
+1. Impressum und Datenschutz öffnen im Fuß jeder Seite des Portals -- auch der Fehlerseiten und der Wartungsseite von nginx -- einen neuen Tab mit `rel="noopener noreferrer"`.
+2. „Ansehen“ (am Handy das Tippen auf die Zeile) öffnet die Unterlage in einem neuen Tab, das Portal bleibt stehen -- neu gefasst 1.11.46-3 und P2 (26.11.2026) „Ansehen im selben Tab“.
+3. Der neue Tab öffnet im Klick ohne Adresse und ohne Opener; die Adresse bekommt er erst nach der Anforderung.
+4. Scheitert die Anforderung, geht der leere Tab wieder zu, die Meldung steht im Portal.
+5. Sperrt der Browser den Tab trotzdem, öffnet die Unterlage im selben Tab wie bis 1.11.67.
+6. „Herunterladen“ öffnet keinen Tab; das große Foto bleibt ein Dialog im Portal.
+7. Das Skript setzt eine Adresse weiter an genau zwei Stellen; `window.open` genau einmal, ohne Adresse.
+8. „Zuletzt“ in der Kachel nennt das Datum nur einmal -- kein „vom …“, wenn der Titel es schon trägt.
+9. Am Rechner (ab 900 px) stehen Art und Datum einer Unterlage nur in ihren Spalten.
+10. Unter „Rechnungen“ steht nur „fällig seit …“ in der Warnfarbe; „fällig am …“ und „noch offen …“ in der Farbe des Nebentexts; das Kennzeichen bleibt.
+11. „Nicht mehr verfügbar“ lädt den Bereich neu (die Zeile verschwindet) und zeigt die Meldung darüber; aus dem großen Foto ebenso, der Dialog schließt.
+12. Eine Meldung in einer Liste rollt ins Bild.
+13. `/datei/…` als Seite aufgerufen: ohne Sitzung die Fehlerseite „Sie sind abgemeldet“ (401), ohne gültige Anforderung „Diese Seite gibt es nicht“ (404); fetch() und Bilder weiter JSON.
+14. „Als Seite“ heißt `Sec-Fetch-Mode: navigate`; ohne diese Kopfzeile `Accept` mit `text/html`.
+15. Nur „Diese Seite gibt es nicht“ trägt „Zur Startseite des Portals“ (`/`).
+16. Die Anmeldeseite sagt „Danach bleiben Sie auf diesem Gerät angemeldet, solange Sie das Kundenportal mindestens alle 30 Tage öffnen.“
+17. Das große Foto richtet seine Höhe nach dem sichtbaren Bereich (dvh, unten mindestens die sichere Fläche); beim Öffnen hat der Titel den Fokus, ohne Rahmen.
+18. Punkt 3 (Titel des Tabs) nicht gebaut: Chrome zeigt Titel bzw. Namen schon; der Name in der Adresse nur nach Entscheidung des Betriebs.
+
+#### Abweichungen vom Bauplan (1.11.68)
+
+- Entwurf P2, Seiten 3 und 5: dort stehen alle Hinweise unter dem Kennzeichen in der Warnfarbe -- jetzt nur „fällig seit …“ (Punkt 6 der Liste).
+- Entscheidung P2 vom 26.11.2026 und 1.11.46-3 („Ansehen“ im selben Tab): neu gefasst nach Punkt 2 der Liste (1.11.68-2).
+- Bauplan P1, Abschnitt 5 E: die Fehlerseite „Diese Seite gibt es nicht“ trägt einen Knopf; „Sie sind abgemeldet“ zeigt jetzt auch der Dienst (für die
+  Dateiwege), nicht nur das Skript.
+
+#### Tests und Prüfung 1.11.68
+
+Neu: `tests/test_v857_portal_p2g.py` (31: Fuß im neuen Tab, Reihenfolge von Tab und Anforderung im Skript, Foto ohne Tab, `mit_datum()`, Spalten am Rechner,
+Warnfarbe je Hinweis, Neuladen nach 404, Meldung im Bild, `aufruf_als_seite()`, Dateiwege als Seite und als fetch mit 401/404, Fall `abgemeldet`, Weg zur
+Startseite, 30 Tage, Foto groß). Angepasste Erwartungen (Regel 28):
+- `test_v811::test_seite_ohne_inline_skript_stil_und_handler` -- alt sechs Links, neu dazu „/“ (Weg zur Startseite, verborgen).
+- `test_v811::test_ungueltige_email_und_webseite_ohne_links` -- alt kein Link, neu nur „/“.
+- `test_v811::test_skript_nur_text_keine_gefaehrlichen_aufrufe` -- alt `location.replace` verboten, neu genau einmal in `zurDatei()` (im neuen Tab), dazu
+  `window.open('', '_blank')` genau einmal; `zurDatei()` endet jetzt vor `leererTab()`.
+- `test_v811::WORTLAUT` -- alt „Danach bleiben Sie auf diesem Gerät 30 Tage angemeldet.“, neu der Satz wie die Übersicht; dazu „Zur Startseite des Portals“.
+- `test_v812::test_fuss_wie_im_portal` -- alt `<a href="…">`, neu mit `target="_blank" rel="noopener noreferrer"`.
+- `test_v837::test_mit_webseite_beide_links_im_fuss` -- alt `<a href="…">` (Übersicht und 404), neu mit `target="_blank" rel="noopener noreferrer"`
+  (im ersten Lauf vor dem Commit rot, übersehen; nachgezogen).
+- `test_v835::test_zustand_je_rechnung_wie_der_entwurf` -- alt Hinweise als Text, neu je `{text, warn}`, nur „fällig seit“ mit `warn`.
+
+Klicktests: `klicktest_portal_seiten` 193 -> 196 (Fuß mit Ziel und rel je Zustand und Ansicht, Fehlerseite mit „Zur Startseite des Portals“ und dem Weg ohne
+Sitzung), `klicktest_portal_bereiche` 70 -> 83 (Datum einmal; Warnfarbe je Hinweis; Art und Datum bei 1280 und 390 px; „Ansehen“ mit echtem Mausklick: neuer Tab
+mit dem PDF, das Portal bleibt mit freiem Knopf; zurückgenommen: leerer Tab wieder zu, Meldung, Liste leer; Foto groß bei 390 px per Finger: Knöpfe im Bild,
+Fokus auf dem Titel ohne Rahmen; „Zur Startseite“ angemeldet in die Übersicht; Titel der PDF-Unterlage jetzt „Förderunterlagen vom 20.11.2026“),
+`klicktest_portal_dateien` 19 -> 25 (ohne Anforderung die Seite statt JSON mit 404, ohne Sitzung „Sie sind abgemeldet“ mit 401, fetch weiter JSON, keine
+Verletzung der CSP). Gegenproben: 19, alle rot aus dem geprüften Grund (Skript `gegenproben_11168.py`, je Datei zurück mit gleicher Prüfsumme):
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| G1 | 1 | Impressum ohne `target` (Portal) | `test_impressum_und_datenschutz_im_neuen_tab` (2) |
+| G2 | 1 | Datenschutz ohne `rel` (Wartungsseite) | `test_v812::test_fuss_wie_im_portal` |
+| G3 | 3 | kein Tab im Klick | `test_ansehen_oeffnet_den_tab_im_klick_…` |
+| G4 | 4 | leerer Tab bleibt offen | dito |
+| G5 | 3, 7 | Tab öffnet mit Adresse | dito, `test_v811::test_skript_nur_text_…` |
+| G6 | 5 | ohne Tab kein Rückfall im selben Tab | `test_ansehen_oeffnet_den_tab_im_klick_…` |
+| G7 | 6 | Herunterladen mit Tab | dito |
+| G8 | 8 | Datum immer angehängt | `test_zuletzt_mit_dem_datum_nur_einmal` |
+| G9 | 9 | Zeile unter dem Titel auch breit | `test_art_und_datum_breit_nur_in_den_spalten` |
+| G10 | 10 | „fällig am“ mit `warn` | `test_nur_faellig_seit_warnt` (2), `test_v835::test_zustand_je_rechnung_…` |
+| G11 | 10 | Hinweis ohne `warn` in der Warnfarbe | `test_warnfarbe_nur_an_der_klasse_warn` |
+| G12 | 11 | 404 nur Meldung, kein Neuladen | `test_nicht_mehr_verfuegbar_laedt_den_bereich_neu`, `test_ansehen_…` |
+| G13 | 13, 14 | nie als Seite | `test_aufruf_als_seite`, Dateiwege als Seite (8) |
+| G14 | 13, 14 | jede Anfrage mit Sec-Fetch-Mode als Seite | `test_aufruf_als_seite`, Dateiwege (8) |
+| G15 | 15 | Weg zur Startseite immer | `test_fehlerseite_mit_weg_zur_startseite` |
+| G16 | 16 | alter Satz der Anmeldeseite | `test_dreissig_tage_wie_in_der_uebersicht`, `test_v811::test_wortlaut_der_entwuerfe` |
+| G17 | 17 | Titel ohne Fokus | `test_foto_gross_nach_dem_sichtbaren_bereich_…` |
+| G18 | 17 | Höhe ohne dvh | dito |
+| G19 | 12 | Meldung rollt nicht ins Bild | `test_hinweis_rollt_ins_bild` |
+
+Ohne Gegenprobe: 1.11.68-18 (Befund, nichts gebaut). Der Unterschied dvh/vh und der Rahmen in Safari lassen sich headless nicht messen -- Rauchtest auf dem iPhone.
+
+#### Server-Schritt nach dem Einspielen von 1.11.68
+
+Keine Migration, keine Einheit, die Datei von nginx bleibt. Nach update.sh die Wartungsseite neu installieren (Sicherung nach
+`/home/tobias/wartung.html.vor-1.11.68`): `cp /etc/nginx/dk-portal/wartung.html /home/tobias/wartung.html.vor-1.11.68 && sudo install -D -m 644 -o root -g root
+scripts/server/portal-wartung.html /etc/nginx/dk-portal/wartung.html`, dann `sha256sum` beider Dateien gleich und `grep -c 'noopener noreferrer'` = 2. nginx liest
+die Seite bei jeder Antwort 502/504 neu (`alias`), ein Neuladen ist nicht nötig; die Prüfsumme des Stils in der CSP bleibt
+(`EUOIZUiA0RHUezIOf/dViQX7Z4IFebx5X8TNA/xQOCo=`). `pruefe_einheiten.py` vergleicht die Wartungsseite nicht. Rückweg: die Sicherung zurück an denselben Ort.

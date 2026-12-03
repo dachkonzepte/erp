@@ -3027,7 +3027,7 @@ Antworten des Betriebs vom 03.12.2026 auf den Bericht zu 1.11.65:
   „Kran“ dort wie `ist_kran()`: `lower(coalesce(resource_type,'')) LIKE '%kran%'`. Ohne Treffer einspielen; mit Treffern zuerst je Einsatz einen Kran
   dazunehmen oder ihn löschen (sonst lässt er sich nach 1.11.66 nur noch zusammen mit einem Kran ändern).
 
-### Festlegungen 1.11.66 (Bitte bestätigen)
+### Festlegungen 1.11.66 (bestätigt am 03.12.2026)
 
 1. K-5 gilt nach jeder Änderung einer Kranvermietung -- Dialog, Prüfen beim Ändern, Herausnehmen, Umsetzen (auch die Quelle), Verschieben, Rückgängig: an
    mindestens einem Tag ein Kran unter den Geräten, sonst 422 `KRAN_FEHLT`, nichts geändert.
@@ -3149,7 +3149,7 @@ am 30.11. entschieden.“ Grundlage: Befund Kran-Kalender (W1.2, W1.3 A, N2, N3)
   leer mit Hinweis; aus einem Termin gesperrt mit dessen Uhrzeit. Gesendet immer beide zusammen (`einsatzWerte()`), eine andere Uhrzeit fragt die Warnungen wie
   ein anderer Zeitraum (`einsatzFragt()`), aus einem Termin nimmt der Server sie vom Termin (`terminWerte()`).
 
-### Festlegungen 1.11.67 (Bitte bestätigen)
+### Festlegungen 1.11.67 (bestätigt am 03.12.2026)
 
 1. Eine Uhrzeit (von, bis) gibt es nur an einer Kranvermietung mit genau einem Tag: beide oder keine, Stunde und Minute, „bis“ nach „von“, leer = ganztägig --
    sonst 422 mit Satz (Schema und Server gleich).
@@ -3241,3 +3241,12 @@ laufen lassen, Datei danach byte-gleich zurück (SHA-256 geprüft), am Ende kein
 | 12d | 2 | der Dialog sperrt die Uhrzeit über mehrere Tage nicht | rot: Klicktest 19/20 |
 | 14 | 14 | -- | ohne die Namen war der erste volle Lauf rot (`test_v436` zweimal, `test_v438`, siehe Tests) -- die Gegenprobe ist dieser Lauf |
 | 13 | 13 | -- | keine Gegenprobe möglich: Festlegung über das, was unverändert bleibt; die Suite (Kapazität, Zeiten, Rechnung, Portal, AV) läuft unverändert grün |
+
+### Antworten des Betriebs zu den Berichten 1.11.66 und 1.11.67 (03.12.2026)
+
+Beide bestätigt und eingespielt (84d48514): Abfrage vorher 0 | 0, Migration `a2c6e8f1d4b7`, FERTIG. Geprüft wie in den Server-Schritten: Uhrzeit 08:00–12:00 auf
+der Tafel lesbar (1 und 2 Wochen), in Outlook „Mit Vorbehalt“ -> „Gebucht“, ein zweiter Tag sperrt die Uhrzeit, ohne Kran die Meldung mit genau einem Punkt, ein
+neuer Dialog ohne Kunden, Löschen auch in Outlook. Festlegungen 1.11.66-1 bis -8 und 1.11.67-1 bis -14 sowie die drei Abweichungen bestätigt. Die vier
+Nebenbefunde und drei Punkte aus dem Rauchtest (schmale eintägige Kranbalken: Uhrzeit zuerst; Symbole der Datums- und Zeitfelder im Dunkelmodus; Rückfrage
+„… keinen Kran mehr.“ bei einer leeren Kranvermietung) stehen auf der Arbeitsliste (Archiv „Befund vor dem Echtbetrieb“, „Arbeitsliste“), jetzt nicht gebaut.
+Als Nächstes P2g (Kundenportal), danach W2.

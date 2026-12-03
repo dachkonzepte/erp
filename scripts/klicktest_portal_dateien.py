@@ -12,7 +12,9 @@ Anforderung.
                  eingebettet), keine Verletzung der CSP; Bild davon
     Foto         anfordern -> /datei/<n>: Chrome zeigt das Bild (image/jpeg, Breite > 0)
     Herunterladen  /datei/<n>/herunterladen: ein Download mit dem Namen aus dem Titel („Dachplan Süd.pdf“), nie dem ursprünglichen Dateinamen
-    Ohne Anforderung  /datei/<dritte>: 404 „nicht_gefunden“; /_portal_dateien/<Name> direkt: 404
+    Ohne Anforderung  /datei/<dritte>: 404 -- seit 1.11.68 als Seite „Diese Seite gibt es nicht“ mit dem Weg zur Startseite (bis 1.11.67 das rohe
+                 JSON „nicht_gefunden“); /_portal_dateien/<Name> direkt: 404
+    Ohne Sitzung seit 1.11.68: /datei/<n> als Seite „Sie sind abgemeldet“ mit 401, fetch() weiter JSON
 
 AUFRUF (aus dem Projektordner; braucht ERP_TEST_POSTGRES_URL und die Testrolle dkportal_test):
 
@@ -231,9 +233,31 @@ async def pruefen(tab, seed, p):
     # ohne Anforderung, interner Weg
     await seiten.laden(tab, "/", seiten.sichtbar("seite-d"))
     await tab.cmd("Page.navigate", url=tab.base + f"/datei/{ids['ohne']}")
-    p.pruefe("ohne Anforderung: 404", await tab.warten("document.body&&document.body.innerText.includes('nicht_gefunden')", 10), True)
+    # seit 1.11.68 (P2g-8) die Fehlerseite statt des rohen JSON, Status bleibt 404
+    p.pruefe("ohne Anforderung: Seite „Diese Seite gibt es nicht“ (404)", await tab.warten(
+        "document.body&&document.body.dataset.fall==='nicht_gefunden'&&document.getElementById('e-titel').textContent==='Diese Seite gibt es nicht'"
+        "&&" + seiten.sichtbar("e-start"), 10), True)
+    p.pruefe("ohne Anforderung: Status 404, kein JSON", await tab.js(
+        "[performance.getEntriesByType('navigation')[0].responseStatus,document.contentType,document.body.innerText.includes('nicht_gefunden')]"),
+             [404, "text/html", False])
+    await tab.bild("ohne_anforderung")
     await tab.cmd("Page.navigate", url=tab.base + f"/_portal_dateien/{namen[0]}")
     p.pruefe("interner Weg direkt: 404", await tab.warten("document.body&&document.body.innerText.includes('404')", 10), True)
+
+    # seit 1.11.68 (P2g-8): ohne Sitzung als Seite „Sie sind abgemeldet“ (401), für fetch() weiter JSON
+    await seiten.laden(tab, "/", seiten.sichtbar("seite-d"))
+    p.pruefe("PDF anfordern (vor dem Abmelden)", await tab.js(ANFORDERN % ids["pdf"]), "200 application/json")
+    await tab.cmd("Network.clearBrowserCookies")
+    await tab.cmd("Page.navigate", url=tab.base + f"/datei/{ids['pdf']}")
+    p.pruefe("ohne Sitzung: Seite „Sie sind abgemeldet“", await tab.warten(
+        "document.body&&document.body.dataset.fall==='abgemeldet'&&document.getElementById('e-titel').textContent==='Sie sind abgemeldet'", 10), True)
+    p.pruefe("ohne Sitzung: Status 401, kein JSON, kein Weg zur Startseite", await tab.js(
+        "[performance.getEntriesByType('navigation')[0].responseStatus,document.contentType,document.body.innerText.includes('sitzung'),"
+        + seiten.sichtbar("e-start") + "]"), [401, "text/html", False, False])
+    p.pruefe("ohne Sitzung: fetch() bekommt JSON", await tab.js(
+        f"fetch('/datei/{ids['pdf']}').then(r=>r.text().then(t=>r.status+' '+t))"), '401 {"fehler":"sitzung"}')
+    await tab.bild("ohne_sitzung")
+    p.pruefe("keine Verletzung der CSP auf den Fehlerseiten", await tab.js("window.__dkErsatz?window.__dkErsatz.csp:0"), 0)
 
 
 def main() -> int:

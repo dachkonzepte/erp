@@ -4,6 +4,24 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.68 – Kundenportal: Unterlagen im neuen Tab, Fehlerseiten statt JSON, Kleinigkeiten aus dem Rauchtest (P2g)
+
+Punkte 1, 2 und 4–11 der Liste des Betriebs vom 03.12.2026 nach dem Rauchtest P2f. „Ansehen“ öffnet eine Unterlage jetzt in einem neuen Tab, das Portal
+bleibt stehen. Der Tab öffnet noch im Klick leer (sonst sperrt ihn der Browser als Popup) und bekommt seine Adresse erst nach der Anforderung; ist die
+Unterlage nicht mehr verfügbar, geht er wieder zu, die Meldung steht im Portal -- und die Liste lädt neu, die Zeile verschwindet (bis 1.11.67 blieb sie
+stehen). Herunterladen öffnet keinen Tab. Impressum und Datenschutz öffnen im Fuß jeder Seite, auch der Fehlerseiten und der Wartungsseite von nginx, einen
+neuen Tab ohne Opener und Referrer. Wer `/datei/<n>` als Seite aufruft (Neuladen, Lesezeichen) und nicht angemeldet ist, sieht jetzt „Sie sind
+abgemeldet“ statt rohem JSON (Status 401 bleibt), ohne gültige Anforderung „Diese Seite gibt es nicht“ (404); fetch() und Bilder bekommen weiter JSON. Diese
+Fehlerseite führt mit „Zur Startseite des Portals“ angemeldet in die Übersicht, sonst zu „Bitte über den Link anmelden“.
+
+Dazu: die Kachel „Unterlagen“ nennt das Datum nur einmal („Zuletzt: Pläne vom 03.12.2026“, bis dahin mit „vom …“ ein zweites Mal); am Rechner stehen Art
+und Datum einer Unterlage nur in ihren Spalten; unter „Rechnungen“ steht nur „fällig seit …“ in der Warnfarbe, „fällig am“ und „noch offen“ in der Farbe des
+Nebentexts (Abweichung vom Entwurf P2, Seiten 3 und 5); die Anmeldeseite sagt „angemeldet, solange Sie das Kundenportal mindestens alle 30 Tage öffnen“ wie
+die Übersicht; das große Foto richtet seine Höhe nach dem sichtbaren Bereich (Safari auf dem iPhone schnitt die Knöpfe unten an) und gibt beim Öffnen dem Titel
+den Fokus statt „Schließen“. Punkt 3 (Tab-Titel „5“) nicht gebaut: Chrome zeigt schon heute den Titel im PDF bzw. den Namen der Unterlage (lokal geprüft);
+die Nummer zeigt ein Browser, der nur die Adresse liest -- ohne Umweg ginge es nur mit dem Namen in der Adresse (Befund im Archiv). Server-Schritt: die
+Wartungsseite neu installieren; keine Migration.
+
 ## 1.11.67 – Plantafel: Kranvermietung mit Uhrzeit, „Mit Vorbehalt“ im Kran-Kalender
 
 Eine Kranvermietung an einem Tag kann jetzt eine Uhrzeit von–bis haben (W1 Variante A, Entscheidungen des Betriebs K-1 bis K-3 und K-7 vom 30.11.2026).

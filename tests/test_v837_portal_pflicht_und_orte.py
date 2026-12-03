@@ -60,8 +60,9 @@ def test_mit_webseite_beide_links_im_fuss():
             r = client.get(pfad)
             assert (r.status_code, _fall(r.text)) == (status, fall)
             fuss = r.text[r.text.index('<footer class="fuss">'):r.text.index("</footer>")]
-            assert re.findall(r'<a href="([^"]*)">([^<]*)</a>', fuss) == [("https://www.example.invalid/impressum", "Impressum"),
-                                                                       ("https://www.example.invalid/datenschutz", "Datenschutz")]
+            # seit 1.11.68 (P2g-1) im neuen Tab, ohne Opener und Referrer
+            assert re.findall(r'<a href="([^"]*)" target="_blank" rel="noopener noreferrer">([^<]*)</a>', fuss) == [
+                ("https://www.example.invalid/impressum", "Impressum"), ("https://www.example.invalid/datenschutz", "Datenschutz")]
 
 
 def test_pflicht_da_wie_firma():

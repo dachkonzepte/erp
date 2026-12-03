@@ -66,5 +66,7 @@ def test_fuss_wie_im_portal():
 
     webseite = PORTAL_ADRESSE.removeprefix("https://").split(".", 1)[1]
     f = firma({"company_name": "Betrieb", "website": webseite})
-    assert re.findall(r'<a href="([^"]*)">(Impressum|Datenschutz)</a>', SEITE) == [(f.impressum, "Impressum"), (f.datenschutz, "Datenschutz")]
+    # seit 1.11.68 (P2g-1) im neuen Tab, ohne Opener und ohne Referrer -- wie im Portal
+    assert re.findall(r'<a href="([^"]*)" target="_blank" rel="noopener noreferrer">(Impressum|Datenschutz)</a>', SEITE) == [
+        (f.impressum, "Impressum"), (f.datenschutz, "Datenschutz")]
     assert '<footer><div class="fuss">' in SEITE

@@ -8,7 +8,9 @@ Text kommt vom Server, die Seite setzt ihn nur als Text (textContent). Nichts hi
   Gruppe seit 1.11.47 „Allgemeine Fotos“.
 - Beträge deutsch mit Tausenderpunkt („2.380,00 €“), Daten „20.11.2026“, Stand in Berlin („heute, 14:05 Uhr“ bzw. „26.11.2026, 9:12 Uhr“), älter als eine
   Stunde: alt (Hinweis auf der Seite).
-- Zustand einer Rechnung (Entwurf Seite 5): Kennzeichen und Hinweis -- „fällig seit“ statt „fällig am“, wenn überfällig; keine roten Warnfarben.
+- Zustand einer Rechnung (Entwurf Seite 5): Kennzeichen und Hinweis -- „fällig seit“ statt „fällig am“, wenn überfällig; keine roten Warnfarben. Seit
+  1.11.68 (P2g-6) trägt jeder Hinweis, ob er in der Warnfarbe steht: nur „fällig seit …“ (bis dahin alle Hinweise, auch „fällig am“ und „noch offen“).
+- Seit 1.11.68 (P2g-4): „Zuletzt: …“ der Übersicht nennt das Datum nur einmal -- steht es schon im Titel („Pläne vom 03.12.2026“), kein „vom …“ dahinter.
 """
 
 from __future__ import annotations
@@ -71,6 +73,13 @@ def gruppe(auftrag: str | None, betreff: str | None, objekt: str | None, allgeme
     return allgemein, OHNE_AUFTRAG
 
 
+def mit_datum(titel: str, tag: date | None) -> str:
+    """Seit 1.11.68 (P2g-4): „<Titel> vom <Datum>“ -- außer das Datum steht schon im Titel (die Vorschläge des ERP für Dateien, Fotos, Briefe und Berichte
+    lauten „… vom 03.12.2026“) oder es gibt keins; bis 1.11.67 stand es dann zweimal da („Pläne vom 03.12.2026 vom 03.12.2026“)."""
+    d = datum(tag)
+    return titel if not d or d in titel else f"{titel} vom {d}"
+
+
 def zahl_text(n: int, eins: str, viele: str) -> str:
     return f"{n} {eins if n == 1 else viele}"
 
@@ -130,9 +139,11 @@ def _zustand(z: dict) -> dict:
     hinweis = []
     if z["zustand"] in ("offen", "teilweise_bezahlt"):
         if z["zustand"] == "teilweise_bezahlt":
-            hinweis.append(f"noch offen {geld(z['offen'])}")
+            hinweis.append({"text": f"noch offen {geld(z['offen'])}", "warn": False})
         if z["faellig"]:
-            hinweis.append(f"fällig seit {datum(z['faellig'])}" if z["ueberfaellig"] else f"fällig am {datum(z['faellig'])}")
+            # seit 1.11.68 (P2g-6): die Warnfarbe erst ab „fällig seit“
+            hinweis.append({"text": f"fällig seit {datum(z['faellig'])}", "warn": True} if z["ueberfaellig"]
+                           else {"text": f"fällig am {datum(z['faellig'])}", "warn": False})
     return {"kennzeichen": text, "farbe": farbe, "hinweis": hinweis}
 
 
@@ -192,6 +203,6 @@ def uebersicht(z: dict, heute: date | None = None) -> dict:
     return {
         "rechnungen": {"offen": z["offen_anzahl"], "betrag": geld(z["offen_summe"]) if z["offen_anzahl"] else None, "faellig": faellig},
         "einsatz": einsatz,
-        "unterlagen": {"zahl": z["unterlagen"], "zuletzt": f"{z['unterlage_titel']} vom {datum(z['unterlage_datum'])}" if z["unterlage_titel"] else None},
+        "unterlagen": {"zahl": z["unterlagen"], "zuletzt": mit_datum(z["unterlage_titel"], z["unterlage_datum"]) if z["unterlage_titel"] else None},
         "fotos": {"zahl": z["fotos"], "zuletzt": datum(z["foto_am"]) if z["foto_am"] else None},
     }

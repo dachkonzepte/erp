@@ -82,8 +82,9 @@ def test_zustand_je_rechnung_wie_der_entwurf():
     (g,) = d["gruppen"]
     je = {z["freigabe"]: (z["kennzeichen"], z["farbe"], z["hinweis"]) for z in g["zeilen"]}
     assert je == {
-        1: ("teilweise bezahlt", "warn", ["noch offen 2.380,00 €", "fällig am 04.12.2026"]),
-        2: ("offen", "warn", ["fällig seit 04.12.2026"]),
+        # seit 1.11.68 (P2g-6) je Hinweis, ob er in der Warnfarbe steht -- nur „fällig seit“ (bis 1.11.67 nur Text, alle in der Warnfarbe)
+        1: ("teilweise bezahlt", "warn", [{"text": "noch offen 2.380,00 €", "warn": False}, {"text": "fällig am 04.12.2026", "warn": False}]),
+        2: ("offen", "warn", [{"text": "fällig seit 04.12.2026", "warn": True}]),
         3: ("bezahlt", "ok", []), 4: ("Guthaben 120,00 €", "info", []), 5: ("in Schlussrechnung enthalten", "neutral", []),
         6: ("storniert", "neutral", []), 7: ("Storno zu R-6", "neutral", []), 8: (None, None, []),
         10: (None, None, []),  # Mahnung, deren Rechnung nicht sichtbar ist: eigene Zeile

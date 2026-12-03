@@ -9,8 +9,14 @@ eine offen), festen Baustellentagen ab heute und vergangenen, einem PDF der Kund
                  seit 1.11.47: am Handy (390 px) in jeder Kachel Zahl und Satz untereinander
     Rechnungen   Gruppe „Auftrag A-2026-0118 · Steildachsanierung mit Aufsparrendämmung“, darunter die Adresse; Kennzeichen je Rechnung; offen insgesamt
     Termine      kommende Tage mit „heute“, vergangene darunter; Hinweis zu Regen und Sturm
-    Unterlagen   „Allgemeine Unterlagen“; „Ansehen“ öffnet das PDF im selben Tab, „Zurück“ führt in den Bereich zurück; zurückgenommen: „Nicht mehr verfügbar.“
-    Fotos        Vorschauen laden (400 px), ein Foto groß (800 px), weiter und zurück
+    Unterlagen   „Allgemeine Unterlagen“; „Ansehen“ (echter Mausklick) öffnet das PDF seit 1.11.68 in einem neuen Tab, das Portal bleibt im Bereich (bis
+                 1.11.67 im selben Tab, „Zurück“ führte zurück); zurückgenommen: der leere Tab geht wieder zu, die Liste lädt neu (die Zeile ist weg),
+                 „Nicht mehr verfügbar.“; breit (1280 px) Art und Datum nur in ihren Spalten, schmal unter dem Titel
+    Übersicht    seit 1.11.68 „Zuletzt: …“ mit dem Datum nur einmal
+    Rechnungen   seit 1.11.68 die Warnfarbe nur an „fällig seit“
+    Fotos        Vorschauen laden (400 px), ein Foto groß (800 px), weiter und zurück; seit 1.11.68 am Handy (390 px) die Knöpfe unten im Bild und der
+                 Fokus auf dem Titel, nicht auf „Schließen“
+    Fehlerseite  seit 1.11.68 „Zur Startseite des Portals“ führt angemeldet in die Übersicht
     Fuß          seit 1.11.47 in jedem Bereich (1280 und 390 px hell) Impressum und Datenschutz als sichtbare Links auf die Webseite (Pflicht)
     Bilder       jeder Bereich in 1280 px hell und dunkel und 390 px hell; 390 px ohne Überlauf, unten die Leiste der Bereiche; keine Verletzung der CSP
 
@@ -26,18 +32,20 @@ from __future__ import annotations
 import argparse
 import asyncio
 import io
+import json
 import os
 import secrets
 import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cdp_klicktest import (  # noqa: E402
-    GEGENPROBE_MARKER, MARKER, ROOT, ZEITLIMIT_GEGENPROBE, Wachhund, _chrome_pfad, _chrome_port, _freier_port, _lauf, beenden, gegenprobe_im_code,
+    GEGENPROBE_MARKER, MARKER, ROOT, ZEITLIMIT_GEGENPROBE, Tab, Wachhund, _chrome_pfad, _chrome_port, _freier_port, _lauf, beenden, gegenprobe_im_code,
     klicktest_ordner,
 )
 import klicktest_portal_dateien as dateien  # noqa: E402
@@ -145,7 +153,7 @@ def befuellen(erp, daten: Path) -> dict:
         ordner = daten / "customer_files" / str(k.id)
         ordner.mkdir(parents=True, exist_ok=True)
         ids = {}
-        for schluessel, titel, inhalt, art in (("pdf", "Förderunterlagen", dateien._pdf(), "dokument"), ("foto1", "Foto Dach Süd", _foto(), "foto"),
+        for schluessel, titel, inhalt, art in (("pdf", "Förderunterlagen vom 20.11.2026", dateien._pdf(), "dokument"), ("foto1", "Foto Dach Süd", _foto(), "foto"),
                                                ("foto2", "Foto Dach Nord", _foto(farbe=(60, 90, 120)), "foto")):
             gespeichert = uuid.uuid4().hex
             (ordner / gespeichert).write_bytes(inhalt)
@@ -192,6 +200,44 @@ def _t(kennung: str) -> str:
 GRUPPEN = "[...document.querySelectorAll('#{liste} .gruppe-kopf')].map(g=>[...g.querySelectorAll('h2,.gruppe-titel p')].map(x=>x.textContent))"
 
 
+def _seiten(tab) -> list[dict]:
+    """Die Tabs des Browsers (Ziele der Art page) -- seit 1.11.68: „Ansehen“ öffnet einen neuen."""
+    return [z for z in json.load(urllib.request.urlopen(f"http://127.0.0.1:{tab.cdp_port}/json/list")) if z["type"] == "page"]
+
+
+async def _warte_auf_seiten(tab, bedingung, sekunden: float = 20) -> list[dict] | None:
+    ende = time.monotonic() + sekunden
+    while time.monotonic() < ende:
+        ziele = _seiten(tab)
+        if bedingung(ziele):
+            return ziele
+        await asyncio.sleep(0.2)
+    return None
+
+
+async def echt_klicken(tab, selektor: str) -> None:
+    """Ein echter Mausklick (Input.dispatchMouseEvent) mit Nutzeraktivierung wie bei einem Menschen -- window.open() im Klick braucht sie; ein click()
+    aus dem Skript liefe in den Popup-Blocker."""
+    x, y = await tab.js(f"(()=>{{const e=document.querySelector({json.dumps(selektor)});e.scrollIntoView({{block:'center'}});"
+                        "const b=e.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2]})()")
+    await tab.cmd("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y, button="none")
+    await tab.cmd("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button="left", buttons=1, clickCount=1)
+    await tab.cmd("Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y, button="left", buttons=0, clickCount=1)
+
+
+async def im_anderen_tab(tab, ziel: dict, bedingung: str, bild: str | None = None) -> bool:
+    """Wartet im Tab ziel, bis bedingung wahr ist (optional ein Bild davon)."""
+    import websockets
+    async with websockets.connect(ziel["webSocketDebuggerUrl"], max_size=64_000_000) as ws:
+        anderer = Tab(ws, tab.base, tab.shots, tab.cdp_port)
+        await anderer.cmd("Runtime.enable")
+        ok = await anderer.warten(bedingung, 20)
+        if ok and bild:
+            await asyncio.sleep(1.0)
+            await anderer.bild(bild)
+        return ok
+
+
 async def reiter(tab, name: str, bereit: str) -> bool:
     await tab.js(f"document.querySelector('.reiter [data-bereich=\"{name}\"]').click()")
     return await tab.warten(bereit, 20)
@@ -205,7 +251,8 @@ async def alle_bilder(tab, p, name: str) -> None:
         await tab.bild(f"{name}_{breite}_{thema}")
         if thema == "hell":  # seit 1.11.47: Impressum und Datenschutz in jedem Bereich (Pflicht)
             p.pruefe(f"{name}: {breite} px Impressum und Datenschutz", await tab.js(seiten.FUSS),
-                     [["Impressum", f"https://{WEBSEITE}/impressum", True], ["Datenschutz", f"https://{WEBSEITE}/datenschutz", True]])
+                     [["Impressum", f"https://{WEBSEITE}/impressum", True, *seiten.NEUER_TAB],  # seit 1.11.68 im neuen Tab
+                      ["Datenschutz", f"https://{WEBSEITE}/datenschutz", True, *seiten.NEUER_TAB]])
         if mobil:
             p.pruefe(f"{name}: 390 px ohne Überlauf", await tab.ueberlauf(), [])
             p.pruefe(f"{name}: unten die Leiste der Bereiche", await tab.js(
@@ -235,6 +282,8 @@ async def pruefen(tab, seed, p):
     p.pruefe("Übersicht: Unterlagen und Fotos", [await tab.js(_t(k)) for k in ("k-unterlagen-wert", "k-fotos-wert")], ["1 Unterlage", "2 Fotos"])
     p.pruefe("Übersicht: nächster Einsatz mit Betreff", (await tab.js(_t("k-einsatz-satz"))), f"{BETREFF} · Musterweg 12, 52531 Übach-Palenberg")
     p.pruefe("Übersicht: Stand heute", (await tab.js(_t("d-stand"))).startswith("Stand: heute, "), True)
+    p.pruefe("Übersicht: „Zuletzt“ mit dem Datum nur einmal (seit 1.11.68)", await tab.js(_t("k-unterlagen-satz")),
+             "Zuletzt: Förderunterlagen vom 20.11.2026")
     await alle_bilder(tab, p, "uebersicht")
     await seiten.ansicht(tab, 390, 844, True, "light")  # seit 1.11.47: am Handy in jeder Kachel Zahl und Satz untereinander (auch „Fotos“)
     p.pruefe("Übersicht 390 px: Zahl und Satz untereinander in jeder Kachel", await tab.js(
@@ -250,11 +299,18 @@ async def pruefen(tab, seed, p):
     p.pruefe("Rechnungen: Gruppe mit Betreff und Adresse", await tab.js(GRUPPEN.format(liste="r-liste")),
              [[f"Auftrag A-2026-0118 · {BETREFF}", "Musterweg 12, 52531 Übach-Palenberg"]])
     p.pruefe("Rechnungen: nie der Projekttitel", "Interner Projekttitel" in await tab.js("document.body.textContent"), False)
+    # seit 1.11.68 je Hinweis: Text, in der Warnfarbe (Klasse warn) -- nur „fällig seit“
     p.pruefe("Rechnungen: Kennzeichen", await tab.js("[...document.querySelectorAll('#r-liste .zeile')].map(z=>[z.querySelector('.mono').textContent.split(' · ')[0],"
-                                                     "(z.querySelector('.chip')||{}).textContent,[...z.querySelectorAll('.zustand-hinweis')].map(h=>h.textContent)])"),
-             [[nr[2], "offen", [f"fällig seit {(seed['heute'] - __import__('datetime').timedelta(days=3)).strftime('%d.%m.%Y')}"]],
+                                                     "(z.querySelector('.chip')||{}).textContent,[...z.querySelectorAll('.zustand-hinweis')]"
+                                                     ".map(h=>[h.textContent,h.classList.contains('warn')])])"),
+             [[nr[2], "offen", [[f"fällig seit {(seed['heute'] - __import__('datetime').timedelta(days=3)).strftime('%d.%m.%Y')}", True]]],
               [nr[1], "bezahlt", []],
-              [nr[0], "teilweise bezahlt", ["noch offen 1.380,00 €", f"fällig am {(seed['heute'] + __import__('datetime').timedelta(days=7)).strftime('%d.%m.%Y')}"]]])
+              [nr[0], "teilweise bezahlt", [["noch offen 1.380,00 €", False],
+                                            [f"fällig am {(seed['heute'] + __import__('datetime').timedelta(days=7)).strftime('%d.%m.%Y')}", False]]]])
+    p.pruefe("Rechnungen: Warnfarbe nur an „fällig seit“", await tab.js(
+        "(()=>{const f=[...document.querySelectorAll('#r-liste .zustand-hinweis')].map(h=>getComputedStyle(h).color);"
+        "const s=getComputedStyle(document.querySelector('#r-liste .chip.warn')).color;return [f[0]===s,f[1]!==s,f[2]!==s,f[1]===f[2]]})()"),
+             [True, True, True, True])
     p.pruefe("Rechnungen: offen insgesamt", [await tab.js(_t("r-offen-titel")), await tab.js(_t("r-offen"))], ["Offen insgesamt", "1.975,00 €"])
     await alle_bilder(tab, p, "rechnungen")
 
@@ -266,23 +322,40 @@ async def pruefen(tab, seed, p):
     p.pruefe("Termine: Dauer", await tab.js("[...document.querySelectorAll('#t-liste .termin .leise')].map(x=>x.textContent)"), ["3 Tage", "5 Tage"])
     await alle_bilder(tab, p, "termine")
 
-    # Unterlagen: Ansehen im selben Tab, Zurück
+    # Unterlagen: seit 1.11.68 „Ansehen“ im neuen Tab (bis 1.11.67 im selben, „Zurück“ führte zurück)
     p.pruefe("Unterlagen: geladen", await reiter(tab, "unterlagen", "document.querySelectorAll('#u-liste .zeile').length===1"), True)
     p.pruefe("Unterlagen: Allgemeine Unterlagen", await tab.js(GRUPPEN.format(liste="u-liste")), [["Allgemeine Unterlagen", "ohne bestimmten Auftrag"]])
     await alle_bilder(tab, p, "unterlagen")
-    await tab.js("document.querySelector('#u-liste .ansehen').click()")
-    p.pruefe("Unterlagen: Ansehen öffnet das PDF im selben Tab", await tab.warten("document.contentType==='application/pdf'", 20), True)
-    await tab.cmd("Runtime.evaluate", expression="history.back()")
-    p.pruefe("Unterlagen: Zurück führt in den Bereich", await tab.warten(
-        "location.search==='?bereich=unterlagen'&&!!document.getElementById('bereich-unterlagen')&&!document.getElementById('bereich-unterlagen').hidden"
-        "&&document.querySelectorAll('#u-liste .zeile').length===1", 20), True)
+    sichtbar_art = ("[...document.querySelectorAll('#u-liste .zeile')].map(z=>['zeile-art','zeile-art-breit','zeile-datum']"
+                    ".map(k=>{const e=z.querySelector('.'+k);return !!e&&e.getClientRects().length>0}))")
+    p.pruefe("Unterlagen 1280 px: Art und Datum nur in ihren Spalten (seit 1.11.68)", await tab.js(sichtbar_art), [[False, True, True]])
+    await seiten.ansicht(tab, 390, 844, True, "light")
+    p.pruefe("Unterlagen 390 px: Art und Datum unter dem Titel", await tab.js(sichtbar_art), [[True, False, False]])
+    await seiten.ansicht(tab, 1280, 900, False, "light")
+    vorher = _seiten(tab)
+    await echt_klicken(tab, "#u-liste .ansehen")
+    neu = await _warte_auf_seiten(tab, lambda z: any(x["id"] not in {v["id"] for v in vorher} and x["url"].endswith(f"/datei/{ids['pdf']}") for x in z))
+    p.pruefe("Unterlagen: Ansehen öffnet einen neuen Tab mit /datei/<n>", neu is not None, True)
+    if neu:
+        ziel = next(x for x in neu if x["id"] not in {v["id"] for v in vorher})
+        p.pruefe("Unterlagen: dort das PDF (application/pdf)", await im_anderen_tab(tab, ziel, "document.contentType==='application/pdf'", "unterlagen_neuer_tab"),
+                 True)
+        urllib.request.urlopen(f"http://127.0.0.1:{tab.cdp_port}/json/close/{ziel['id']}").read()
+    p.pruefe("Unterlagen: das Portal bleibt im Bereich, „Ansehen“ wieder frei", await tab.warten(
+        "location.search==='?bereich=unterlagen'&&!document.getElementById('bereich-unterlagen').hidden"
+        "&&document.querySelector('#u-liste .ansehen').textContent==='Ansehen'&&!document.querySelector('#u-liste .ansehen').disabled", 20), True)
+    p.pruefe("Unterlagen: wieder nur der Tab des Portals", await _warte_auf_seiten(tab, lambda z: len(z) == len(vorher)) is not None, True)
     with seiten._engine(os.environ["ERP_TEST_POSTGRES_URL"], seed["schema"]).begin() as c:
         from sqlalchemy import text
         c.execute(text("UPDATE portal_freigaben SET zurueckgenommen_am = now(), zurueckgenommen_von_name = 'Klicktest' WHERE id = :i"), {"i": ids["pdf"]})
-    await tab.js("document.querySelector('#u-liste .ansehen').click()")
+    await echt_klicken(tab, "#u-liste .ansehen")
     p.pruefe("Unterlagen: zurückgenommen -> nicht mehr verfügbar", await tab.warten(
         "(document.querySelector('#bereich-unterlagen .bereich-hinweis')||{}).textContent?.startsWith('Nicht mehr verfügbar. Diese Unterlage ist nicht mehr verfügbar.')", 20), True)
     p.pruefe("Unterlagen: Telefon im Hinweis", "0123 456789" in await tab.js("(document.querySelector('#bereich-unterlagen .bereich-hinweis')||{}).textContent||''"), True)
+    p.pruefe("Unterlagen: die Liste neu geladen, die Zeile weg (seit 1.11.68)", await tab.js(
+        "[document.querySelectorAll('#u-liste .zeile').length,(document.querySelector('#u-liste .karte.leer h2')||{}).textContent]"), [0, "Noch keine Unterlagen"])
+    p.pruefe("Unterlagen: der leere Tab ist wieder zu", await _warte_auf_seiten(tab, lambda z: len(z) == len(vorher)) is not None, True)
+    await tab.bild("unterlagen_nicht_mehr_verfuegbar")
 
     # Fotos: Vorschau 400 px, groß 800 px, weiter
     p.pruefe("Fotos: geladen", await reiter(tab, "fotos", "document.querySelectorAll('#f-liste .foto').length===2"), True)
@@ -298,6 +371,31 @@ async def pruefen(tab, seed, p):
                                                "&&document.getElementById('foto-gross-bild').naturalWidth===800", 20), True)
     await tab.js("document.getElementById('foto-gross-zu').click()")
     p.pruefe("Fotos: zu", await tab.js("document.getElementById('foto-gross').open"), False)
+    # seit 1.11.68 (P2g-11): am Handy die Knöpfe unten im Bild, der Fokus auf dem Titel (nicht auf „Schließen“) -- getippt wie ein Mensch
+    await seiten.ansicht(tab, 390, 844, True, "light")
+    await tab.cmd("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
+    x, y = await tab.js("(()=>{const b=document.querySelector('#f-liste .foto').getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2]})()")
+    await tab.cmd("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": x, "y": y}])
+    await tab.cmd("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+    p.pruefe("Fotos 390 px: groß", await tab.warten("document.getElementById('foto-gross').open&&document.getElementById('foto-gross-bild').naturalWidth===800", 20),
+             True)
+    p.pruefe("Fotos 390 px: Knöpfe unten im Bild", await tab.js(
+        "['foto-gross-zurueck','foto-gross-laden','foto-gross-vor','foto-gross-zu'].map(k=>{const b=document.getElementById(k).getBoundingClientRect();"
+        "return b.top>=0&&b.bottom<=window.innerHeight})"), [True, True, True, True])
+    p.pruefe("Fotos 390 px: Fokus auf dem Titel, kein Rahmen an „Schließen“", await tab.js(
+        "[document.activeElement&&document.activeElement.id,document.getElementById('foto-gross-zu').matches(':focus-visible'),"
+        "getComputedStyle(document.getElementById('foto-gross-titel')).outlineStyle]"), ["foto-gross-titel", False, "none"])
+    await tab.bild("foto_gross_390")
+    await tab.js("document.getElementById('foto-gross-zu').click()")
+    await tab.cmd("Emulation.setTouchEmulationEnabled", enabled=False)
+    await seiten.ansicht(tab, 1280, 900, False, "light")
+
+    # seit 1.11.68 (P2g-9): „Diese Seite gibt es nicht“ -> „Zur Startseite des Portals“ -> angemeldet die Übersicht
+    p.pruefe("Fehlerseite: Weg zur Startseite", await seiten.laden(tab, "/gibt-es-nicht", seiten.sichtbar("e-start")), True)
+    await tab.js("document.getElementById('e-start').click()")
+    p.pruefe("Fehlerseite: angemeldet in die Übersicht", await tab.warten(
+        "location.pathname==='/'&&" + seiten.sichtbar("bereich-uebersicht") + "&&document.getElementById('d-gruss').textContent==='Guten Tag Herr Dr. Muster'", 20),
+        True)
     p.pruefe("keine Verletzung der CSP", await tab.js("window.__dkErsatz?window.__dkErsatz.csp:0"), 0)
 
 

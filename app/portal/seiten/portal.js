@@ -109,6 +109,7 @@
     anhalten();
     el('e-titel').textContent = f[0];
     el('e-satz').textContent = f[1];
+    el('e-start').hidden = fall !== 'nicht_gefunden';  // seit 1.11.68 (P2g-9): „Zur Startseite des Portals“ (/)
     zeigen('seite-e');
   }
 
@@ -345,7 +346,8 @@
   // --- Bereiche (seit 1.11.46, Stufe P2e; Entwürfe P2, Seiten 1–5) ---------------------------------------------------------------------------
   // Jede Zahl und jeder Text kommt fertig vom Server (POST /api/uebersicht, /api/unterlagen, /api/rechnungen, /api/termine); hier nur Text über
   // textContent. Der Bereich steht in der Adresse als ?bereich=… (nie im #-Fragment: dort steht der Link der Anmeldung). „Ansehen“ fordert die
-  // Datei an und öffnet sie im selben Tab; die Vorschau eines Fotos kommt ohne Anforderung (/datei/<n>/vorschau).
+  // Datei an und öffnet sie seit 1.11.68 (P2g-2) in einem neuen Tab (bis dahin im selben); die Vorschau eines Fotos kommt ohne Anforderung
+  // (/datei/<n>/vorschau).
   var BEREICHE = ['uebersicht', 'unterlagen', 'rechnungen', 'termine', 'fotos'];
   var WEG = { uebersicht: '/api/uebersicht', unterlagen: '/api/unterlagen', rechnungen: '/api/rechnungen', termine: '/api/termine', fotos: '/api/unterlagen' };
   var JE_SEITE = 12;
@@ -378,10 +380,23 @@
   }
   function nummer(n) { var z = Number(n); return Number.isInteger(z) && z > 0 && z < 2147483648 ? z : 0; }
   // Die einzigen Stellen, die eine Adresse setzen: fester lokaler Anfang, dahinter nur eine ganze Zahl (Freigabe)
-  function zurDatei(freigabe, herunterladen) {
+  function zurDatei(freigabe, herunterladen, tab) {
     var n = nummer(freigabe);
-    if (n) window.location.assign('/datei/' + n + (herunterladen ? '/herunterladen' : ''));  // im selben Tab, „Zurück“ führt hierher
+    if (!n) return;
+    // seit 1.11.68 (P2g-2): „Ansehen“ im Tab, den der Klick geöffnet hat (replace: kein leerer Eintrag in seinem Verlauf); hat ihn jemand schon
+    // geschlossen, nichts. Ohne Tab (der Browser hat ihn gesperrt) und beim Herunterladen wie bisher in diesem Tab -- die Seite bleibt stehen.
+    if (tab) { if (!tab.closed) tab.location.replace('/datei/' + n); return; }
+    window.location.assign('/datei/' + n + (herunterladen ? '/herunterladen' : ''));
   }
+  // seit 1.11.68 (P2g-2): der neue Tab für „Ansehen“ -- noch im Klick geöffnet (danach sperrt ihn der Browser), leer, ohne Adresse; die Adresse setzt
+  // erst zurDatei() nach der Anforderung. Der Tab bekommt keinen Zugriff auf diese Seite (opener).
+  function leererTab() {
+    var tab = null;
+    try { tab = window.open('', '_blank'); } catch (e) { tab = null; }
+    if (tab) { try { tab.opener = null; } catch (e) { /* nichts */ } }
+    return tab;
+  }
+  function tabSchliessen(tab) { if (tab && !tab.closed) { try { tab.close(); } catch (e) { /* nichts */ } } }
   function vorschauSetzen(bild, freigabe, gross) {
     var n = nummer(freigabe);
     if (n) bild.setAttribute('src', '/datei/' + n + (gross ? '' : '/vorschau'));
@@ -400,6 +415,19 @@
     var alt = behaelter.querySelector('.bereich-hinweis');
     if (alt) alt.remove();
     behaelter.prepend(h);
+    if (h.scrollIntoView) h.scrollIntoView({ block: 'nearest' });  // seit 1.11.68: auch wer weiter unten in der Liste geklickt hat, sieht ihn
+  }
+
+  // seit 1.11.68 (P2g-7): eine Unterlage, die nicht mehr verfügbar ist, verschwindet aus der Liste -- der Bereich lädt neu, danach der Hinweis (bis
+  // 1.11.67 blieb die Zeile stehen). Das große Foto schließt dabei.
+  function nichtVerfuegbar(behaelter) {
+    var name = behaelter.id.replace('bereich-', '');
+    var dialog = el('foto-gross');
+    if (dialog.open) { fotoStelle = -1; dialog.close(); }
+    return bereichLaden(name).then(function (ok) {
+      if (ok && bereich === name) hinweisIn(behaelter, 'nicht_verfuegbar', true);
+      return null;
+    });
   }
 
   function platzhalter(liste) {
@@ -460,20 +488,23 @@
   }
 
   function anfordern(freigabe, herunterladen, knopfEl, behaelter) {
+    var tab = herunterladen ? null : leererTab();  // seit 1.11.68: synchron im Klick
     var vorher = knopfEl.textContent;
     var nurSymbol = knopfEl.classList.contains('herunterladen');
     knopfEl.disabled = true;
     if (!nurSymbol) knopfEl.textContent = B.oeffnet;
     return anfrage('POST', '/api/datei/anfordern', { freigabe: nummer(freigabe) }).then(function (r) {
       if (r.status === 200) {
-        if (herunterladen) { knopfEl.disabled = false; if (!nurSymbol) knopfEl.textContent = vorher; }
-        zurDatei(freigabe, herunterladen);
+        if (herunterladen || tab) { knopfEl.disabled = false; if (!nurSymbol) knopfEl.textContent = vorher; }  // diese Seite bleibt stehen
+        zurDatei(freigabe, herunterladen, tab);
         return null;
       }
+      tabSchliessen(tab);  // seit 1.11.68: der leere Tab geht wieder zu, die Meldung steht hier
       knopfEl.disabled = false;
       if (!nurSymbol) knopfEl.textContent = vorher;
       if (r.status === 401) return fehler('lesezeichen');
-      hinweisIn(behaelter, r.status === 404 ? 'nicht_verfuegbar' : r.status === 429 ? 'zu_viele' : 'technisch', r.status === 404);
+      if (r.status === 404) return nichtVerfuegbar(behaelter);
+      hinweisIn(behaelter, r.status === 429 ? 'zu_viele' : 'technisch', false);
       return null;
     });
   }
@@ -538,7 +569,7 @@
         text.append(neu('span', 'zeile-titel', z.titel), neu('span', 'leise mono', [z.nummer, z.datum].filter(Boolean).join(' · ')));
         var zustand = neu('div', 'zustand');
         if (z.kennzeichen) zustand.append(neu('span', 'chip ' + (z.farbe || 'neutral'), z.kennzeichen));
-        z.hinweis.forEach(function (h) { zustand.append(neu('span', 'zustand-hinweis', h)); });
+        z.hinweis.forEach(function (h) { zustand.append(neu('span', 'zustand-hinweis' + (h.warn ? ' warn' : ''), h.text)); });  // seit 1.11.68 mit warn
         var kn = dateiKnoepfe(z.freigabe, el('bereich-rechnungen'));
         text.addEventListener('click', function () { kn.firstChild.click(); });
         zeile.append(kachel, text, neu('span', 'mono betrag', z.betrag || ''), zustand, kn);
@@ -633,9 +664,10 @@
     return anfrage('POST', '/api/datei/anfordern', { freigabe: nummer(f.freigabe) }).then(function (r) {
       if (fotoStelle !== stelle) return null;
       if (r.status === 200) { vorschauSetzen(bild, f.freigabe, true); return null; }
+      if (r.status === 404) return nichtVerfuegbar(el('bereich-fotos'));  // seit 1.11.68: schließt das Foto und lädt die Fotos neu
       dialog.close();
       if (r.status === 401) return fehler('lesezeichen');
-      hinweisIn(el('bereich-fotos'), r.status === 404 ? 'nicht_verfuegbar' : r.status === 429 ? 'zu_viele' : 'technisch', r.status === 404);
+      hinweisIn(el('bereich-fotos'), r.status === 429 ? 'zu_viele' : 'technisch', false);
       return null;
     });
   }
@@ -653,7 +685,7 @@
     return anfrage('POST', WEG[name]).then(function (r) {
       if (lauf !== bereichLauf) return null;
       pane.removeAttribute('aria-busy');
-      if (r.status === 200) { ZEICHNEN[name](r.daten); return null; }
+      if (r.status === 200) { ZEICHNEN[name](r.daten); return true; }  // seit 1.11.68: true, wenn gezeichnet (nichtVerfuegbar())
       if (r.status === 401) return fehler('lesezeichen');
       if (LISTE[name]) el(LISTE[name]).replaceChildren();
       hinweisIn(pane, r.status === 429 ? 'zu_viele' : 'technisch', false);
@@ -711,7 +743,7 @@
     bereicheVerbinden();  // seit 1.11.46
 
     var fall = document.body.getAttribute('data-fall');
-    if (fall) return fehler(fall);  // der Server setzt nur nicht_gefunden und technisch
+    if (fall) return fehler(fall);  // der Server setzt nur nicht_gefunden, technisch und (seit 1.11.68, Dateiwege als Seite) abgemeldet
     var hash = window.location.hash || '';
     if (hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);  // der Link nie in Adresszeile und Verlauf
     if (hash.indexOf('#z=') === 0) {

@@ -157,7 +157,8 @@ def test_seite_ohne_inline_skript_stil_und_handler(dienst):
     css = [a["href"] for t, a in leser.tags if t == "link" and a.get("rel") == "stylesheet"]
     assert len(css) == 2 and css[0].startswith("/static/ds/ds.css?v=") and css[1].startswith("/s/portal.css?v=")
     hrefs = sorted({a["href"] for t, a in leser.tags if t == "a"})
-    assert hrefs == ["https://www.example.invalid", "https://www.example.invalid/datenschutz", "https://www.example.invalid/impressum",
+    # seit 1.11.68 dazu „/“: „Zur Startseite des Portals“ auf der Fehlerseite (P2g-9)
+    assert hrefs == ["/", "https://www.example.invalid", "https://www.example.invalid/datenschutz", "https://www.example.invalid/impressum",
                      "mailto:info@example.invalid", "tel:+49123456789"], hrefs
 
 
@@ -209,7 +210,7 @@ def test_ungueltige_email_und_webseite_ohne_links():
     with client:
         html_ = client.get("/").text
     hrefs = [a.get("href") for t, a in lesen(html_).tags if t == "a"]
-    assert hrefs == []  # kein mailto:, kein tel:, keine Webseite, kein Impressum
+    assert hrefs == ["/"]  # kein mailto:, kein tel:, keine Webseite, kein Impressum -- nur seit 1.11.68 der Weg zur Startseite (verborgen, P2g-9)
     assert "So erreichen Sie uns" not in html_  # ohne Telefon und gültige E-Mail keine Kontaktkarte
 
 
@@ -243,11 +244,14 @@ def test_skript_nur_text_keine_gefaehrlichen_aufrufe():
     for verboten in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "Function(", "document.cookie", "localStorage",
                      "srcdoc", ".src =", "setAttribute('href'", "setAttribute(\"href\"", "location.href =", "postMessage"):
         assert verboten not in code, verboten
-    # seit 1.11.46 genau zwei Stellen, die eine Adresse setzen -- je mit festem lokalem Anfang und dahinter nur einer ganzen Zahl (Freigabe, nummer())
-    assert code.count("location.assign(") == 1 and code.count("setAttribute('src'") == 1 and "location.replace(" not in code
-    zur = code[code.index("function zurDatei("):code.index("function vorschauSetzen(")]
+    # seit 1.11.46 genau zwei Stellen, die eine Adresse setzen -- je mit festem lokalem Anfang und dahinter nur einer ganzen Zahl (Freigabe, nummer()).
+    # Seit 1.11.68 (P2g-2) setzt zurDatei() sie im neuen Tab (location.replace) oder in diesem (location.assign); der Tab öffnet ohne Adresse.
+    assert code.count("location.assign(") == 1 and code.count("location.replace(") == 1 and code.count("setAttribute('src'") == 1
+    assert code.count("window.open(") == 1 and "window.open('', '_blank')" in code
+    zur = code[code.index("function zurDatei("):code.index("function leererTab(")]
     vor = code[code.index("function vorschauSetzen("):code.index("function hinweisIn(")]
-    assert "var n = nummer(freigabe);" in zur and "window.location.assign('/datei/' + n + " in zur
+    assert "var n = nummer(freigabe);" in zur and "if (!n) return;" in zur
+    assert "tab.location.replace('/datei/' + n);" in zur and "window.location.assign('/datei/' + n + " in zur
     assert "var n = nummer(freigabe);" in vor and "bild.setAttribute('src', '/datei/' + n + " in vor
     assert not re.search(r"setTimeout\(\s*['\"]", code) and not re.search(r"setInterval\(\s*['\"]", code)
     assert "textContent" in code
@@ -280,7 +284,8 @@ def test_faelle_der_fehlerseite():
 WORTLAUT = [
     "Ihr Zugang wird geprüft …", "Einen Moment bitte.", "Willkommen im Kundenportal",
     "Zum Schutz Ihrer Unterlagen senden wir Ihnen beim ersten Öffnen auf einem Gerät einen Code per E-Mail.", "Der Code geht an", "Code senden",
-    "Danach bleiben Sie auf diesem Gerät 30 Tage angemeldet.", "Wir fragen Sie nie nach einem Passwort oder nach Bankdaten.", "Code gesendet an",
+    "Danach bleiben Sie auf diesem Gerät angemeldet, solange Sie das Kundenportal mindestens alle 30 Tage öffnen.",  # seit 1.11.68 wie die Übersicht
+    "Wir fragen Sie nie nach einem Passwort oder nach Bankdaten.", "Code gesendet an",
     "Sehen Sie bitte auch im Spam-Ordner nach.", "Code eingeben", "Code aus der E-Mail", "6 Ziffern", "Der Code gilt 10 Minuten.", "Anmelden",
     "Neuen Code senden", "Dieser Code stimmt nicht. Noch ", "Neuen Code anfordern", "Dieser Code gilt nicht mehr.",
     "Er ist abgelaufen, wurde schon benutzt oder zu oft falsch eingegeben. Der neue Code geht wieder an", "Der neue Code gilt wieder 10 Minuten.",
@@ -311,6 +316,7 @@ WORTLAUT = [
     "Das Kundenportal ist in wenigen Minuten wieder erreichbar.", "JavaScript ist ausgeschaltet", "Bitte schalten Sie JavaScript ein, um das Kundenportal zu nutzen.",
     "Impressum", "Datenschutz", " anrufen",
     "Der Versand dauert länger als sonst. Der Code kann noch einige Minuten brauchen – sehen Sie bitte auch im Spam-Ordner nach.",  # seit 1.11.16
+    "Zur Startseite des Portals",  # seit 1.11.68 (P2g-9)
 ]
 
 

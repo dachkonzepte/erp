@@ -25,6 +25,8 @@ Seit 1.11.34 (Stufe P2b; Bauplan P2, B2 „Weg B“, B6, B7) die Dateien -- das 
                                                  Content-Type, Content-Disposition (inline bzw. attachment, Name aus dem Titel, nie der ursprüngliche
                                                  Dateiname) und Cache-Control -- nur diese drei übernimmt nginx; alle übrigen Kopfzeilen setzt dort der
                                                  internal-Block selbst (scripts/server/nginx-kunde.conf)
+    Seit 1.11.68 (P2g-8) antworten die drei Dateiwege einem Aufruf als Seite (aufruf_als_seite()) ohne Sitzung bzw. ohne Anforderung mit der Fehlerseite
+    („Sie sind abgemeldet“ 401, „Diese Seite gibt es nicht“ 404) statt mit JSON -- fetch() und <img> bekommen weiter JSON.
 
 Seit 1.11.14 (Stufe P1e) die Seite selbst (app/portal/seiten.py): GET / (eine Seite für A–E, mit den öffentlichen Firmendaten), /s/portal.js und
 /s/portal.css (fester Typ, ein Jahr im Speicher des Browsers -- die Seite nennt sie mit ?v=<Prüfsumme>); dazu die Design-Dateien unter /static
@@ -198,6 +200,12 @@ class MahnungAus(_Aus):
     datum: str
 
 
+class HinweisAus(_Aus):
+    """Seit 1.11.68 (P2g-6): ein Hinweis zur Rechnung und ob er in der Warnfarbe steht (nur „fällig seit …“) -- bis 1.11.67 nur der Text."""
+    text: str
+    warn: bool
+
+
 class RechnungAus(_Aus):
     freigabe: int
     art: str
@@ -207,7 +215,7 @@ class RechnungAus(_Aus):
     betrag: str | None
     kennzeichen: str | None
     farbe: str | None
-    hinweis: list[str]
+    hinweis: list[HinweisAus]
     mahnungen: list[MahnungAus]
 
 
@@ -593,17 +601,35 @@ def datei_anfordern(request: Request, eingabe: AnfordernIn):
     return {"stand": "angefordert"}
 
 
+def aufruf_als_seite(request: Request) -> bool:
+    """Seit 1.11.68 (P2g-8): öffnet der Browser die Adresse als Seite (Tab, Lesezeichen, Neuladen) -- nicht fetch() und nicht <img>. Sec-Fetch-Mode
+    „navigate“; schickt der Browser die Kopfzeile nicht (ältere Safari), ein Accept mit text/html (fetch() und <img> verlangen kein HTML)."""
+    modus = request.headers.get("sec-fetch-mode")
+    if modus is not None:
+        return modus == "navigate"
+    return "text/html" in request.headers.get("accept", "")
+
+
+def _datei_fehler(request: Request, status: int) -> Response:
+    """401 (ohne gültige Sitzung) bzw. 404 (fremd, zurückgenommen, ruhend, unbekannt, keine Anforderung in den letzten 30 Minuten) an den Dateiwegen. Seit
+    1.11.68 (P2g-8) bekommt ein Aufruf als Seite (GET) die Fehlerseite mit demselben Status -- „Sie sind abgemeldet“ bzw. „Diese Seite gibt es nicht“ mit
+    dem Weg zur Startseite --, nur fetch() und <img> das JSON; bis 1.11.67 zeigte der Tab das rohe JSON."""
+    if request.method == "GET" and aufruf_als_seite(request):
+        return seite_antwort(request, "abgemeldet" if status == 401 else "nicht_gefunden", status)
+    return JSONResponse({"fehler": "sitzung" if status == 401 else "nicht_gefunden"}, status_code=status)
+
+
 def _datei(request: Request, freigabe: int, art: str):
     """Liest nur: die Kopie für nginx (X-Accel-Redirect) -- nach einer Anforderung derselben Sitzung in den letzten 30 Minuten. Ein GET setzt und löscht
     kein Cookie. Name und Typ der Kopie prüft der Dienst noch einmal, bevor er sie nginx nennt (nie ein Pfad aus der Datenbank ohne Prüfung)."""
     wert = _wert(request, COOKIE)
     if wert is None:
-        return JSONResponse({"fehler": "sitzung"}, status_code=401)
+        return _datei_fehler(request, 401)
     ergebnis, name, typ, _groesse, titel = _db(request).datei(pruefwerte.sitzung(wert), freigabe)
     if _behandelt("portal_datei", ergebnis) == "ungueltig":
-        return JSONResponse({"fehler": "sitzung"}, status_code=401)
+        return _datei_fehler(request, 401)
     if ergebnis == "unbekannt":
-        return JSONResponse({"fehler": "nicht_gefunden"}, status_code=404)
+        return _datei_fehler(request, 404)
     if typ not in KOPIE_ENDUNG or not KOPIE_NAME.match(name or "") or not name.endswith("." + KOPIE_ENDUNG[typ]):
         raise UnbekanntesErgebnis("portal_datei")
     ascii_, voll = dateiname(titel, typ)
@@ -617,7 +643,7 @@ def _datei(request: Request, freigabe: int, art: str):
 
 @router.api_route("/datei/{freigabe}", methods=LESEN_METHODEN, response_class=Response)
 def datei_ansehen(request: Request, freigabe: int = Path(ge=1, le=FREIGABE_HOECHSTENS)):
-    """„Ansehen“ im selben Tab (P2-16): inline."""
+    """„Ansehen“: inline -- bis 1.11.67 im selben Tab (P2-16), seit 1.11.68 (P2g-2) in einem neuen Tab, den die Seite beim Klick öffnet."""
     return _datei(request, freigabe, "inline")
 
 
@@ -627,12 +653,12 @@ def datei_vorschau(request: Request, freigabe: int = Path(ge=1, le=FREIGABE_HOEC
     die Datei. Ohne Vorschau, fremd, zurückgenommen, ruhend, unbekannt: 404 -- außen dasselbe."""
     wert = _wert(request, COOKIE)
     if wert is None:
-        return JSONResponse({"fehler": "sitzung"}, status_code=401)
+        return _datei_fehler(request, 401)
     ergebnis, name = _db(request).vorschau(pruefwerte.sitzung(wert), freigabe)
     if _behandelt("portal_vorschau", ergebnis) == "ungueltig":
-        return JSONResponse({"fehler": "sitzung"}, status_code=401)
+        return _datei_fehler(request, 401)
     if ergebnis != "ok":
-        return JSONResponse({"fehler": "nicht_gefunden"}, status_code=404)
+        return _datei_fehler(request, 404)
     if not KOPIE_NAME.match(name or "") or not name.endswith(".jpg"):
         raise UnbekanntesErgebnis("portal_vorschau")
     return Response(b"", media_type="image/jpeg", headers={
