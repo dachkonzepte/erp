@@ -25,6 +25,7 @@ from .models import (
 )
 from .akte import stunden_text
 from . import kran_kalender
+from .kran_uhrzeit import UHRZEIT_PAAR, UhrzeitUngueltig, getrennt, spanne, termin_uhrzeit, text as uhrzeit_text, ueberschneiden, uhrzeit_pruefen
 from .orders import employee_assigned_order_ids, load_order
 from .service_reports import count_reports_for_order
 from .work_preparation import ensure_preparation, planned_hours
@@ -835,7 +836,7 @@ def _create_slot(
     travel_hours_per_employee_day: Decimal | None = None, trotzdem_planen: bool = False, employee_ids: list[int] | None = None,
     geraete: list[dict] | None = None, art: str = "baustelle", customer_id: int | None = None, property_id: int | None = None,
     confirm_property_customer: bool = False, titel: str | None = None, kran_termin_id: int | None = None, _pruefen: dict | None = None,
-    besetzung: list[dict] | None = None, _offen: bool = False,
+    besetzung: list[dict] | None = None, _offen: bool = False, zeit_von: time | None = None, zeit_bis: time | None = None,
 ) -> PlanningSlot:
     """Seit 1.9.143: mit Warnungen (einsatz_konflikte()) nur mit trotzdem_planen, sonst PlanungsWarnung -- dann bleibt nichts zurück, auch keine neu
     angelegte Arbeitsvorbereitung oder Kolonnen-Zuweisung.
@@ -848,11 +849,13 @@ def _create_slot(
     (order_id) oder mit Kunde (customer_id, Objekt wahlweise): dann entstehen wie beim Schnellauftrag Projekt und Auftrag „Kranvermietung nach Aufwand“,
     in derselben Transaktion wie der Einsatz (eine Warnung lässt nichts zurück). Eine Kranvermietung hat keine Kolonne, mindestens ein Gerät (den Kran)
     und Bediener als Besetzung, auch keine. Seit 1.11.65 (K-5) muss unter den Geräten ein Kran sein (ist_kran()) -- beim Anlegen (auch über Prüfen, Tag
-    setzen und die Übernahme eines Termins); seit 1.11.66 ebenso nach jeder Änderung (_update_slot(), 1.11.65 nur beim Anlegen)."""
+    setzen und die Übernahme eines Termins); seit 1.11.66 ebenso nach jeder Änderung (_update_slot(), 1.11.65 nur beim Anlegen).
+    Seit 1.11.67 (W1 Variante A, K-1): zeit_von/zeit_bis -- eine Uhrzeit nur an einer Kranvermietung mit genau einem Tag (app/kran_uhrzeit.py, 422)."""
     if end_date < start_date:
         raise ValueError("Enddatum darf nicht vor dem Startdatum liegen.")
     if art not in EINSATZ_ARTEN:
         raise ValueError("Die Art eines Einsatzes ist „Baustelle“ oder „Kranvermietung“.")
+    uhrzeit_pruefen(zeit_von, zeit_bis, art=art, start=start_date, ende=end_date)  # seit 1.11.67
     kran = art == "kranvermietung"
     if kran and team_id is not None:
         raise BesetzungUngueltig(KRAN_OHNE_KOLONNE)
@@ -899,7 +902,7 @@ def _create_slot(
         raise ValueError("Anfahrtszeit muss kleiner als die tägliche Arbeitszeit sein.")
     slot = PlanningSlot(
         preparation_id=prep.id, team_assignment_id=assignment.id if assignment is not None else None, start_date=start_date,
-        end_date=end_date, status=status, notes=notes, art=art,
+        end_date=end_date, status=status, notes=notes, art=art, zeit_von=zeit_von, zeit_bis=zeit_bis,
     )
     slot.besetzung = [PlanningSlotEmployee(employee_id=p["employee_id"], tage=_tage_schreiben(p["tage"])) for p in personen]
     _geraete_setzen(slot, _geraete_pruefen(db, geraete, start_date, end_date) if geraete is not None
@@ -927,7 +930,7 @@ def _create_slot(
 
 
 _SLOT_FIELDS = frozenset({"team_id", "start_date", "end_date", "status", "notes", "planned_hours",
-                          "travel_hours_per_employee_day", "employee_ids", "geraete", "besetzung",
+                          "travel_hours_per_employee_day", "employee_ids", "geraete", "besetzung", "zeit_von", "zeit_bis",  # Uhrzeit seit 1.11.67
                           "dazu", "weg"})  # seit 1.9.267 nur für die Tag-Aktionen (app/tag_aktionen.py), nicht an der API (PUT)
 
 
@@ -970,7 +973,10 @@ def _update_slot(db: Session, slot_id: int, *, trotzdem_planen: bool = False, al
     auch beim Prüfen, in den Tag-Aktionen und bei Rückgängig; wird sie leer, fragt die Rückfrage nur „Löschen“ (behalten ginge nicht).
     Seit 1.9.277 (Stufe 6, R5c, Punkt 0b): tage_abbild (Tag -> Tag, app/tag_aktionen.py::verschiebung()) -- beim Verschieben in Arbeitstagen bekommt jede
     Zeile die Abbilder ihrer bisherigen Tage statt _tage_mitnehmen() (Kalendertage); wer neu dazukommt (Kolonne gewechselt), die Abbilder aller bisherigen
-    Tage. Stehen sie danach an allen Tagen des Einsatzes, heißt das „alle Tage“, sonst einzelne Tage (ein Wochenende dazwischen bleibt frei)."""
+    Tage. Stehen sie danach an allen Tagen des Einsatzes, heißt das „alle Tage“, sonst einzelne Tage (ein Wochenende dazwischen bleibt frei).
+    Seit 1.11.67 (W1 Variante A): zeit_von/zeit_bis nur zusammen (beide None = ganztägig); danach gilt die Regel von app/kran_uhrzeit.py -- nur an einer
+    Kranvermietung mit einem Tag. Hat der Einsatz eine Uhrzeit und bekommt einen zweiten Tag, ohne dass sie geleert wird: 422 (Dialog, PUT, Prüfen); eine
+    Tag-Aktion (_offen) lässt sie stehen und entscheidet am Ende (app/tag_aktionen.py::_uhrzeit_folgen(), K-3: wieder ganztägig mit Hinweis)."""
     unbekannt = set(changes) - _SLOT_FIELDS
     if unbekannt:
         raise TypeError("Unbekannte Felder: " + ", ".join(sorted(unbekannt)))
@@ -978,6 +984,8 @@ def _update_slot(db: Session, slot_id: int, *, trotzdem_planen: bool = False, al
         raise ValueError(EINSATZ_STATUS_FALSCH)
     if wenn_leer is not None and wenn_leer not in WENN_LEER:  # seit 1.9.263
         raise ValueError("Ein leerer Einsatz wird gelöscht oder behalten.")
+    if ("zeit_von" in changes) != ("zeit_bis" in changes):  # seit 1.11.67: die Uhrzeit nur zusammen
+        raise UhrzeitUngueltig(UHRZEIT_PAAR)
     prep_id = db.scalar(select(PlanningSlot.preparation_id).where(PlanningSlot.id == slot_id))
     if prep_id is None:
         raise ValueError("Planeinsatz wurde nicht gefunden.")
@@ -986,7 +994,7 @@ def _update_slot(db: Session, slot_id: int, *, trotzdem_planen: bool = False, al
     if slot is None:
         raise ValueError("Planeinsatz wurde nicht gefunden.")
     vorher_team = slot.team_assignment.team_id if slot.team_assignment is not None else None
-    vorher = (vorher_team, slot.start_date, slot.end_date, _besetzung_stand(slot), _geraete_stand(slot))
+    vorher = (vorher_team, slot.start_date, slot.end_date, _besetzung_stand(slot), _geraete_stand(slot), (slot.zeit_von, slot.zeit_bis))  # Uhrzeit seit 1.11.67
     alt_start, alt_ende = slot.start_date, slot.end_date
     besetzt_vorher = _besetzte_tage(slot)  # seit 1.9.263: wer stand vorher an welchem Tag (leer werden, zuerst geleerter Tag)
     alt_zeilen = _zeilen_der_tage(slot) if tage_abbild is not None else None  # seit 1.9.277: Verschieben in Arbeitstagen
@@ -1058,6 +1066,10 @@ def _update_slot(db: Session, slot_id: int, *, trotzdem_planen: bool = False, al
         _raender_kuerzen(slot)
     if kran:  # seit 1.11.66 (K-5 auch beim Ändern): nach jeder Änderung ein Kran an der Kranvermietung -- auch beim Prüfen und in den Tag-Aktionen
         _kran_am_einsatz(db, slot)
+    if "zeit_von" in changes:  # seit 1.11.67: die Uhrzeit setzen oder leeren
+        slot.zeit_von, slot.zeit_bis = changes["zeit_von"], changes["zeit_bis"]
+    if "zeit_von" in changes or not _offen:  # eine Tag-Aktion entscheidet am Ende über die Uhrzeit (K-3), nicht nach einem Zwischenschritt
+        uhrzeit_pruefen(slot.zeit_von, slot.zeit_bis, art=slot.art, start=slot.start_date, ende=slot.end_date)
     start_date, end_date = slot.start_date, slot.end_date
     for key in ("status", "notes"):
         if key in changes:
@@ -1078,7 +1090,7 @@ def _update_slot(db: Session, slot_id: int, *, trotzdem_planen: bool = False, al
         return _load_slot(db, slot.id, frisch=True)
     if _pruefen is not None:  # seit 1.9.248: nur prüfen (einsatz_pruefen()) -- alle Warnungen, auch ohne Änderung; nichts bleibt
         return {**_nur_pruefen(db, slot.id, **_pruefen), "leer": leer}  # seit 1.9.263: würde der Einsatz leer (Rückfrage beim Speichern)
-    if not trotzdem_planen and (neues_team, start_date, end_date, _besetzung_stand(slot), _geraete_stand(slot)) != vorher:
+    if not trotzdem_planen and (neues_team, start_date, end_date, _besetzung_stand(slot), _geraete_stand(slot), (slot.zeit_von, slot.zeit_bis)) != vorher:
         _warnungen_pruefen(db, slot.id)
     zu_senden = kran_kalender.abgleichen(db, _load_slot(db, slot.id, frisch=True))  # seit 1.9.241
     db.commit()
@@ -1194,7 +1206,12 @@ def _personen_zustand(db: Session, slot: PlanningSlot, andere: list[PlanningSlot
             gemeinsam = meine & _tage_der_zeile(o, zeile) if zeile is not None else set()
             if gemeinsam:
                 sp = ", ".join(_spanne(a, b) for a, b in _folgen_der_tage(gemeinsam))  # seit 1.9.261 die gemeinsamen Tage (bis 1.9.260 die Überschneidung)
-                if i in gewaehlt:
+                if o.zeit_von is not None:  # seit 1.11.67: die Uhrzeit des anderen Einsatzes dazu
+                    sp += " " + uhrzeit_text(o.zeit_von, o.zeit_bis)
+                if getrennt(slot, o):  # seit 1.11.67 (K-2): beide mit Uhrzeit, ohne Überschneidung -- keine Warnung, nur zur Kenntnis
+                    teile.append(f"Kranvermietung {sp}")
+                    stufe = stufe if stufe != "frei" else "belegt"
+                elif i in gewaehlt:
                     teile.append(f"auch bei {o.preparation.order.project.project_number} · {sp}")
                     stufe = "doppelt"
                 else:
@@ -1240,6 +1257,9 @@ def _geraete_zustand(db: Session, slot: PlanningSlot, andere: list[PlanningSlot]
     termine = {}
     for t in geraete_termine(db, set(ids), slot.start_date, slot.end_date):
         termine.setdefault(t["resource_id"], []).append(t)
+    # seit 1.11.67 (W1 A): mit Uhrzeit trifft ein Termin mit Uhrzeit nur bei Überschneidung (wie termine_der_geraete(), termin_trifft())
+    getrennte_termine = ({(modell is not CalendarEvent, z.id) for z in _termin_zeilen(db, set(ids), slot.start_date, slot.end_date)
+                          for modell in [type(z)] if not termin_trifft(slot, z)} if spanne(slot) is not None and ids else set())
     out = []
     for i in ids:
         row = zeilen.get(i)
@@ -1250,9 +1270,15 @@ def _geraete_zustand(db: Session, slot: PlanningSlot, andere: list[PlanningSlot]
                 if x.resource_id != i:
                     continue
                 for a, b in _folgen_der_tage(meine & _tage_der_zeile(o, x)):
-                    teile.append(("vermietet " if o.art == "kranvermietung" else f"bei {o.preparation.order.project.project_number} · ") + _spanne(a, b))
-                    stufe = "doppelt" if row is not None else "belegt"
+                    zeit = " " + uhrzeit_text(o.zeit_von, o.zeit_bis) if o.zeit_von is not None else ""  # seit 1.11.67
+                    teile.append(("vermietet " if o.art == "kranvermietung" else f"bei {o.preparation.order.project.project_number} · ") + _spanne(a, b) + zeit)
+                    # seit 1.11.67 (K-2): zwei mit Uhrzeit ohne Überschneidung -- belegt, nicht doppelt
+                    stufe = "doppelt" if row is not None and not getrennt(slot, o) else (stufe if stufe != "frei" else "belegt")
         for t in termine.get(i, []):
+            if (t["serie"], t["id"]) in getrennte_termine:  # seit 1.11.67: ein Termin mit Uhrzeit außerhalb der Uhrzeit des Einsatzes
+                teile.append(f"Termin {t['titel']} {_spanne(t['von'], t['bis'])} " + ("–".join(t["uhrzeit"]) if t["uhrzeit"] else f"ab {t['zeit']}"))
+                stufe = stufe if stufe != "frei" else "belegt"
+                continue
             if any(t["von"] <= d <= t["bis"] for d in meine):
                 teile.append(f"Termin {t['titel']} {_spanne(t['von'], t['bis'])}")
                 stufe = "doppelt" if row is not None else ("belegt" if stufe == "frei" else stufe)
@@ -1424,6 +1450,9 @@ def slot_to_dict(slot: PlanningSlot, conflicts: list[dict] | None = None, db: Se
         "duration_days": (slot.end_date - slot.start_date).days + 1, "status": slot.status,
         "status_label": EINSATZ_STATUS.get(slot.status, slot.status),  # seit 1.9.235
         "art": slot.art, "art_label": EINSATZ_ARTEN.get(slot.art, slot.art),  # seit 1.9.240
+        # seit 1.11.67 (W1 Variante A): Uhrzeit einer Kranvermietung an einem Tag, sonst leer
+        "zeit_von": f"{slot.zeit_von:%H:%M}" if slot.zeit_von else None, "zeit_bis": f"{slot.zeit_bis:%H:%M}" if slot.zeit_bis else None,
+        "zeit_text": uhrzeit_text(slot.zeit_von, slot.zeit_bis),
         "notes": slot.notes, "planned_hours": hours,
         "travel_hours_per_employee_day": travel,
         # seit 1.9.233 die Besetzung des Einsatzes (Name live, Rolle aus der Kolonne, wenn die Person dort steht); bis 1.9.232 der Schnappschuss der Kolonne
@@ -1798,6 +1827,8 @@ def _conflicts(db: Session, slots: list[PlanningSlot], settings: PlanningSetting
                 break
             b_emps, b_res = _slot_members(b, visible_employee_ids)
             issues = []
+            if getrennt(a, b):  # seit 1.11.67 (K-2): zwei Einsätze mit Uhrzeit, die sich nicht überschneiden -- weder Person noch Gerät doppelt
+                continue
             # seit 1.9.236 kein „Kolonne doppelt“ mehr: zwei Einsätze derselben Kolonne mit verschiedenen Personen sind kein Konflikt (Zeichnung)
             for eid in sorted(a_emps & b_emps):
                 xa = next(x for x in a.besetzung if x.employee_id == eid)
@@ -1898,7 +1929,9 @@ def _termin_zeilen(db: Session, geraete: set[int], von: date, bis: date) -> list
 
 
 def _termine_am_einsatz(slot: PlanningSlot, settings: PlanningSettings, feiertage: set[date], zeilen: list) -> list[tuple[str, CalendarEvent | OutlookSeriesOccurrence, date]]:
-    """Welche dieser Einträge die Tage der Geräte des Einsatzes treffen (Arbeitstage; hat der Einsatz keinen, alle seine Tage) -- mit dem ersten Tag."""
+    """Welche dieser Einträge die Tage der Geräte des Einsatzes treffen (Arbeitstage; hat der Einsatz keinen, alle seine Tage) -- mit dem ersten Tag.
+    Seit 1.11.67: die Tage eines Termins nach termin_tage() -- ein Termin bis 00:00 zählt den Folgetag nicht (N2; bis 1.11.66 end_at.date()); hat der
+    Einsatz eine Uhrzeit, zählt ein Termin mit Uhrzeit nur, wenn sich die Zeiten überschneiden (W1 A), ein ganztägiger weiter als ganzer Tag."""
     geraete = {x.resource_id: x.resource.name if x.resource else f"Gerät #{x.resource_id}" for x in slot.geraete}
     alle_tage = list(_date_range(slot.start_date, slot.end_date))
     arbeitstage = [t for t in alle_tage if _is_workday(t, settings, feiertage)] or alle_tage
@@ -1907,10 +1940,20 @@ def _termine_am_einsatz(slot: PlanningSlot, settings: PlanningSettings, feiertag
     for zeile in zeilen:
         if zeile.resource_id not in tage_je:
             continue
-        tag = next((t for t in tage_je[zeile.resource_id] if zeile.start_at.date() <= t <= zeile.end_at.date()), None)
+        if not termin_trifft(slot, zeile):
+            continue
+        erster, letzter = termin_tage(zeile)
+        tag = next((t for t in tage_je[zeile.resource_id] if erster <= t <= letzter), None)
         if tag is not None:
             out.append((geraete[zeile.resource_id], zeile, tag))
     return out
+
+
+def termin_trifft(slot: PlanningSlot, zeile) -> bool:
+    """Seit 1.11.67: ein Termin mit Uhrzeit gegen einen Einsatz mit Uhrzeit -- nur, wenn sich die Zeiten überschneiden; sonst (ganztägiger Termin oder
+    Einsatz) entscheiden die Tage."""
+    sp = spanne(slot)
+    return sp is None or zeile.all_day or ueberschneiden(*sp, zeile.start_at, zeile.end_at)
 
 
 def _termin_warnung(name: str, zeile, tag: date) -> dict:
@@ -2001,7 +2044,9 @@ def geraete_termine(db: Session, geraet_ids: set[int], start: date, end: date) -
             out.append({"id": zeile.id, "resource_id": zeile.resource_id, "titel": BUSY_PLACEHOLDER_TITLE if zeile.is_private else zeile.title,
                         "von": erster, "bis": letzter, "zeit": None if zeile.all_day else f"{zeile.start_at:%H:%M}",
                         "uebernehmbar": modell is CalendarEvent and zeile.resource_id in krane, "serie": modell is not CalendarEvent,
-                        "privat": bool(zeile.is_private)})  # seit 1.9.251 privat, seit 1.11.65 serie
+                        "privat": bool(zeile.is_private),  # seit 1.9.251 privat, seit 1.11.65 serie
+                        # seit 1.11.67 (N3): welche Uhrzeit eine Übernahme bekäme (der Dialog zeigt sie gesperrt), sonst leer
+                        "uhrzeit": [f"{z:%H:%M}" for z in termin_uhrzeit(zeile)] if termin_uhrzeit(zeile) else None})
     return out
 
 
@@ -2116,12 +2161,14 @@ def _kran_termin(db: Session, event_id: int) -> CalendarEvent:
 
 
 def _kran_termin_werte(termin: CalendarEvent, werte: dict) -> dict:
-    """Gerät und Zeitraum vom Termin, ohne Notiz sein Titel (nicht bei einem privaten)."""
+    """Gerät und Zeitraum vom Termin, ohne Notiz sein Titel (nicht bei einem privaten). Seit 1.11.67 (N3) auch die Uhrzeit eines Termins an einem Tag
+    (app/kran_uhrzeit.py::termin_uhrzeit()) -- bis 1.11.66 wurde aus jedem Termin eine ganztägige Kranvermietung."""
     von, bis = termin_tage(termin)
     if werte.get("notes") is None and not termin.is_private:
         werte["notes"] = termin.title
+    zeit = termin_uhrzeit(termin)
     return {"art": "kranvermietung", "team_id": None, "geraete": [{"resource_id": termin.resource_id}], "start_date": von, "end_date": max(von, bis),
-            "kran_termin_id": termin.id, **werte}
+            "kran_termin_id": termin.id, "zeit_von": zeit[0] if zeit else None, "zeit_bis": zeit[1] if zeit else None, **werte}
 
 
 def _warnungen_pruefen(db: Session, slot_id: int) -> None:

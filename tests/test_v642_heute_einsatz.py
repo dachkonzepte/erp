@@ -58,7 +58,7 @@ def test_karte_mit_besetzung_geraeten_notiz_baustelle(welt):
     [k] = _heute(welt)["einsaetze"]
     assert k["angaben"] == {"status": "fest", "status_label": "fest", "mit_dir": ["Ole Test", "Tom Test"], "nicht_da": [],
                             "geraete": [{"name": "Pritsche", "zusatz": None}, {"name": "Kran 30 m", "zusatz": "nur heute"}],
-                            "notiz": "Kran heute ab 8 Uhr", "baustelle": "Zufahrt über den Hof"}
+                            "notiz": "Kran heute ab 8 Uhr", "baustelle": "Zufahrt über den Hof", "uhrzeit": None}  # uhrzeit seit 1.11.67
 
 
 def test_geraet_an_einzelnen_tagen(welt):

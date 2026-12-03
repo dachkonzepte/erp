@@ -203,9 +203,11 @@ def test_termin_aus_outlook_als_kranvermietung_uebernehmen(welt):
     assert (e["art"], e["start_date"], e["end_date"], e["notes"], [g["id"] for g in e["resources"]]) == (
         "kranvermietung", "2026-11-04", "2026-11-04", "Kran für Meier, Tel. 0170", [welt.kran.id])
     [t] = _termine(welt, e["id"])
-    assert (t.id, t.outlook_event_id, t.all_day, t.external_source, t.title) == (termin.id, kennung, True, "erp", "vorläufig: Kranvermietung · Meier")
+    # seit 1.11.67 (N3): die Uhrzeit des Termins bleibt (07:00–11:00 UTC = 08:00–12:00 in Berlin) -- bis 1.11.66 wurde er ganztägig
+    assert (t.id, t.outlook_event_id, t.all_day, t.external_source, t.title) == (termin.id, kennung, False, "erp", "vorläufig: Kranvermietung · Meier")
+    assert (e["zeit_text"], t.start_at, t.end_at) == ("08:00–12:00", datetime(2026, 11, 4, 8), datetime(2026, 11, 4, 12))
     assert welt.db.scalar(select(func.count()).select_from(CalendarEvent)) == vorher  # derselbe Termin, kein zweiter
-    assert _outlook(welt) == [("vorläufig: Kranvermietung · Meier", True, "2026-11-04", "2026-11-05")]
+    assert _outlook(welt) == [("vorläufig: Kranvermietung · Meier", False, "2026-11-04", "2026-11-04")]
     # schon übernommen -- auch mit „trotzdem planen“ (Gegenprobe 241_7c: ohne trotzdem_planen lehnte die Warnung „Gerät doppelt“ ab, nicht diese Regel)
     r = welt.client.post(f"/api/planning/kran-termine/{termin.id}/kranvermietung", json={"customer_id": kunde.id, "trotzdem_planen": True})
     assert r.status_code == 409 and "schon zu einem Einsatz" in r.json()["detail"], r.text

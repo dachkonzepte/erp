@@ -17,6 +17,9 @@ Kranvermietung -- er wird dann der Termin des neuen Einsatzes.
 
 Termininhalt: Titel (Auftrag · Projekt bzw. „Kranvermietung · Kunde“, „vorläufig:“ davor), Ort (Adresse), Text (Herkunft, Besetzung bzw. Bediener,
 Notiz). Ins Protokoll geht davon nichts (Regel 18).
+
+Seit 1.11.67 (W1 Variante A, K-1, K-7): eine Kranvermietung mit Uhrzeit (nur an einem Tag, app/kran_uhrzeit.py) steht als Termin mit dieser Uhrzeit im
+Kalender, nicht ganztägig; jeder Termin der Plantafel zeigt in Outlook „Mit Vorbehalt“ (vorläufig) bzw. „Gebucht“ (fest) -- ANZEIGEN_ALS, gesendet als showAs.
 """
 
 from __future__ import annotations
@@ -31,6 +34,8 @@ from .berlin_time import berlin_today
 from .models import CalendarEvent, OperationalResource, PlanningSlot, PlanningSlotResource, WorkPreparation
 
 HINWEIS = "Aus der Plantafel – bitte dort ändern; was hier geändert wird, überschreibt der nächste Abgleich."
+# seit 1.11.67 (K-7): Status des Einsatzes -> showAs in Outlook („Mit Vorbehalt“, „Gebucht“); ein anderer Status sendet nichts (Outlook nimmt „Gebucht“)
+ANZEIGEN_ALS = {"vorlaeufig": "tentative", "fest": "busy"}
 
 
 def _postfach(resource: OperationalResource | None) -> str | None:
@@ -71,7 +76,12 @@ def _inhalt(slot: PlanningSlot, von: date, bis: date) -> dict:
     zeilen.append(("Bediener: " + namen if namen else "Ohne Bediener.") if kran else ("Besetzung: " + namen if namen else "Besetzung: niemand."))
     if slot.notes:
         zeilen.append("Notiz: " + slot.notes)
-    return {"title": titel[:255], "location": _adresse(order)[:255] or None, "notes": "\n".join(zeilen), "all_day": True, "is_private": False}
+    # seit 1.11.67: Beginn und Ende im Termin (bis 1.11.66 aus dem Schlüssel im Abgleich) -- mit Uhrzeit nur, wenn der Einsatz genau diesen einen Tag hat
+    mit_uhrzeit = slot.zeit_von is not None and slot.zeit_bis is not None and von == bis == slot.start_date == slot.end_date
+    beginn = datetime.combine(von, slot.zeit_von if mit_uhrzeit else datetime.min.time())
+    ende = datetime.combine(bis, slot.zeit_bis if mit_uhrzeit else datetime.min.time())
+    return {"title": titel[:255], "location": _adresse(order)[:255] or None, "notes": "\n".join(zeilen), "all_day": not mit_uhrzeit, "is_private": False,
+            "start_at": beginn, "end_at": ende, "show_as": ANZEIGEN_ALS.get(slot.status)}
 
 
 def soll(slot: PlanningSlot) -> dict[tuple[int, date, date], dict]:
@@ -121,15 +131,13 @@ def abgleichen(db: Session, slot: PlanningSlot) -> list[int]:
                 continue
             schluessel = frei
             del offen[frei]
-        werte = {**ziel[schluessel], "start_at": datetime.combine(schluessel[1], datetime.min.time()),
-                 "end_at": datetime.combine(schluessel[2], datetime.min.time()), "external_source": "erp", "owner_user_id": None}
+        werte = {**ziel[schluessel], "external_source": "erp", "owner_user_id": None}  # Beginn und Ende seit 1.11.67 aus dem Inhalt (Uhrzeit)
         if any(getattr(termin, k) != v for k, v in werte.items()):
             for k, v in werte.items():
                 setattr(termin, k, v)
             geaendert.append(termin)
-    for (rid, von, bis), inhalt in offen.items():
-        termin = CalendarEvent(resource_id=rid, planning_slot_id=slot.id, external_source="erp", start_at=datetime.combine(von, datetime.min.time()),
-                               end_at=datetime.combine(bis, datetime.min.time()), **inhalt)
+    for (rid, _von, _bis), inhalt in offen.items():
+        termin = CalendarEvent(resource_id=rid, planning_slot_id=slot.id, external_source="erp", **inhalt)
         db.add(termin)
         geaendert.append(termin)
     db.flush()

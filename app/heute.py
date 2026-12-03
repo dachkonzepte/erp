@@ -125,7 +125,10 @@ def _name(e: Employee | None) -> str:
 
 def einsatz_details(db: Session, employee_id: int, slots: list[PlanningSlot], heute: date) -> dict:
     """Seit 1.9.242: was die Karte des heutigen Einsatzes zu den Einsätzen eines Auftrags zeigt -- Status (vorläufig, wenn einer davon vorläufig ist),
-    „Mit dir“, wer nicht da ist (nur der Name), Geräte an ihren Tagen (mit Zusatz bei einzelnen Tagen), Notiz, Baustellenhinweise."""
+    „Mit dir“, wer nicht da ist (nur der Name), Geräte an ihren Tagen (mit Zusatz bei einzelnen Tagen), Notiz, Baustellenhinweise.
+    Seit 1.11.67 (W1 Variante A): „uhrzeit“ -- haben alle Einsätze des Auftrags, die heute liegen, eine Uhrzeit (Kranvermietung an einem Tag), deren
+    Zeiten („08:00–12:00“, mehrere mit Komma); sonst None (ganztägig)."""
+    from .kran_uhrzeit import text as uhrzeit_text
     from .planning import EINSATZ_STATUS, _abwesend_map, _absence_rows, _tage_der_zeile
     andere = []
     for s in slots:
@@ -148,9 +151,12 @@ def einsatz_details(db: Session, employee_id: int, slots: list[PlanningSlot], he
     notizen = [s.notes.strip() for s in slots if (s.notes or "").strip()]
     baustelle = (slots[0].preparation.site_notes or "").strip() or None
     status = "vorlaeufig" if any(s.status == "vorlaeufig" for s in slots) else "fest"
+    am_tag = sorted((s for s in slots if s.start_date <= heute <= s.end_date), key=lambda s: (s.zeit_von is None, s.zeit_von, s.id))
+    uhrzeit = (", ".join(dict.fromkeys(uhrzeit_text(s.zeit_von, s.zeit_bis) for s in am_tag))
+               if am_tag and all(s.zeit_von is not None for s in am_tag) else None)
     return {"status": status, "status_label": EINSATZ_STATUS.get(status, status),
             "mit_dir": [_name(a) for a in andere if a.id not in weg], "nicht_da": [_name(a) for a in andere if a.id in weg],
-            "geraete": geraete, "notiz": "\n".join(dict.fromkeys(notizen)) or None, "baustelle": baustelle}
+            "geraete": geraete, "notiz": "\n".join(dict.fromkeys(notizen)) or None, "baustelle": baustelle, "uhrzeit": uhrzeit}
 
 
 def _arbeitstag(db: Session, von: date, bis: date):

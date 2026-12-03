@@ -514,7 +514,8 @@ var OPEN_CONCERNS_TEXT={{ open_concerns_text|tojson }};
   function einsatzKarte(k){
     var route=k.adresse?'<a class="route" href="'+esc('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(k.adresse))+'" target="_blank" rel="noopener">'+PIN+'Route</a>':'';
     return '<section class="heute-karte einsatz" aria-labelledby="einsatz-'+k.order_id+'" data-einsatz="'+k.order_id+'">'
-      +'<div class="einsatz-eb"><span class="eb">Heutiger Einsatz · '+esc(zeitraum(k.von,k.bis))+'</span>'
+      // seit 1.11.67 (W1 Variante A): eine Kranvermietung mit Uhrzeit nennt sie hinter dem Zeitraum
+      +'<div class="einsatz-eb"><span class="eb">Heutiger Einsatz · '+esc(zeitraum(k.von,k.bis))+(k.angaben&&k.angaben.uhrzeit?' · <span data-uhrzeit>'+esc(k.angaben.uhrzeit)+'</span>':'')+'</span>'
       +(k.angaben?'<span class="einsatz-status '+esc(k.angaben.status)+'" data-status="'+esc(k.angaben.status)+'">'+esc(k.angaben.status_label)+'</span>':'')+'</div>'
       +'<div class="einsatz-kopf"><h2 id="einsatz-'+k.order_id+'">'+esc(k.objekt)+'</h2>'+route+'</div>'
       // seit 1.9.93 (Stufe 4, R5a, Punkt 6): der Auftrag mit „Nummer · Titel“ -- zwei Aufträge am selben Objekt unterscheidet der Titel

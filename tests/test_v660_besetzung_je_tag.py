@@ -263,7 +263,7 @@ def test_dialog_schickt_die_besetzung_mit_den_tagen():
     ablauf = ("felderLesen(); AUFRUFE.push({ohne: einsatzWerte()});"
               "einsatz.besetzung = einsatz.besetzung.concat([{employee_id: 9, tage: null}]); geaendert.add('besetzung');"
               "AUFRUFE.push({mit: einsatzWerte(), fragt: einsatzFragt()});")
-    aufrufe = im_browser("planning.html", ["felderLesen", "einsatzWerte", "einsatzFragt"], vorbereitung, ablauf)
+    aufrufe = im_browser("planning.html", ["felderLesen", "uhrzeitFeld", "einsatzWerte", "einsatzFragt"], vorbereitung, ablauf)  # uhrzeitFeld seit 1.11.67
     ohne, mit = aufrufe[-2]["ohne"], aufrufe[-1]
     assert ohne == {}  # unverändert: nichts
     assert mit["mit"]["besetzung"] == [{"employee_id": 7, "tage": ["2026-11-03"]}, {"employee_id": 8, "tage": None}, {"employee_id": 9, "tage": None}]

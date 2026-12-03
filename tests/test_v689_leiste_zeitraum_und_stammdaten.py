@@ -67,7 +67,7 @@ def test_kein_ab_mehr_in_der_leiste():
     seite = (ROOT / "app/templates/planning.html").read_text(encoding="utf-8")
     assert "→ ab ${tagText(zielTag)}" not in seite and "', ab '+tagText(zielTag)" not in seite
     assert "const text=a=>{const zt=a.ziel_tage||[],neu=zt.length?fmtSpanne(zt[0],zt[zt.length-1]):spanne;" in seite
-    assert "a=>bandZeigen(text(a),a.umkehrung))}" in seite
+    assert "a=>bandZeigen(text(a),a.umkehrung,a.hinweis))}" in seite  # seit 1.11.67 mit dem Hinweis „gilt jetzt ganztägig“
 
 
 # --- Stammdaten -------------------------------------------------------------------------------------------------------------------------

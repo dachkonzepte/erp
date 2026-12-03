@@ -733,7 +733,7 @@ def _zeiten_aus_graph(item: dict) -> tuple[datetime, datetime]:
 
 def _event_payload(event: CalendarEvent) -> dict:
     body_text = event.notes or ""
-    return {
+    payload = {
         "subject": event.title,
         "isAllDay": event.all_day,
         **_zeiten_an_graph(event),
@@ -741,6 +741,9 @@ def _event_payload(event: CalendarEvent) -> dict:
         "body": {"contentType": "Text", "content": body_text},
         "sensitivity": _outgoing_sensitivity(event.is_private),
     }
+    if event.show_as:  # seit 1.11.67 (K-7): nur Termine der Plantafel tragen es („tentative“/„busy“, app/kran_kalender.py::ANZEIGEN_ALS)
+        payload["showAs"] = event.show_as
+    return payload
 
 
 def _write_sync_bookkeeping(db: Session, row: CalendarEvent, *, outlook_synced_at: datetime, **extra_columns) -> None:

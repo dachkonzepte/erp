@@ -26,14 +26,19 @@ Umsetzen, Herausnehmen, Verlängern (Punkt 2, seit 1.9.268) -- für eine Person 
                    mehr.“ (Antwort 3, wenn_leer); fragt sonst nie
     Verlängern     ab einem ihrer Tage jeder Arbeitstag bis zum letzten Tag des Einsatzes; prüft wie Planen. Seit 1.9.272 nur Arbeitstage der Planung
                    (wie „direkt anschließend“): Samstag, Sonntag, Feiertage und betriebsfreie Tage nur, wenn jemand ausdrücklich auf den Tag zieht
-                   (Tag setzen, Umsetzen) -- bis 1.9.271 jeder Kalendertag"""
+                   (Tag setzen, Umsetzen) -- bis 1.9.271 jeder Kalendertag
+
+Uhrzeit einer Kranvermietung (seit 1.11.67, W1 Variante A, K-3)
+    Eine Uhrzeit gibt es nur an einem Tag. Bekommt eine Kranvermietung mit Uhrzeit durch eine Tag-Aktion einen zweiten Tag (Tag dazu, verlängert,
+    Umsetzen auf einen anderen Tag, Verlängern), gilt sie danach ganztägig: _uhrzeit_folgen() leert die Uhrzeit am Ende der Aktion (auch beim Prüfen), die
+    Antwort nennt das in „hinweis“, Rückgängig setzt sie mit dem Schritt „uhrzeit“ (zuletzt) wieder. Verschieben und Umsetzen auf einen Tag behalten sie."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -44,6 +49,7 @@ from .models import Order, PlanningSlot, WorkPreparation
 from .planning import (BesetzungUngueltig, PlanungsWarnung, _besetzte_tage, _besetzung_setzen, _combined_holiday_map, _create_slot, _einsatz_abfrage,
                        _geraete_setzen, _is_workday, _kolonne_schlaegt_geraete_vor, _kolonne_schlaegt_vor, _load_slot, _load_team, _tage_der_zeile,
                        _tage_lesen, _update_slot, _warnungen_pruefen, einsatz_konflikte, ensure_team_assignment, load_planning_settings)
+from .kran_uhrzeit import paar_pruefen, uhrzeit_pruefen
 from .zugehoerigkeit import IdNichtGefunden
 
 KRAN_KOLONNE = "Eine Kranvermietung hat keine Kolonne – bitte einzelne Bediener ziehen."
@@ -52,6 +58,7 @@ KOLONNE_LEER = "Die Kolonne schlägt niemanden vor."
 NICHT_AM_TAG = "Der Einsatz liegt nicht an diesem Tag."
 GENAU_EINS = "Bitte genau eine Person, eine Kolonne oder ein Gerät nennen."
 MAX_LUECKE = 31  # „direkt anschließend“ prüft höchstens so viele Tage dazwischen
+UHRZEIT_ENTFALLEN = "Die Kranvermietung gilt jetzt ganztägig – die Uhrzeit {zeit} ist entfallen."  # seit 1.11.67 (K-3)
 
 
 @dataclass(frozen=True)
@@ -292,6 +299,25 @@ def neue_warnungen(db: Session, beruehrt: list[PlanningSlot], vorher: dict[tuple
     return neue
 
 
+def _uhrzeit_folgen(db: Session, beruehrt: list[PlanningSlot | None]) -> list[dict]:
+    """Seit 1.11.67 (K-3): hat ein berührter Einsatz nach der Aktion mehr als einen Tag und eine Uhrzeit, gilt er ganztägig -- die Uhrzeit fällt weg
+    (ohne Commit). Gibt je Einsatz den Schritt „uhrzeit“ für Rückgängig zurück (mit der alten Uhrzeit)."""
+    schritte = []
+    for s in beruehrt:
+        if s is not None and s.zeit_von is not None and s.start_date != s.end_date:
+            schritte.append({"art": "uhrzeit", "slot_id": s.id, "zeit_von": f"{s.zeit_von:%H:%M}", "zeit_bis": f"{s.zeit_bis:%H:%M}"})
+            s.zeit_von = s.zeit_bis = None
+    if schritte:
+        db.flush()
+    return schritte
+
+
+def _uhrzeit_hinweis(ergebnis: dict, schritte: list[dict]) -> None:
+    """Seit 1.11.67: der Hinweis, dass die Uhrzeit entfallen ist (K-3) -- nur, wenn eine entfiel."""
+    if schritte:
+        ergebnis["hinweis"] = " ".join(UHRZEIT_ENTFALLEN.format(zeit=f"{s['zeit_von']}–{s['zeit_bis']}") for s in schritte)
+
+
 def abschliessen(db: Session, beruehrt: list[PlanningSlot], vorher: dict[tuple, set[str]], *, trotzdem_planen: bool) -> list[int]:
     """Nach dem Flush: fragt bei neuen Warnungen (PlanungsWarnung, alles zurück -- eine Rückfrage für alle), sonst Kran-Kalender abgleichen, Commit,
     Termine senden. beruehrt: die Einsätze, die es nach der Aktion noch gibt (das Ziel zuerst)."""
@@ -330,6 +356,8 @@ def tag_setzen(db: Session, *, order_id: int, tag: date, employee_id: int | None
         slot, aktion, vorher_zeilen = setzen_offen(db, order, wer, [tag], karte=karte)
         ergebnis = {"aktion": aktion, "slot_id": slot.id if aktion != "neu" or not pruefen else None, "tage": tage_von(slot, wer),
                     "bis": slot.end_date.isoformat()}
+        uhrzeit = _uhrzeit_folgen(db, [slot])  # seit 1.11.67 (K-3): ein Tag dazu macht eine Kranvermietung mit Uhrzeit ganztägig
+        _uhrzeit_hinweis(ergebnis, uhrzeit)
         if pruefen:
             ergebnis.update(pruefung(db, [slot], vorher))
             db.rollback()
@@ -339,7 +367,7 @@ def tag_setzen(db: Session, *, order_id: int, tag: date, employee_id: int | None
         abschliessen(db, [slot], vorher, trotzdem_planen=trotzdem_planen)
         # seit 1.9.269 (Punkt 3): Rückgängig -- ein eben angelegter Einsatz wird gelöscht, solange er unverändert ist (Antwort 5); sonst die Tage heraus
         ergebnis["umkehrung"] = umkehrung([{"art": "loeschen", "slot_id": slot_id, "stand": einsatz_stand(_load_slot(db, slot_id))}]
-                                          if aktion == "neu" else weg)
+                                          if aktion == "neu" else weg + uhrzeit)
         return ergebnis
     except Exception:
         db.rollback()
@@ -439,6 +467,8 @@ def umsetzen(db: Session, *, slot_id: int, tage: list[date], ziel_tag: date, emp
                     "quelle_geloescht": danach is None, "tage": tage_von(ziel, ziel_wer), "bis": ziel.end_date.isoformat(),
                     # seit 1.9.289 (Stufe 6, R5d, Punkt 7): wohin genau die gezogenen Tage gingen (in Arbeitstagen) -- für „<alt> → <neu>“ in der Leiste
                     "ziel_tage": [t.isoformat() for t in ziel_tage]}
+        uhrzeit = _uhrzeit_folgen(db, beruehrt)  # seit 1.11.67 (K-3): auf einen zweiten Tag umgesetzt -> ganztägig; auf einen Tag behält sie die Uhrzeit
+        _uhrzeit_hinweis(ergebnis, uhrzeit)
         if pruefen:
             ergebnis.update(pruefung(db, beruehrt, vorher), leer=leer)
             db.rollback()
@@ -448,7 +478,7 @@ def umsetzen(db: Session, *, slot_id: int, tage: list[date], ziel_tag: date, emp
         abschliessen(db, beruehrt, vorher, trotzdem_planen=trotzdem_planen)
         if danach is not None:  # seit 1.9.269: erst zurück an den alten Platz, dann am Ziel heraus (ein eben angelegtes Ziel gelöscht, Antwort 5)
             hin = [{"art": "loeschen", "slot_id": ziel_id, "stand": einsatz_stand(_load_slot(db, ziel_id))}] if aktion == "neu" else hin
-        ergebnis["umkehrung"] = umkehrung([s for s in zurueck if s["tage"]] + hin) if danach is not None else None
+        ergebnis["umkehrung"] = umkehrung([s for s in zurueck if s["tage"]] + hin + uhrzeit) if danach is not None else None
         return ergebnis
     except Exception:
         db.rollback()
@@ -514,13 +544,15 @@ def verlaengern(db: Session, *, slot_id: int, ab_tag: date, employee_id: int | N
         vorher_zeilen = _zeilen_tage(slot)
         danach = _update_slot(db, slot.id, dazu=[{_feld(wer): wer.id, "tage": neue_tage}], trotzdem_planen=True, _offen=True)
         ergebnis = {"aktion": "verlaengert", "slot_id": danach.id, "tage": tage_von(danach, wer), "bis": neue_tage[-1].isoformat()}
+        uhrzeit = _uhrzeit_folgen(db, [danach])  # seit 1.11.67 (K-3)
+        _uhrzeit_hinweis(ergebnis, uhrzeit)
         if pruefen:
             ergebnis.update(pruefung(db, [danach], vorher))
             db.rollback()
             return ergebnis
         weg = _schritte_weg(danach, vorher_zeilen, nur=(_feld(wer), wer.id))
         abschliessen(db, [danach], vorher, trotzdem_planen=trotzdem_planen)
-        ergebnis["umkehrung"] = umkehrung(weg)  # seit 1.9.269: die hinzugekommenen Tage wieder heraus
+        ergebnis["umkehrung"] = umkehrung(weg + uhrzeit)  # seit 1.9.269: die hinzugekommenen Tage wieder heraus; seit 1.11.67 danach die Uhrzeit
         return ergebnis
     except Exception:
         db.rollback()
@@ -559,6 +591,7 @@ def verschieben(db: Session, *, slot_id: int, auf: date, trotzdem_planen: bool =
         abbild = verschiebung(slot.start_date, auf, _arbeitstag_fuer(db, slot.start_date, slot.end_date, auf))
         danach = _update_slot(db, slot.id, start_date=auf, end_date=abbild(slot.end_date), tage_abbild=abbild, trotzdem_planen=True, _offen=True, **kolonne)
         ergebnis = {"aktion": "verschoben", "slot_id": danach.id, "start_date": danach.start_date.isoformat(), "end_date": danach.end_date.isoformat()}
+        _uhrzeit_hinweis(ergebnis, _uhrzeit_folgen(db, [danach]))  # seit 1.11.67: ein Tag bleibt ein Tag -- die Uhrzeit bleibt (nur zur Sicherheit)
         if pruefen:
             konflikte = einsatz_konflikte(db, danach)
             ergebnis.update(warnungen=konflikte["warnungen"], hinweise=konflikte["hinweise"], fragt=bool(konflikte["warnungen"]))
@@ -618,6 +651,8 @@ def einsatz_stand(slot: PlanningSlot) -> str:
     teile = [slot.start_date, slot.end_date, slot.status, slot.notes, slot.art, slot.team_assignment_id,
              sorted((x.employee_id, x.tage or "") for x in slot.besetzung), sorted((x.resource_id, x.tage or "") for x in slot.geraete),
              str(kap.planned_hours) if kap is not None else None, str(kap.travel_hours_per_employee_day) if kap is not None else None]
+    if slot.zeit_von is not None:  # seit 1.11.67: die Uhrzeit -- nur, wenn gesetzt (der Stand eines Einsatzes ohne Uhrzeit bleibt, wie er war)
+        teile.append([f"{slot.zeit_von:%H:%M}", f"{slot.zeit_bis:%H:%M}"])
     return hashlib.sha256(json.dumps(teile, default=str).encode("utf-8")).hexdigest()[:16]
 
 
@@ -646,7 +681,8 @@ def rueckgaengig(db: Session, *, schritte: list[dict]) -> dict:
     """Die Umkehrung einer Tag-Aktion, in einer Transaktion unter den Sperren aller berührten Arbeitsvorbereitungen (aufsteigend). Schritte: „weg“ (Tage
     einer Person bzw. eines Geräts heraus, ein dabei leerer Einsatz bleibt „niemand“), „dazu“ (Tage zurück, genau dieser Einsatz, verlängert mit der
     Falle), „loeschen“ (ein eben angelegter Einsatz -- nur mit dem Stand von damals, sonst 409, Antwort 5), seit 1.9.277 „zurueck“ (nach dem Verschieben:
-    Zeitraum, Kolonne, Personen und Geräte wie vorher -- nur mit dem Stand danach, sonst 409). Fragt nie (es stellt einen früheren Stand her)."""
+    Zeitraum, Kolonne, Personen und Geräte wie vorher -- nur mit dem Stand danach, sonst 409), seit 1.11.67 „uhrzeit“ (die Uhrzeit, die die Aktion
+    leerte, wieder -- als letzter Schritt, der Einsatz hat dann wieder einen Tag; sonst 422). Fragt nie (es stellt einen früheren Stand her)."""
     try:
         if not schritte:
             raise BesetzungUngueltig("Nichts rückgängig zu machen.")
@@ -671,6 +707,15 @@ def rueckgaengig(db: Session, *, schritte: list[dict]) -> dict:
                 db.flush()
                 geloescht.add(sid)
                 continue
+            if s["art"] == "uhrzeit":  # seit 1.11.67 (K-3): die geleerte Uhrzeit wieder -- nur, wo sie gilt (eine Kranvermietung an einem Tag)
+                von, bis = (None if s.get(k) is None else s[k] if isinstance(s[k], time) else time.fromisoformat(str(s[k])) for k in ("zeit_von", "zeit_bis"))
+                paar_pruefen(von, bis)
+                if von is None:
+                    raise BesetzungUngueltig("Bitte die Uhrzeit nennen.")
+                uhrzeit_pruefen(von, bis, art=slot.art, start=slot.start_date, ende=slot.end_date)
+                slot.zeit_von, slot.zeit_bis = von, bis
+                db.flush()
+                continue
             wer = _person_oder_geraet(s.get("employee_id"), s.get("resource_id"))
             tage = sorted({t if isinstance(t, date) else date.fromisoformat(str(t)) for t in s.get("tage") or []})
             if not tage:
@@ -681,8 +726,10 @@ def rueckgaengig(db: Session, *, schritte: list[dict]) -> dict:
                 _update_slot(db, sid, start_date=min(slot.start_date, tage[0]), end_date=max(slot.end_date, tage[-1]), alle_tage_mitnehmen=False,
                              dazu=[{_feld(wer): wer.id, "tage": tage}], trotzdem_planen=True, _offen=True)
         beruehrt = [_load_slot(db, sid, frisch=True) for sid in ids if sid not in geloescht]
+        ergebnis = {"aktion": "rueckgaengig", "slot_ids": [s.id for s in beruehrt], "geloescht": sorted(geloescht)}
+        _uhrzeit_hinweis(ergebnis, _uhrzeit_folgen(db, beruehrt))  # seit 1.11.67: auch hier gilt „eine Uhrzeit nur an einem Tag“
         abschliessen(db, beruehrt, {}, trotzdem_planen=True)
-        return {"aktion": "rueckgaengig", "slot_ids": [s.id for s in beruehrt], "geloescht": sorted(geloescht)}
+        return ergebnis
     except Exception:
         db.rollback()
         raise

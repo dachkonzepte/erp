@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, computed_field, create_model, field_validator, model_validator
 
 from .berlin_time import berlin_today
+from .kran_uhrzeit import UHRZEIT_PAAR, paar_pruefen, uhrzeit_pruefen
 
 
 class PartialUpdate(BaseModel):
@@ -3793,6 +3794,9 @@ class PlanningSlotCreate(BaseModel):
     start_date: date
     end_date: date
     status: Literal["vorlaeufig", "fest"] = "vorlaeufig"  # seit 1.9.235 (bis 1.9.234 freier Text bis 40 Zeichen, Vorgabe „geplant“)
+    # seit 1.11.67 (W1 Variante A, K-1): Uhrzeit von–bis, nur an einer Kranvermietung mit genau einem Tag (app/kran_uhrzeit.py); leer = ganztägig
+    zeit_von: time | None = None
+    zeit_bis: time | None = None
     notes: str | None = None
     planned_hours: Decimal | None = Field(default=None, ge=0)
     travel_hours_per_employee_day: Decimal | None = Field(default=None, ge=0, lt=24)
@@ -3802,6 +3806,7 @@ class PlanningSlotCreate(BaseModel):
     def validate_dates(self):
         if self.end_date < self.start_date:
             raise ValueError("Enddatum darf nicht vor dem Startdatum liegen.")
+        uhrzeit_pruefen(self.zeit_von, self.zeit_bis, art=self.art, start=self.start_date, ende=self.end_date)  # seit 1.11.67, dieselben Sätze wie der Server
         if self.employee_ids is not None and self.besetzung is not None:  # seit 1.9.260
             raise ValueError("Die Besetzung bitte als employee_ids oder als besetzung schicken, nicht beides.")
         if self.art == "kranvermietung":
@@ -3860,6 +3865,9 @@ class PlanningSlotUpdate(PartialUpdate):
     start_date: date | None = None
     end_date: date | None = None
     status: Literal["vorlaeufig", "fest"] | None = None  # seit 1.9.235
+    # seit 1.11.67: beide zusammen (sonst 422) -- null für beide heißt ganztägig, weglassen unverändert; nur Kranvermietung und ein Tag prüft der Server
+    zeit_von: time | None = None
+    zeit_bis: time | None = None
     notes: str | None = None
     planned_hours: Decimal | None = Field(default=None, ge=0)
     travel_hours_per_employee_day: Decimal | None = Field(default=None, ge=0, lt=24)
@@ -3873,6 +3881,10 @@ class PlanningSlotUpdate(PartialUpdate):
             raise ValueError("Enddatum darf nicht vor dem Startdatum liegen.")
         if self.employee_ids is not None and self.besetzung is not None:  # seit 1.9.260
             raise ValueError("Die Besetzung bitte als employee_ids oder als besetzung schicken, nicht beides.")
+        if {"zeit_von", "zeit_bis"} & self.model_fields_set:  # seit 1.11.67
+            if not {"zeit_von", "zeit_bis"} <= self.model_fields_set:
+                raise ValueError(UHRZEIT_PAAR)
+            paar_pruefen(self.zeit_von, self.zeit_bis)
         return self
 
 
@@ -3932,7 +3944,7 @@ class TagHerausnehmen(BaseModel):
 class RueckgaengigSchritt(BaseModel):
     """Seit 1.9.269 (Stufe 6, R5b, Punkt 3): ein Schritt der Umkehrung, wie ihn eine Tag-Aktion in „umkehrung“ zurückgibt -- „weg“ und „dazu“ mit
     einer Person oder einem Gerät und Tagen, „loeschen“ mit dem Stand des eben angelegten Einsatzes."""
-    art: Literal["weg", "dazu", "loeschen", "zurueck"]
+    art: Literal["weg", "dazu", "loeschen", "zurueck", "uhrzeit"]  # seit 1.11.67 „uhrzeit“: die Uhrzeit, die die Aktion leerte (K-3), wieder setzen
     slot_id: int
     employee_id: int | None = None
     resource_id: int | None = None
@@ -3944,6 +3956,8 @@ class RueckgaengigSchritt(BaseModel):
     team_id: int | None = None
     besetzung: list[PlanningSlotPerson] | None = None
     geraete: list[PlanningSlotGeraet] | None = None
+    zeit_von: time | None = None  # seit 1.11.67 („uhrzeit“)
+    zeit_bis: time | None = None
 
 
 class Rueckgaengig(BaseModel):

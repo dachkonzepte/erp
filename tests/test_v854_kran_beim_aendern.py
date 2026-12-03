@@ -230,7 +230,7 @@ DIALOG_VORBEREITUNG = (
 def test_neuer_dialog_beginnt_ohne_kunden():
     """Bis 1.11.65 füllte dialogFuellen() die Kundenauswahl nur bei einer Kranvermietung -- ein neuer Dialog als Baustelle behielt die Wahl des vorigen,
     der Wechsel auf Kranvermietung las sie wieder ein."""
-    [baustelle, kran] = im_browser("planning.html", ["dialogFuellen"], DIALOG_VORBEREITUNG + _auswahl_js(), (
+    [baustelle, kran] = im_browser("planning.html", ["dialogFuellen", "uhrzeitFeld"], DIALOG_VORBEREITUNG + _auswahl_js(), (
         "document.getElementById('edKunde').innerHTML='<option value=\"7\" selected>Familie Sommer</option>';"  # die Wahl des vorigen Dialogs
         "einsatz={id:null,art:'baustelle',order_id:null,customer_id:null,titel:'',bezug:'kunde',start_date:'2026-11-10',end_date:'2026-11-10',"
         "status:'vorlaeufig',notes:'',planned_hours:null,travel:0,termin:null};dialogFuellen();"

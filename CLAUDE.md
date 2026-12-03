@@ -1351,7 +1351,12 @@ wurden. Bitte in jeder neuen Sitzung beachten, nicht neu lernen müssen:
   Tag-Aktionen, Rückgängig; ein Kran am Einsatz zählt auch inaktiv; wird sie leer, fragt die Rückfrage nur „Löschen“, `EinsatzWirdLeer.optionen`;
   `tests/test_v854_kran_beim_aendern.py`) --, der Dialog wählt den einzigen Kran vor, der Wechsel der Art behält nur
   Krane bzw. lässt die Kolonne vorschlagen (N1), ein neuer Dialog beginnt ohne Kunden (seit 1.11.66), ein Termin an einem Gerät ohne Kran ist nicht
-  übernehmbar (`tests/test_v853_kran_vorauswahl.py`, Klicktest `klicktest_kran_vorauswahl.py`). Seit 1.9.241 steht ein Einsatz mit einem Gerät mit Postfach im Kalender des Geräts
+  übernehmbar (`tests/test_v853_kran_vorauswahl.py`, Klicktest `klicktest_kran_vorauswahl.py`). Seit 1.11.67 (W1 Variante A, K-1 bis K-3, K-7) hat eine
+  Kranvermietung an einem Tag wahlweise eine Uhrzeit (`PlanningSlot.zeit_von`/`zeit_bis`, Regel nur in `app/kran_uhrzeit.py`, sonst 422): zwei mit Uhrzeit
+  ohne Überschneidung warnen nicht (`getrennt()`), gegen Ganztägiges der ganze Tag; ein Tag dazu macht sie ganztägig mit Hinweis, Rückgängig stellt sie her
+  (`app/tag_aktionen.py::_uhrzeit_folgen()`, Schritt `uhrzeit`); Termine am Kran mit `termin_tage()` und nach Überschneidung (`termin_trifft()`, N2);
+  Übernehmen behält die Uhrzeit (`termin_uhrzeit()`, N3); jeder Termin der Plantafel trägt showAs (`CalendarEvent.show_as`, `kran_kalender.ANZEIGEN_ALS`)
+  (`tests/test_v856_kran_uhrzeit.py`, Klicktest `klicktest_kran_uhrzeit.py`). Seit 1.9.241 steht ein Einsatz mit einem Gerät mit Postfach im Kalender des Geräts
   (`app/kran_kalender.py`, `CalendarEvent.planning_slot_id`, je Folge von Tagen ein ganztägiger Termin): die Plantafel ist führend -- der Abgleich
   überschreibt Änderungen aus Outlook und legt Gelöschtes neu an, der Büro-Kalender ändert ihn nicht (409); ein Termin direkt in Outlook bleibt Termin am
   Kran und wird über `POST /api/planning/kran-termine/{id}/kranvermietung` eine Kranvermietung (`tests/test_v641_kran_kalender.py`). `Team`/`TeamEmployee` ist eine dauerhafte, zeitlose n:m-Mitgliedschaft;

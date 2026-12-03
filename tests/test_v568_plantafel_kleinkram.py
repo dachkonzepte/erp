@@ -88,7 +88,7 @@ def test_seite_schickt_leer_als_null_und_beim_bearbeiten_nichts():
                     "end_date: '2026-11-02', status: 'vorlaeufig', notes: '', planned_hours: null, travel: 0, bezug: 'kunde'};")
     ablauf = ("felderLesen(); AUFRUFE.push({neu: einsatzWerte()});"
               "einsatz = {...einsatz, id: 3, planned_hours: '30'}; geaendert = new Set(); felderLesen(); AUFRUFE.push({aendern: einsatzWerte()});")
-    aufrufe = im_browser("planning.html", ["felderLesen", "einsatzWerte"], vorbereitung, ablauf)
+    aufrufe = im_browser("planning.html", ["felderLesen", "uhrzeitFeld", "einsatzWerte"], vorbereitung, ablauf)
     neu, aendern = aufrufe[-2]["neu"], aufrufe[-1]["aendern"]
     assert "planned_hours" in neu and neu["planned_hours"] is None
     assert "planned_hours" not in aendern and aendern == {}

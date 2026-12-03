@@ -219,6 +219,8 @@ def _fields_from_payload(payload: dict) -> dict:
         "start": start, "end": end, "location": payload["location"],
         "body": {"contentType": "text", "content": payload["body"]["content"]},
         "sensitivity": payload.get("sensitivity", "normal"),
+        # seit 1.11.67 (K-7): Graph hält showAs, wenn es mitkommt -- sonst bleibt der bisherige Wert
+        **({"showAs": payload["showAs"]} if "showAs" in payload else {}),
     }
 
 

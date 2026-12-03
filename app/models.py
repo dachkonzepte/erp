@@ -2637,6 +2637,10 @@ class PlanningSlot(Base):
     status: Mapped[str] = mapped_column(String(40), default="vorlaeufig", index=True)  # seit 1.9.235 vorlaeufig | fest (app/planning.py::EINSATZ_STATUS)
     # seit 1.9.240 (Stufe 6, R3b, Punkt 2): baustelle | kranvermietung (app/planning.py::EINSATZ_ARTEN); fest ab dem Anlegen
     art: Mapped[str] = mapped_column(String(20), default="baustelle", server_default="baustelle")
+    # seit 1.11.67 (W1 Variante A, K-1): Uhrzeit von–bis -- nur an einer Kranvermietung mit genau einem Tag, beide oder keine; leer = ganztägig
+    # (app/kran_uhrzeit.py)
+    zeit_von: Mapped[dt_time | None] = mapped_column(Time, nullable=True)
+    zeit_bis: Mapped[dt_time | None] = mapped_column(Time, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -5328,6 +5332,9 @@ class CalendarEvent(Base):
     # seit 1.9.241 (Stufe 6, R3b, Punkt 3): Termin eines Einsatzes im Kalender seines Geräts (app/kran_kalender.py) -- die Plantafel ist führend
     planning_slot_id: Mapped[int | None] = mapped_column(ForeignKey("planning_slots.id", ondelete="SET NULL"), nullable=True, index=True)
     is_private: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # seit 1.11.67 (K-7): wie der Termin in Outlook zeigt -- nur an Terminen der Plantafel gesetzt („tentative“ bei vorläufig, „busy“ bei fest,
+    # app/kran_kalender.py::ANZEIGEN_ALS); leer: das ERP sendet kein showAs (Outlook nimmt „Gebucht“)
+    show_as: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     # Stufe 2 (Outlook-Sync, seit 1.7.1) -- siehe Klassendocstring.
     outlook_event_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)

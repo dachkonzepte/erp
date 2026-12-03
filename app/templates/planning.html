@@ -136,6 +136,10 @@
   .einsatz-dialog{width:min(720px,calc(100vw - 32px))}
   .ed-zeile{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}
   .ed-vier{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  /* seit 1.11.67 (W1 Variante A): Uhrzeit einer Kranvermietung an einem Tag -- unter Von und Bis, leer = ganztägig */
+  .ed-uhrzeit{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+  .ed-uhrzeit[hidden]{display:none}
+  .ed-uhrzeit .klein{grid-column:span 2;margin:0 0 10px}
   .ed-liste-kopf{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:600;margin-top:2px}
   .link-knopf{border:0;background:none;padding:0;color:var(--ds-link);font:600 13px var(--ds-schrift-text);text-decoration:underline;cursor:pointer}
   .ed-karte{border:1px solid var(--ds-linie);border-radius:var(--ds-ecke-karte);overflow:hidden}
@@ -171,6 +175,7 @@
 .a-name a{display:block;font:650 13.5px var(--ds-schrift-text);color:var(--ds-text);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .a-name a:hover{text-decoration:underline}
 .a-name .klein{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.a-einsatz .a-uhrzeit{flex:1 0 100%;font-size:11px;line-height:1.2;color:var(--ds-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}  /* seit 1.11.67 */
 .a-einsatz{display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start;min-height:34px;margin-bottom:4px;padding:3px;box-sizing:border-box;container-type:inline-size;border:1px solid var(--ds-aktion-rand);border-radius:8px;background:var(--ds-aktion-hell);cursor:pointer}
 .a-einsatz:last-child{margin-bottom:0}
 .a-einsatz.vorlaeufig{background:var(--ds-flaeche);border:1.5px dashed color-mix(in srgb,var(--ds-aktion) 70%,var(--ds-flaeche))}
@@ -249,6 +254,7 @@ td.zug-antrag .zug-anzeige{background:var(--ds-flaeche-2)}
 .zug-band{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:6px 8px 6px 14px;box-sizing:border-box;border:1px solid var(--ds-linie-stark);border-radius:var(--ds-ecke-karte);background:var(--ds-flaeche);color:var(--ds-text);font-size:13.5px}
 .zug-band[hidden]{display:none}
 .zug-band .zug-band-text{flex:1 1 auto;min-width:0}
+.zug-band .zug-band-hinweis{display:block;color:var(--ds-text-2)}  /* seit 1.11.67 (K-3): „gilt jetzt ganztägig“ */
 .zug-band .ds-knopf{flex:none}
 @media (pointer:fine){.zug-band{padding:4px 6px 4px 14px}.zug-band .ds-knopf{height:32px;min-height:32px;padding:0 12px}}  /* mit der Maus schmal, mit dem Finger bleibt der Knopf 40 px */
 #planner td.a-tag{cursor:copy}
@@ -328,6 +334,11 @@ td.zug-antrag .zug-anzeige{background:var(--ds-flaeche-2)}
       <label class="feld">Bis<input id="edBis" type="date"></label>
       <label class="feld">Stunden<input id="edStunden" type="text" inputmode="decimal" data-zahl data-min="0" placeholder="Rest"></label>
       <label class="feld">Anfahrt je Tag (h)<input id="edAnfahrt" type="text" inputmode="decimal" data-zahl data-min="0"></label>
+    </div>
+    <div class="ed-uhrzeit" id="edUhrzeitFeld" hidden>
+      <label class="feld">Uhrzeit von<input id="edZeitVon" type="time" step="60"></label>
+      <label class="feld">bis<input id="edZeitBis" type="time" step="60"></label>
+      <p class="klein" id="edUhrzeitHinweis" aria-live="polite"></p>
     </div>
     <p class="klein" id="edRechnung" aria-live="polite"></p>
     <label class="feld" id="edKolonneFeld">Kolonne<select id="edKolonne"></select></label>
@@ -456,7 +467,7 @@ function besetzungText(s){const g=s.resources.map(r=>r.name+(r.tage?' ('+r.tage.
 // seit 1.9.156: Status des Auftrags und offene Anträge stehen beim Einsatz (seit 1.9.247 im title des Balkens)
 function slotHinweis(slot,antraege){const t=[];if(slot.order_status==='pausiert')t.push('Auftrag pausiert'+(slot.order_status_reason?' · '+slot.order_status_reason:''));if(slot.order_status==='storniert'||slot.order_status==='abgeschlossen')t.push('Auftrag '+slot.order_status_label);if(antraege.length)t.push('Antrag offen: '+antraege.map(c=>c.label).join(', '));return t.join(' · ')}
 const KONFLIKT_ART={employee:'Person doppelt: ',pruefung:'Prüffrist abgelaufen: ',resource:'Gerät doppelt: ',absence:'Abwesend: ',holiday:'Feiertag: ',antrag_offen:'Antrag offen: ',kalendertag:'Freistellung: ',capacity:''};
-function einsatzTitel(s){const antraege=(s.conflicts||[]).filter(c=>c.type==='antrag_offen');const k=(s.conflicts||[]).filter(c=>c.type!=='antrag_offen').map(c=>(c.stufe==='warnung'?'⚠ ':'· ')+(KONFLIKT_ART[c.type]||'')+c.label);const h=slotHinweis(s,antraege);return [`${s.project_number} · ${s.project_name} · ${s.customer_name||''}`,`${fmt(s.start_date)}–${fmt(s.end_date)} · ${s.art_label} · ${s.status_label}`,'Besetzung: '+(s.employees.map(e=>e.name+(e.tage?' (nur '+e.tage.map(t=>fmt(t)).join(', ')+')':'')).join(', ')||'niemand'),s.resources.length?'Geräte: '+s.resources.map(r=>r.name).join(', '):'',h,...k].filter(Boolean).join('\n')}
+function einsatzTitel(s){const antraege=(s.conflicts||[]).filter(c=>c.type==='antrag_offen');const k=(s.conflicts||[]).filter(c=>c.type!=='antrag_offen').map(c=>(c.stufe==='warnung'?'⚠ ':'· ')+(KONFLIKT_ART[c.type]||'')+c.label);const h=slotHinweis(s,antraege);return [`${s.project_number} · ${s.project_name} · ${s.customer_name||''}`,`${fmt(s.start_date)}–${fmt(s.end_date)}${s.zeit_text?' · '+s.zeit_text:''} · ${s.art_label} · ${s.status_label}`,'Besetzung: '+(s.employees.map(e=>e.name+(e.tage?' (nur '+e.tage.map(t=>fmt(t)).join(', ')+')':'')).join(', ')||'niemand'),s.resources.length?'Geräte: '+s.resources.map(r=>r.name).join(', '):'',h,...k].filter(Boolean).join('\n')}
 const WARNZEICHEN='<svg class="warnzeichen" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17H2.5L12 3z"/><path d="M12 10v4M12 17.5v.5"/></svg>';
 // Ein Balken: Klasse, Text (fett) und leiser Zusatz; der volle Text steht immer im title (was nicht passt: zwei Zeilen, ohne Zusatz, „…“ -- balkenEinpassen())
 function balkenHtml(b){const warn=b.warn?WARNZEICHEN:'',punkt=b.hint?'<span class="hinweis-punkt" aria-hidden="true"></span>':'';const leise=b.leise?`<span class="leise"> · ${esc(b.leise)}</span>`:'';
@@ -467,7 +478,9 @@ function balkenHtml(b){const warn=b.warn?WARNZEICHEN:'',punkt=b.hint?'<span clas
 // seit 1.9.255 in der Zeile eines Geräts (geraet = ID, in „Kolonnen“ und „Geräte“) nur die zu diesem Gerät -- doppelt, Termin im Postfach, Prüffrist
 function einsatzBalken(s,zeile,gruppe,person,geraet,stueck){const k=(s.conflicts||[]).filter(c=>(zeile==='geraet'?c.resource_id===geraet:(person==null||c.employee_id===person||(c.employee_ids||[]).includes(person)))&&imStueck(c,stueck));
   const warn=k.some(c=>c.stufe==='warnung'),hint=k.some(c=>c.stufe==='hinweis');const kran=s.art==='kranvermietung';let text=s.project_name,leise=s.niemand?'niemand':vornamen(s,stueck);
-  if(kran&&zeile==='person'){text=s.resources.map(r=>r.name).join(', ')||'Kran';leise='Vermietung'}else if(kran){text='Vermietung';leise=s.niemand?'niemand':vornamen(s,stueck)}
+  // seit 1.11.67 (W1 Variante A): mit Uhrzeit „Vermietung 08:00–12:00“
+  const zeit=s.zeit_text?' '+s.zeit_text:'';
+  if(kran&&zeile==='person'){text=s.resources.map(r=>r.name).join(', ')||'Kran';leise='Vermietung'+zeit}else if(kran){text='Vermietung'+zeit;leise=s.niemand?'niemand':vornamen(s,stueck)}
   else if(zeile==='person'){const k=s.team_id!=null&&s.team_id!==gruppe?board.teams.find(t=>t.id===s.team_id):null;leise=k?'mit '+k.name.replace(/^Kolonne\s+/,''):''}else if(zeile==='geraet')leise='';const zu=s.order_status==='storniert'||s.order_status==='abgeschlossen';return {klasse:[kran?'kran':'',s.status==='vorlaeufig'?'vorlaeufig':'fest',zu?'zu':''].filter(Boolean).join(' '),text,leise,title:text+(leise?' · '+leise:'')+'\n'+einsatzTitel(s),warn,hint,klick:'einsatz',id:s.id,
     von:stueck?stueck[0]:s.start_date,bis:stueck?stueck[1]:s.end_date}}  // seit 1.9.270 das Stück des Balkens (data-von/-bis: Ziehen in „Personen“ und „Geräte“)
 
@@ -587,7 +600,8 @@ function karteHtml(s,d){const leute=personenAm(s,d),geraete=geraeteAm(s,d),titel
   if(istWochenende(d))return `<div class="${kl} schmal" data-klick="auftragKarte" data-id="${s.id}" tabindex="0" title="${esc([fmt(d)+': '+[...leute.map(e=>e.name),...geraete.map(r=>geraetName(r.id,r.name))].join(', '),titel].join('\n'))}"></div>`;
   const chips=[...leute.map(e=>{const k=konflikteAm(s,'employee_id',e.id,d);return chipHtml({art:'person',id:e.id,name:e.vorname||e.name,titel:[e.name,k.text].filter(Boolean).join('\n'),warn:k.warn,hint:k.hint,slot:s.id,tag:d})}),
     ...geraete.map(r=>{const g=geraetInfo(r.id),k=konflikteAm(s,'resource_id',r.id,d);return chipHtml({art:'geraet',id:r.id,name:g.kurzname||r.name,titel:[r.name,k.text].filter(Boolean).join('\n'),warn:k.warn,hint:k.hint,kran:g.kran,slot:s.id,tag:d})})];
-  return `<div class="${kl}" data-klick="auftragKarte" data-id="${s.id}" tabindex="0" title="${esc(titel)}">${chips.join('')}</div>`}
+  // seit 1.11.67: die Uhrzeit über den Chips
+  return `<div class="${kl}" data-klick="auftragKarte" data-id="${s.id}" tabindex="0" title="${esc(titel)}">${s.zeit_text?`<span class="a-uhrzeit" data-uhrzeit>${esc(s.zeit_text)}</span>`:''}${chips.join('')}</div>`}
 function auftragZeileHtml(z,dates){const slots=board.slots.filter(s=>s.order_id===z.order_id).sort((a,b)=>a.start_date.localeCompare(b.start_date)||a.id-b.id);
   const zellen=dates.map(d=>{const hier=slots.filter(s=>s.start_date<=d&&s.end_date>=d);return `<td class="a-tag${istWochenende(d)?' we':feiertagAm(d)?' ft':''}" data-date="${esc(d)}" data-auftrag="${z.order_id}">${hier.map(s=>karteHtml(s,d)).join('')}</td>`}).join('');
   return `<tr class="a-zeile" data-auftrag="${z.order_id}"><th scope="row" class="a-name"><a href="/projects/${z.project_id}?auftrag=${z.order_id}" title="${esc([z.project_name,z.order_number].filter(Boolean).join(' · '))}">${esc(z.project_name||z.order_number)}</a><span class="klein">${esc([z.project_number,z.customer_name].filter(Boolean).join(' · '))}</span><span class="klein">${esc([z.stunden,...z.zusatz].join(' · '))}</span></th>${zellen}</tr>`}
@@ -711,13 +725,15 @@ function zugNachZeigen(){const lz=letzterZug;if(!lz||view!=='auftraege'){zugLeis
   if(lz.raus){const tdAlt=document.querySelector(`#planner td.a-tag[data-date="${lz.tag}"] .a-einsatz[data-id="${z.slot}"]`)?.closest('td')||document.querySelector(`#planner td.a-tag[data-date="${lz.tag}"]`);
     if(!tdAlt){zugLeisteSchliessen();return}zugLeisteZeigen(tdAlt,`<b>${esc(z.name)}</b><span class="klein">${esc(lz.alle?'an allen Tagen herausgenommen':tagText(lz.tag)+' herausgenommen')}</span>${rueck}`);return}
   if(!anker){zugLeisteSchliessen();return}
-  if(z.art==='kolonne'){zugLeisteZeigen(anker,`<b>${esc(z.name)}</b><span class="klein">${esc(tagText(lz.tag))}</span>${rueck}`);return}
+  // seit 1.11.67 (K-3): „Die Kranvermietung gilt jetzt ganztägig …“
+  const hinw=a.hinweis?`<span class="klein" data-hinweis>${esc(a.hinweis)}</span>`:'';
+  if(z.art==='kolonne'){zugLeisteZeigen(anker,`<b>${esc(z.name)}</b><span class="klein">${esc(tagText(lz.tag))}</span>${hinw}${rueck}`);return}
   const tage=(a.tage||[]).slice().sort(),letzter=tage[tage.length-1]||lz.tag;
   const danach=s?einsatzTage(s).filter(d=>d>letzter&&!istWochenende(d)):[];
   const zustand=d=>z.art==='person'?personZustand(z.id,d)[1]:geraetZustand(z.id,d)[1];
   const nur=s&&tage.length===einsatzTage(s).length?'alle Tage':'nur '+tage.map(tagText).join(', ');
   const verl=danach.length&&!lz.verlaengert?`<button type="button" class="ds-knopf" data-klick="zugVerlaengern">bis ${esc(tagText(s.end_date))} verlängern</button>`:'';
-  zugLeisteZeigen(anker,`<b>${esc(z.name)} · ${esc(nur)}</b>${danach.map(d=>`<span class="klein">${esc(tagText(d)+': '+zustand(d))}</span>`).join('')}${verl}${rueck}`)}
+  zugLeisteZeigen(anker,`<b>${esc(z.name)} · ${esc(nur)}</b>${hinw}${danach.map(d=>`<span class="klein">${esc(tagText(d)+': '+zustand(d))}</span>`).join('')}${verl}${rueck}`)}
 async function zugVerlaengern(){const lz=letzterZug;if(!lz||!lz.antwort)return;const a=lz.antwort,z=lz.z,tage=(a.tage||[]).slice().sort();
   const body={[FELD[z.art]]:z.id,ab_tag:tage[tage.length-1]||lz.tag};
   return zugSenden(`/api/planning/slots/${a.slot_id}/verlaengern`,body,merkeZug({z,tag:lz.tag,verlaengert:true}))}
@@ -734,8 +750,8 @@ aktion('zugLeisteZu',()=>{letzterZug=null;zugLeisteSchliessen()});
    Zug und „Rückgängig“ (die Umkehrung aus der Antwort) -- bis zur nächsten Aktion: dem nächsten Klick außerhalb der Leiste, einer anderen Ansicht, einem anderen
    Zeitraum. In „Aufträge“ steht die Leiste am Chip (1.9.281). */
 let bandUmkehrung=null;
-function bandZeigen(text,umkehrung){const b=document.getElementById('zugBand');bandUmkehrung=umkehrung||null;
-  b.innerHTML=`<span class="zug-band-text">${esc(text)}</span>`+(bandUmkehrung?'<button type="button" class="ds-knopf" data-klick="bandZurueck">Rückgängig</button>':'');b.hidden=false}
+function bandZeigen(text,umkehrung,hinweis){const b=document.getElementById('zugBand');bandUmkehrung=umkehrung||null;
+  b.innerHTML=`<span class="zug-band-text">${esc(text)}${hinweis?`<span class="zug-band-hinweis" data-hinweis>${esc(hinweis)}</span>`:''}</span>`+(bandUmkehrung?'<button type="button" class="ds-knopf" data-klick="bandZurueck">Rückgängig</button>':'');b.hidden=false}
 function bandSchliessen(){const b=document.getElementById('zugBand');if(!b||b.hidden)return;b.hidden=true;b.innerHTML='';bandUmkehrung=null}
 async function bandZurueck(){const u=bandUmkehrung;if(!u)return;bandSchliessen();
   try{await speichern('tafel',()=>api(u.pfad,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(u.body)}));await loadBoard()}
@@ -770,9 +786,10 @@ async function openCreate(orderId=null,startDate=null,teamId,mehr={}){try{await 
   if(orderId&&!orders.some(x=>x.id===orderId)){await einsatzGesperrt(orderId);return}document.getElementById('einsatzHinweis').innerHTML='';
   const art=mehr.art||'baustelle',b=selectedBacklog(Number(orderId)),st=startDate||b?.suggested_start||iso(periodStart);
   einsatz={id:null,art,order_id:orderId||(art==='baustelle'&&orders.length?orders[0].id:null),customer_id:null,titel:'',team_id:art==='kranvermietung'?null:(teamId===undefined?(board.teams[0]?.id??null):teamId),
-    besetzung:mehr.employee_ids?mehr.employee_ids.map(id=>({employee_id:id,tage:null})):null,geraete:art==='kranvermietung'&&!mehr.kran_termin_id?kranVorauswahl(mehr.geraete):(mehr.geraete??null),start_date:st,end_date:mehr.bis||(startDate&&!b?st:(b?.suggested_end||addDays(st,4))),status:'vorlaeufig',notes:mehr.notes||'',planned_hours:null,travel:board.settings?.default_travel_hours_per_employee_day??0,bezug:'kunde',kran_termin_id:mehr.kran_termin_id??null,termin:mehr.termin||null};
+    besetzung:mehr.employee_ids?mehr.employee_ids.map(id=>({employee_id:id,tage:null})):null,geraete:art==='kranvermietung'&&!mehr.kran_termin_id?kranVorauswahl(mehr.geraete):(mehr.geraete??null),start_date:st,end_date:mehr.bis||(startDate&&!b?st:(b?.suggested_end||addDays(st,4))),status:'vorlaeufig',notes:mehr.notes||'',planned_hours:null,travel:board.settings?.default_travel_hours_per_employee_day??0,bezug:'kunde',kran_termin_id:mehr.kran_termin_id??null,termin:mehr.termin||null,
+    zeit_von:mehr.uhrzeit?mehr.uhrzeit[0]:null,zeit_bis:mehr.uhrzeit?mehr.uhrzeit[1]:null};  // seit 1.11.67: die Uhrzeit eines Termins (N3)
   geaendert=new Set();weiterePersonen=[];weitereGeraete=[];pruefung=null;if(art==='kranvermietung')await kundenLaden();dialogFuellen();einsatzDialog.showModal();pruefenJetzt()}
-function openEdit(id){const s=findSlot(id);if(!s)return;currentSlot=s;einsatz={id:s.id,art:s.art,order_id:s.order_id,customer_id:null,titel:'',team_id:s.team_id,besetzung:s.employees.map(e=>({employee_id:e.id,tage:e.tage??null})),geraete:s.resources.map(r=>({resource_id:r.id,tage:r.tage})),start_date:s.start_date,end_date:s.end_date,status:s.status,notes:s.notes||'',planned_hours:s.planned_hours,travel:s.travel_hours_per_employee_day,slot:s};geaendert=new Set();weiterePersonen=[];weitereGeraete=[];pruefung=null;dialogFuellen();einsatzDialog.showModal();pruefenJetzt()}
+function openEdit(id){const s=findSlot(id);if(!s)return;currentSlot=s;einsatz={id:s.id,art:s.art,order_id:s.order_id,customer_id:null,titel:'',team_id:s.team_id,besetzung:s.employees.map(e=>({employee_id:e.id,tage:e.tage??null})),geraete:s.resources.map(r=>({resource_id:r.id,tage:r.tage})),start_date:s.start_date,end_date:s.end_date,status:s.status,notes:s.notes||'',planned_hours:s.planned_hours,travel:s.travel_hours_per_employee_day,slot:s,zeit_von:s.zeit_von??null,zeit_bis:s.zeit_bis??null};geaendert=new Set();weiterePersonen=[];weitereGeraete=[];pruefung=null;dialogFuellen();einsatzDialog.showModal();pruefenJetzt()}
 async function kundenLaden(){if(kunden)return;try{await lesen('kunden',()=>api('/api/customers'),k=>{kunden=k})}catch(e){kunden=[];document.getElementById('edMeldung').textContent='Fehler: '+e.message}}
 function dialogFuellen(){const neu=einsatz.id==null,kran=einsatz.art==='kranvermietung',s=einsatz.slot;
   document.getElementById('edTitel').textContent=einsatz.termin?`Termin „${einsatz.termin.titel}“ als Kranvermietung`:neu?(kran?'Kranvermietung anlegen':'Einsatz planen'):'Einsatz bearbeiten';
@@ -792,7 +809,14 @@ function dialogFuellen(){const neu=einsatz.id==null,kran=einsatz.art==='kranverm
   {const st=document.getElementById('edStunden'),rest=einsatz.id==null||einsatz.planned_hours==null;st.value=einsatz.planned_hours==null?'':zahlText(einsatz.planned_hours,2);st.placeholder=rest?'Rest':'unverändert';st.title=rest?'leer = Reststunden des Auftrags':'leer = unverändert'}document.getElementById('edAnfahrt').value=zahlText(einsatz.travel??0,2);
   document.getElementById('edKolonneFeld').hidden=kran;document.getElementById('edKolonne').innerHTML=teamOptions(einsatz.team_id,{leer:'ohne Kolonne – Personen selbst wählen'});
   document.getElementById('edPersonenTitel').textContent=kran?'Bediener':'Besetzung dieses Einsatzes';document.getElementById('edNotiz').value=einsatz.notes;
+  document.getElementById('edZeitVon').value=einsatz.zeit_von||'';document.getElementById('edZeitBis').value=einsatz.zeit_bis||'';uhrzeitFeld();
   document.getElementById('edLoeschen').hidden=neu;document.getElementById('edMeldung').textContent='';einsatzKopf();zustandZeichnen()}
+// seit 1.11.67 (W1 Variante A, K-1): die Uhrzeit nur an einer Kranvermietung und nur an einem Tag -- über mehrere Tage gesperrt und leer (ganztägig);
+// aus einem Termin gesperrt mit seiner Uhrzeit (N3, der Server nimmt sie vom Termin)
+function uhrzeitFeld(){const kran=einsatz.art==='kranvermietung',ein=!!einsatz.start_date&&einsatz.start_date===einsatz.end_date,von=document.getElementById('edZeitVon'),bis=document.getElementById('edZeitBis');
+  document.getElementById('edUhrzeitFeld').hidden=!kran;von.disabled=bis.disabled=!!einsatz.termin||!ein;
+  if(!ein&&!einsatz.termin){von.value='';bis.value=''}
+  document.getElementById('edUhrzeitHinweis').textContent=einsatz.termin?(einsatz.zeit_von?'Uhrzeit vom Termin.':'Ganztägig wie der Termin.'):ein?'Leer = ganztägig.':'Eine Uhrzeit nur an einem Tag – über mehrere Tage gilt die Kranvermietung ganztägig.'}
 function einsatzKopf(){const s=einsatz.slot,o=orders.find(x=>x.id===einsatz.order_id),u=document.getElementById('edUnter');
   if(s)u.innerHTML=`<a href="/projects/${s.project_id}?auftrag=${s.order_id}">${esc(s.project_number+' · '+s.project_name)}</a> · ${esc(s.customer_name||'')}${s.art==='kranvermietung'?' · Kranvermietung':''}`;
   else if(o&&!(einsatz.art==='kranvermietung'&&einsatz.bezug==='kunde'))u.innerHTML=`<a href="/projects/${o.project_id}?auftrag=${o.id}">${esc(o.project_number+' · '+o.project_name)}</a> · ${esc(o.customer_name||'')}`;
@@ -801,10 +825,15 @@ function einsatzKopf(){const s=einsatz.slot,o=orders.find(x=>x.id===einsatz.orde
 function einsatzWerte(){const w={};const alle=einsatz.id==null;const neu=(k,v)=>{if(alle||geaendert.has(k))w[k]=v};
   if(alle){w.art=einsatz.art;if(einsatz.art==='kranvermietung'&&einsatz.bezug==='kunde'){w.order_id=null;w.customer_id=einsatz.customer_id;w.titel=einsatz.titel.trim()||null}else w.order_id=einsatz.order_id;if(einsatz.kran_termin_id)w.kran_termin_id=einsatz.kran_termin_id}
   if(einsatz.art!=='kranvermietung')neu('team_id',einsatz.team_id);if(einsatz.besetzung!=null)neu('besetzung',einsatz.besetzung);if(einsatz.geraete!=null)neu('geraete',einsatz.geraete);
+  if(einsatz.art==='kranvermietung'&&(alle||geaendert.has('zeit_von'))){w.zeit_von=einsatz.zeit_von;w.zeit_bis=einsatz.zeit_bis}  // seit 1.11.67: immer zusammen
   neu('start_date',einsatz.start_date);neu('end_date',einsatz.end_date);neu('status',einsatz.status);neu('notes',einsatz.notes.trim()||null);if(einsatz.planned_hours!=null||alle)neu('planned_hours',einsatz.planned_hours);neu('travel_hours_per_employee_day',einsatz.travel??0);return w}
 // liest die Felder (auch wenn jemand einen Wert setzt, ohne ein Ereignis auszulösen) -- false, wenn eine Zahl nicht gelesen werden kann
 function felderLesen(){const k=document.getElementById('edKolonne').value,team=k===''?null:Number(k);if(einsatz.art!=='kranvermietung'&&team!==einsatz.team_id){einsatz.team_id=team;geaendert.add('team_id');if(team!=null){if(!geaendert.has('besetzung'))einsatz.besetzung=null;if(!geaendert.has('geraete'))einsatz.geraete=null}}
   const feld=(id,key,wert)=>{if(wert!==einsatz[key]){einsatz[key]=wert;geaendert.add(key);if(key==='start_date'||key==='end_date')tageImZeitraum()}};feld('edVon','start_date',document.getElementById('edVon').value);feld('edBis','end_date',document.getElementById('edBis').value);
+  // seit 1.11.67: die Uhrzeit -- über mehrere Tage leer (ganztägig), aus einem Termin unverändert
+  if(einsatz.art==='kranvermietung'&&!einsatz.termin){const ein=!!einsatz.start_date&&einsatz.start_date===einsatz.end_date,v=ein&&document.getElementById('edZeitVon').value||null,b=ein&&document.getElementById('edZeitBis').value||null;
+    if(v!==einsatz.zeit_von||b!==einsatz.zeit_bis){einsatz.zeit_von=v;einsatz.zeit_bis=b;geaendert.add('zeit_von')}}
+  uhrzeitFeld();
   feld('edNotiz','notes',document.getElementById('edNotiz').value);if(einsatz.id==null){const a=document.getElementById('edAuftrag').value;einsatz.order_id=a?Number(a):null;einsatz.bezug=document.getElementById('edBezug').value;const c=document.getElementById('edKunde').value;einsatz.customer_id=c?Number(c):null;einsatz.titel=document.getElementById('edTitel2').value}
   try{const st=zahlFeld('edStunden',{leer:null});if(String(st)!==String(einsatz.planned_hours)){einsatz.planned_hours=st;geaendert.add('planned_hours')}const an=zahlFeld('edAnfahrt',{leer:0});if(String(an)!==String(einsatz.travel)){einsatz.travel=an;geaendert.add('travel_hours_per_employee_day')}}catch(e){document.getElementById('edMeldung').textContent='Fehler: '+e.message;return false}return true}
 function pruefen(){clearTimeout(pruefenZeit);pruefenZeit=setTimeout(pruefenJetzt,200)}
@@ -815,10 +844,10 @@ async function pruefenJetzt(){if(!einsatz||!felderLesen())return;einsatzKopf();c
   try{await speichern('pruefen',()=>api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:body}),{anwenden:p=>{pruefung=p;einsatz.besetzung=p.personen.filter(x=>x.gewaehlt).map(x=>({employee_id:x.id,tage:x.tage??null}));einsatz.geraete=p.geraete.filter(x=>x.gewaehlt).map(x=>({resource_id:x.id,tage:x.tage}));pruefungFuer=pruefStand();document.getElementById('edMeldung').textContent=p.leer?'Der Einsatz hat dann niemanden mehr – beim Speichern: löschen oder behalten.':'';zustandZeichnen()}})}
   catch(e){pruefung=null;pruefungFuer=null;zustandZeichnen();document.getElementById('edMeldung').textContent='Fehler: '+e.message}}
 // wie der Server (1.9.143): Warnungen fragen beim Anlegen und wenn sich Kolonne, Zeitraum, Besetzung oder Geräte ändern -- nur die Notiz oder der Status nicht
-function einsatzFragt(){return einsatz.id==null||['team_id','start_date','end_date','besetzung','geraete'].some(k=>geaendert.has(k))}
+function einsatzFragt(){return einsatz.id==null||['team_id','start_date','end_date','besetzung','geraete','zeit_von'].some(k=>geaendert.has(k))}  // Uhrzeit seit 1.11.67
 function pruefStand(){return JSON.stringify({...terminWerte(einsatzWerte()),weitere_personen:weiterePersonen,weitere_geraete:weitereGeraete})}
 // seit 1.9.251: aus einem Termin am Gerät schickt der Dialog nur, was die Übernahme nimmt (Gerät und Zeitraum kommen vom Termin, Regel 22)
-function terminWerte(w){if(!einsatz.termin)return w;const {art,start_date,end_date,geraete,kran_termin_id,team_id,...rest}=w;return rest}
+function terminWerte(w){if(!einsatz.termin)return w;const {art,start_date,end_date,geraete,kran_termin_id,team_id,zeit_von,zeit_bis,...rest}=w;return rest}  // seit 1.11.67 auch die Uhrzeit vom Termin
 const ZUSTAND_KLASSE={doppelt:'z-warn',abwesend:'z-warn',pruefung:'z-warn',antrag:'z-hinweis',belegt:'z-leise',frei:'z-leise'};
 // seit 1.9.264 (Stufe 6, R5a, Punkt 5): je gewählter Person ihre Tage wie bei den Geräten („alle Tage“ oder „nur …“, Knöpfe je Tag)
 function personZeile(p){return `<div class="wahl-gruppe"><label class="wahl"><input type="checkbox" data-aenderung="personWahl" data-id="${p.id}" ${p.gewaehlt?'checked':''}><span class="wahl-name">${esc(p.name)}</span><span class="wahl-zustand ${ZUSTAND_KLASSE[p.zustand]||'z-leise'}">${p.zustand==='doppelt'||p.zustand==='abwesend'?WARNZEICHEN:''}${p.zustand==='antrag'?'<span class="hinweis-punkt" aria-hidden="true"></span>':''}${esc(p.text)}</span>${p.gewaehlt?`<button type="button" class="link-knopf" data-klick="personTage" data-id="${p.id}" aria-expanded="false">${esc(p.tage_text||'alle Tage')}</button>`:''}</label><div class="tage-wahl" data-tage-person="${p.id}" hidden></div></div>`}
@@ -876,7 +905,7 @@ function terminZeigen(id){const t=(board.geraete_termine||[]).find(x=>x.id===id)
     :'Direkt in Outlook eingetragen – belegt das Gerät an diesen Tagen. Als Kranvermietung übernehmen lässt sich nur ein Termin am Kran.';  // seit 1.11.65 (K-5)
   document.getElementById('tdUebernehmen').hidden=!t.uebernehmbar;terminDialog.showModal()}
 function terminUebernehmen(){const t=terminOffen;if(!t||!t.uebernehmbar)return;terminDialog.close();
-  return openCreate(null,t.von,null,{art:'kranvermietung',kran_termin_id:t.id,termin:{titel:t.titel},geraete:[{resource_id:t.resource_id,tage:null}],bis:t.bis,notes:t.privat?'':t.titel})}
+  return openCreate(null,t.von,null,{art:'kranvermietung',kran_termin_id:t.id,termin:{titel:t.titel},geraete:[{resource_id:t.resource_id,tage:null}],bis:t.bis,notes:t.privat?'':t.titel,uhrzeit:t.uhrzeit})}
 
 /* --- Bedienen (seit 1.9.249, Stufe 6, R4, Punkt 2): Klick öffnet, Ziehen verschiebt (Maus und Finger, Pointer Events), Klick in eine freie Zelle
    plant für diese Zeile und diesen Tag. Ziehen in eine Zeile der Kolonnen setzt die Kolonne (ihre Mitglieder und Geräte), in „Ohne Kolonne“ keine (die
@@ -894,7 +923,7 @@ async function verschieben(id,ziel,startIdx){const s=findSlot(id);if(!s)return;c
   if('team_id' in body&&body.team_id===s.team_id)delete body.team_id;if(auf===s.start_date&&!('team_id' in body))return;
   // seit 1.9.282 über zugSenden() (Warnungen fragen zurück, seit 1.9.143), danach die Leiste mit „Rückgängig“
   const vorher=fmtSpanne(s.start_date,s.end_date),kolonne='team_id' in body?(body.team_id==null?'ohne Kolonne':((board.teams.find(t=>t.id===body.team_id)||{}).name||'')):'';
-  return zugSenden(`/api/planning/slots/${s.id}/verschieben`,body,a=>bandZeigen(`${s.project_name}: ${vorher} → ${fmtSpanne(a.start_date||s.start_date,a.end_date||s.end_date)}${kolonne?' · '+kolonne:''}`,a.umkehrung))}
+  return zugSenden(`/api/planning/slots/${s.id}/verschieben`,body,a=>bandZeigen(`${s.project_name}: ${vorher} → ${fmtSpanne(a.start_date||s.start_date,a.end_date||s.end_date)}${kolonne?' · '+kolonne:''}`,a.umkehrung,a.hinweis))}
 // seit 1.9.270: zieht der Balken nur diese Person bzw. dieses Gerät? In „Personen“ und „Geräte“ ja, in „Kolonnen“ nie (auch nicht in den Gerätezeilen)
 function nurDieseZeile(spur){return (view==='employees'&&spur.dataset.zeile==='person')||(view==='resources'&&spur.dataset.zeile==='geraet')}
 function geraetTageIn(s,rid){const r=s.resources.find(x=>x.id===rid);return !r?[]:r.tage?r.tage.slice():einsatzTage(s)}
@@ -911,7 +940,7 @@ async function umsetzenZiehen(war,ziel,startIdx){const s=findSlot(war.id);if(!s|
   const text=a=>{const zt=a.ziel_tage||[],neu=zt.length?fmtSpanne(zt[0],zt[zt.length-1]):spanne;
     return auf!==war.wer?`${s.project_name} ${spanne}${neu!==spanne?' → '+neu:''}: ${name} → ${war.zeile==='person'?personName(auf):geraetName(auf)}`
       :`${name} · ${s.project_name}: ${spanne} → ${neu}`};
-  return zugSenden(`/api/planning/slots/${s.id}/umsetzen`,body,a=>bandZeigen(text(a),a.umkehrung))}
+  return zugSenden(`/api/planning/slots/${s.id}/umsetzen`,body,a=>bandZeigen(text(a),a.umkehrung,a.hinweis))}
 function zugEnde(){if(!zug)return;zug.b.classList.remove('zieht');zug.b.style.transform='';document.querySelectorAll('#planner .track.ziel').forEach(x=>x.classList.remove('ziel'));zug=null}
 // die Spur unter dem Punkt -- sie füllt ihre Zeile (min-height statt height: eine Zeile mit drei Textzeilen ist höher als ihre Balken)
 function spurAnPunkt(x,y){const el=document.elementFromPoint(x,y);return el?el.closest('#planner .track[data-zeile]'):null}
@@ -983,7 +1012,7 @@ document.getElementById('neuerEinsatz').addEventListener('click',()=>openCreate(
 document.getElementById('menueAbwesenheit').addEventListener('click',()=>openAbsences());
 document.getElementById('menueKran').addEventListener('click',()=>openCreate(null,null,null,{art:'kranvermietung'}));
 // der Dialog prüft bei jeder Änderung (Server, schreibt nichts)
-['edAuftrag','edBezug','edKunde','edKolonne','edVon','edBis'].forEach(id=>document.getElementById(id).addEventListener('change',()=>{if(id==='edBezug'||id==='edKunde'){felderLesen();dialogFuellen()}pruefen()}));
+['edAuftrag','edBezug','edKunde','edKolonne','edVon','edBis','edZeitVon','edZeitBis'].forEach(id=>document.getElementById(id).addEventListener('change',()=>{if(id==='edBezug'||id==='edKunde'){felderLesen();dialogFuellen()}pruefen()}));
 ['edStunden','edAnfahrt','edNotiz','edTitel2'].forEach(id=>document.getElementById(id).addEventListener('change',()=>pruefen()));
 document.querySelectorAll('#edStatus button').forEach(b=>b.addEventListener('click',()=>{einsatz.status=b.dataset.status;geaendert.add('status');document.querySelectorAll('#edStatus button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))}));
 document.querySelectorAll('#edArt button').forEach(b=>b.addEventListener('click',async()=>{if(einsatz.id!=null||einsatz.art===b.dataset.art)return;felderLesen();einsatz.art=b.dataset.art;einsatz.team_id=b.dataset.art==='kranvermietung'?null:(board.teams[0]?.id??null);einsatz.besetzung=b.dataset.art==='kranvermietung'?[]:null;

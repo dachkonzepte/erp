@@ -3096,3 +3096,141 @@ Ordner, beide rot wie oben.
   ist.
 - Einige Sätze der Schemaprüfung erreicht die Oberfläche nicht (Steuersatz als Auswahl, „Erfasst von“, Sichtbarkeitsgrenze, Mitarbeitergruppe); sie laufen
   über denselben Baustein, der AST-Test hält ihren Schlusspunkt fest.
+
+## Kranvermietung mit Uhrzeit, „Mit Vorbehalt“ im Kran-Kalender (1.11.67, W1 Variante A)
+
+Auftrag vom 03.12.2026: „Danach W1 Variante A (Uhrzeit nur an der Kranvermietung, nur an einem Tag; mit N2 und N3 aus dem Befund) mit K-1 bis K-3, K-7 wie
+am 30.11. entschieden.“ Grundlage: Befund Kran-Kalender (W1.2, W1.3 A, N2, N3) und die Entscheidungen K-1, K-2, K-3, K-7 vom 30.11.2026 (oben).
+
+### Befund vor 1.11.67 (Stand nach 1.11.66, nur gelesen)
+
+- **Ein Einsatz kennt nur Tage** (`PlanningSlot.start_date/end_date`, je Person und Gerät die Tage). Uhrzeiten gibt es nur am Kalendertermin
+  (`CalendarEvent.start_at/end_at`, naive Berliner Zeit, `all_day`).
+- **Warnungen** (`_conflicts()`): Person und Gerät doppelt je gemeinsamem Tag; Abwesenheit, Feiertag, Freistellung, Antrag je Tag der Person.
+- **Termine am Kran** (`termine_der_geraete()` -> `_termine_am_einsatz()`): jeder Termin an einem Arbeitstag des Geräts zählt als ganzer Tag (Festlegung
+  1.9.161 Nr. 3). **N2 bestätigt:** dort `zeile.start_at.date() <= t <= zeile.end_at.date()` -- ein Termin mit Uhrzeit bis 00:00 des Folgetags zählt auch den
+  Folgetag; die Tafel (`geraete_termine()`) und der Dialog nehmen `termin_tage()` und zählen ihn richtig.
+- **Kran-Kalender** (`app/kran_kalender.py`): je Gerät und Folge von Tagen ein ganztägiger Termin; der Schlüssel im Abgleich ist (Gerät, erster Tag,
+  letzter Tag), die Zeiten werden aus dem Schlüssel gebaut. showAs setzt das ERP nirgends (`_event_payload()`), Outlook nimmt dann „Gebucht“.
+- **N3 bestätigt:** `_kran_termin_werte()` übernimmt aus einem Outlook-Termin nur die Tage (`termin_tage()`); der Abgleich macht ihn danach ganztägig.
+- **Tag-Aktionen** (`app/tag_aktionen.py`): Verschieben bildet die Tage ab (Arbeitstage), Verlängern und Tag setzen („dazu“, „verlängert“) erweitern den
+  Zeitraum über `_update_slot()`; Umsetzen innerhalb desselben Einsatzes erweitert erst und nimmt dann heraus -- zwischen den beiden Schritten hat der Einsatz
+  zwei Tage. Rückgängig stellt Tage wieder her (Schritte weg, dazu, loeschen, zurueck).
+- **Anzeige:** Balken der Tafel („Vermietung · Bediener“, in „Personen“ der Kran mit „Vermietung“), title mit Zeitraum, Karte der Ansicht „Aufträge“ (Chips
+  je Tag, title), „Heute“ der Monteurin (Augenbraue „Heutiger Einsatz · <von–bis>“), Dialog (Von, Bis als Datum).
+- **Unberührt** (W1.2): Kapazität (eine Kranvermietung hat keine Soll-Stunden), Zeiterfassung, Rechnung, Kundenportal (nur Baustellen), AV-Zeitraum, Phase.
+
+### Umsetzung 1.11.67
+
+- **Modell und Migration `a2c6e8f1d4b7`:** `planning_slots.zeit_von`, `zeit_bis` (Uhrzeit, leer erlaubt -- ohne server_default, beide leer = ganztägig wie bisher),
+  `calendar_events.show_as` (String 20, leer = das ERP sendet kein showAs). Rückweg: die drei Spalten fallen weg (unter SQLite `ALTER TABLE … DROP COLUMN`).
+- **Regel an einer Stelle** (`app/kran_uhrzeit.py`): beide oder keiner, Stunde und Minute, „bis“ nach „von“, nur an einer Kranvermietung, nur an einem Tag --
+  die Sätze nehmen Schema (`PlanningSlotCreate`, `PlanningSlotUpdate`: im Teil-Update nur zusammen) und Server (`_create_slot()`, `_update_slot()`) gleich.
+  `_update_slot()` prüft die Regel nach jeder Änderung außer in einer Tag-Aktion (`_offen`): dort entscheidet am Ende `app/tag_aktionen.py::_uhrzeit_folgen()`.
+- **Warnungen (K-2):** `_conflicts()` überspringt ein Paar, wenn beide eine Uhrzeit haben und sich nicht überschneiden (`getrennt()`; endet der eine, wenn der
+  andere beginnt, ist das keine Überschneidung). Alles Ganztägige bleibt der ganze Tag. Im Dialog steht so ein Einsatz als „belegt“ mit seiner Uhrzeit
+  (`_personen_zustand()`, `_geraete_zustand()`).
+- **Termine am Kran:** `_termine_am_einsatz()` nimmt die Tage eines Termins aus `termin_tage()` (N2) und lässt einen Termin mit Uhrzeit gegen eine Kranvermietung
+  mit Uhrzeit nur bei Überschneidung zählen (`termin_trifft()`, nach Datum und Uhrzeit); der Dialog ebenso („Termin … 08:00–10:00“, belegt).
+- **Tag-Aktionen (K-3):** Tag setzen, Umsetzen, Verlängern, Verschieben und Rückgängig rufen am Ende `_uhrzeit_folgen()`: hat ein berührter Einsatz danach mehr
+  als einen Tag und eine Uhrzeit, fällt sie weg -- `hinweis` „Die Kranvermietung gilt jetzt ganztägig – die Uhrzeit 08:00–12:00 ist entfallen.“ in der Antwort
+  (auch beim Prüfen), in der Umkehrung zuletzt der Schritt `uhrzeit` mit der alten Uhrzeit. `rueckgaengig()` setzt sie nur, wo sie gilt (sonst 422).
+  `einsatz_stand()` nimmt die Uhrzeit auf, nur wenn sie gesetzt ist (der Stand eines Einsatzes ohne Uhrzeit bleibt gleich).
+- **Kran-Kalender (K-7):** `_inhalt()` gibt Beginn und Ende (mit Uhrzeit nur, wenn der Einsatz genau diesen Tag hat; sonst ganztägig wie bisher) und `show_as`
+  aus `ANZEIGEN_ALS` (vorläufig -> tentative, fest -> busy); `abgleichen()` nimmt sie aus dem Inhalt statt aus dem Schlüssel. `_event_payload()` sendet
+  `showAs`, wenn gesetzt -- nur Termine der Plantafel tragen es. Den Bestand zieht der nächste Abgleich des Kran-Postfachs nach (`nachziehen()`: Einsätze, die
+  heute oder später enden).
+- **Übernehmen (N3):** `_kran_termin_werte()` gibt `zeit_von`/`zeit_bis` aus `termin_uhrzeit()` mit (Termin an einem Tag; Ende um 00:00 des Folgetags -> 23:59;
+  über mehrere Tage oder ganztägig keine). `geraete_termine()` nennt dieselbe Uhrzeit (`uhrzeit`), der Dialog zeigt sie gesperrt.
+- **Anzeige:** `slot_to_dict()` mit `zeit_von`, `zeit_bis`, `zeit_text`; Balken „Vermietung 08:00–12:00“ (in „Personen“ leise), title mit der Uhrzeit, Karte der
+  Ansicht „Aufträge“ mit der Uhrzeit über den Chips, „Heute“ der Monteurin hinter dem Zeitraum (`einsatz_details()["uhrzeit"]`); die Leiste nach einem Zug nennt
+  den Hinweis (`bandZeigen(…, hinweis)`, `zugNachZeigen()`).
+- **Dialog:** unter Von und Bis „Uhrzeit von“ und „bis“ (`type="time"`), nur bei einer Kranvermietung; frei nur, wenn Von = Bis; über mehrere Tage gesperrt und
+  leer mit Hinweis; aus einem Termin gesperrt mit dessen Uhrzeit. Gesendet immer beide zusammen (`einsatzWerte()`), eine andere Uhrzeit fragt die Warnungen wie
+  ein anderer Zeitraum (`einsatzFragt()`), aus einem Termin nimmt der Server sie vom Termin (`terminWerte()`).
+
+### Festlegungen 1.11.67 (Bitte bestätigen)
+
+1. Eine Uhrzeit (von, bis) gibt es nur an einer Kranvermietung mit genau einem Tag: beide oder keine, Stunde und Minute, „bis“ nach „von“, leer = ganztägig --
+   sonst 422 mit Satz (Schema und Server gleich).
+2. Bekommt eine Kranvermietung mit Uhrzeit im Dialog (PUT, Prüfen) einen zweiten Tag, ohne dass die Uhrzeit geleert wird: 422. Der Dialog leert und sperrt die
+   Felder selbst, sobald Von und Bis verschieden sind. Ein anderer einzelner Tag behält die Uhrzeit.
+3. K-2: zwei Einsätze mit Uhrzeit (am selben Kran oder mit demselben Bediener) warnen nur, wenn sich die Zeiten überschneiden; 08:00–12:00 und 12:00–16:00
+   überschneiden sich nicht. Gegen alles Ganztägige (Baustelle, Kranvermietung ohne Uhrzeit, Abwesenheit) zählt der ganze Tag.
+4. Im Dialog steht ein anderer Einsatz ohne Überschneidung als „belegt“ (grau) mit seiner Uhrzeit, nicht als „doppelt“.
+5. Ein Termin am Kran mit Uhrzeit zählt gegen eine Kranvermietung mit Uhrzeit nur bei Überschneidung (nach Datum und Uhrzeit, auch über Mitternacht); ein
+   ganztägiger Termin oder ein ganztägiger Einsatz den ganzen Tag.
+6. N2: ein Termin, der um 00:00 des Folgetags endet, belegt den Folgetag nicht -- beim Speichern wie auf der Tafel.
+7. K-3: Tag setzen (dazu, verlängert), Umsetzen auf einen zweiten Tag und Verlängern machen eine Kranvermietung mit Uhrzeit ganztägig, mit Hinweis in der
+   Antwort und in der Leiste (auch beim Prüfen); „Rückgängig“ stellt die Uhrzeit wieder her (Schritt `uhrzeit`, zuletzt, nur an einem Tag -- sonst 422).
+8. Verschieben und ein Umsetzen, nach dem der Einsatz wieder genau einen Tag hat, behalten die Uhrzeit.
+9. K-7: jeder Termin der Plantafel im Kalender eines Geräts trägt showAs -- vorläufig „Mit Vorbehalt“ (tentative), fest „Gebucht“ (busy), Baustelle wie
+   Kranvermietung. Bestehende Termine bekommen es beim nächsten Speichern des Einsatzes oder beim nächsten Abgleich des Kran-Postfachs (Einsätze ab heute).
+10. Der Termin im Kran-Kalender hat die Uhrzeit der Kranvermietung; wird sie ganztägig, wird der Termin es auch. Plantafel führend gilt auch für Uhrzeit und
+    showAs (in Outlook geändert -> der nächste Abgleich überschreibt).
+11. N3: „Als Kranvermietung übernehmen“ übernimmt die Uhrzeit eines Termins an einem Tag; endet er um 00:00 des Folgetags, bis 23:59; ein ganztägiger oder
+    mehrtägiger Termin ergibt eine ganztägige Kranvermietung an seinen Tagen. Der Dialog zeigt die Uhrzeit gesperrt.
+12. Anzeige: Balken „Vermietung 08:00–12:00“ (in „Personen“ leise hinter dem Kran), title mit der Uhrzeit, Karte in „Aufträge“ mit der Uhrzeit über den Chips,
+    „Heute“ hinter dem Zeitraum; hat die Monteurin an dem Tag mehrere Kranvermietungen desselben Auftrags mit Uhrzeit, mit Komma; ist eine davon ganztägig,
+    keine Uhrzeit.
+13. Unberührt: Kapazität, Zeiterfassung, Rechnung, Kundenportal, Zeitraum der Arbeitsvorbereitung -- eine Kranvermietung mit Uhrzeit zählt dort wie ein Tag.
+14. In der Änderungshistorie heißen die neuen Felder „Uhrzeit von“, „Uhrzeit bis“ und „Anzeigen als (Outlook)“, die Werte „Mit Vorbehalt“ (tentative) und
+    „Gebucht“ (busy) -- wie Outlook sie nennt.
+
+### Tests und Prüfung 1.11.67
+
+- Neu `tests/test_v856_kran_uhrzeit.py` (28 Tests): Anlegen mit Uhrzeit; abgelehnt (nur „von“, „bis“ vor oder gleich „von“, Sekunden, zwei Tage, Baustelle) mit
+  den Sätzen; Baustelle ohne Uhrzeit; Ändern (anderer Tag behält, zweiter Tag ohne Leeren 422, geleert ganztägig, nur ein Teil 422); die Hilfen von
+  `app/kran_uhrzeit.py`; K-2 ohne und mit Überschneidung (Kran und Bediener), gegen Ganztägiges der ganze Tag; Zustand im Dialog („belegt“ mit Uhrzeit);
+  N2 (Termin bis 00:00); Termin mit Uhrzeit nach Überschneidung; K-3 Tag dazu mit Hinweis und Rückgängig, Rückgängig mit Uhrzeit nur an einem Tag;
+  Verschieben behält; Umsetzen (auf zwei Tage mit Hinweis, zurück auf einen behält); Kran-Kalender mit Uhrzeit und showAs (vorläufig, fest), Baustelle mit
+  showAs; Übernehmen mit Uhrzeit (N3); der Abgleich überschreibt eine Änderung in Outlook; „Heute“; in node der Dialog (beide Werte zusammen) sowie Balken und
+  title; Migration `a2c6e8f1d4b7` auf einem Bestand hin und zurück (SQLite, PostgreSQL).
+- Neu `scripts/klicktest_kran_uhrzeit.py` (20 Prüfungen, Bilder hell und dunkel): Dialog an einem Tag, nur „von“, zwei Tage gesperrt; K-3 mit Rückfrage „Gerät
+  doppelt“ (Testdaten: der Kran am 13.11. in „Am Wasserturm 4“) und „Trotzdem planen“, Leiste mit Hinweis, Rückgängig; K-2 „belegt“ ohne Warnung, gespeichert
+  ohne Rückfrage; Balken und title; Karte in „Aufträge“ (KW 45, die Kranvermietung von heute); N3; Bearbeiten dunkel; „Heute“ der Monteurin. Der Test ändert
+  Felder über `_aendern()`: die Seite prüft 200 ms nach „change“, gewartet wird auf die neue Anfrage, nicht nur auf Ruhe.
+- **Angepasste Erwartungen:**
+  - `tests/test_v641_kran_kalender.py::test_termin_aus_outlook_als_kranvermietung_uebernehmen`: alt (seit 1.9.241) ein Termin 08:00–12:00 ergibt eine ganztägige
+    Kranvermietung, Outlook danach ganztägig 04.–05.11.; neu (N3) die Kranvermietung 08:00–12:00 am 04.11., Outlook mit Uhrzeit (isAllDay false, 04.11.).
+  - `tests/test_v642_heute_einsatz.py::test_karte_mit_besetzung_geraeten_notiz_baustelle`: `angaben` alt ohne, neu mit dem Schlüssel `uhrzeit` (hier `None`).
+  - `tests/test_v663_leerer_tag.py::test_dialog_und_ziehen_nehmen_die_rueckfrage` und `tests/test_v689_leiste_zeitraum_und_stammdaten.py::test_kein_ab_mehr_in_der_leiste`:
+    der wörtlich gesuchte Seitentext alt `bandZeigen(text(a),a.umkehrung)`, neu `bandZeigen(text(a),a.umkehrung,a.hinweis)` -- nur der Aufbau, gleiche Prüfung.
+  - `tests/test_v660_besetzung_je_tag.py::test_dialog_schickt_die_besetzung_mit_den_tagen` und `tests/test_v854_kran_beim_aendern.py::test_neuer_dialog_beginnt_ohne_kunden`:
+    im node-Lauf zusätzlich die Funktion `uhrzeitFeld()` (`felderLesen()` und `dialogFuellen()` rufen sie) -- nur der Aufbau.
+- Vor dem Commit: der erste volle Lauf in der Arbeitskopie war rot -- 5 von 13 176: die Wächter der Historie (`test_v436` zweimal, `test_v438`) kannten die
+  neuen Felder und die Werte von showAs nicht (Festlegung 14 nachgezogen), `test_v568::test_seite_schickt_leer_als_null_und_beim_bearbeiten_nichts` brauchte
+  im node-Lauf `uhrzeitFeld()` (Aufbau, wie v660), `test_v339::test_klicktests_mit_monteur_auf_mobil_halten_die_uhr_fest` erkennt nur eine wörtliche Uhr
+  (`uhr="2026-11-03 10:00"` statt `uhr=f"{HEUTE} 10:00"`). Kein Commit auf dem roten Stand.
+- **Angepasster Aufbau:** die Graph-Attrappe (`tests/test_v297_outlook_calendar_sync.py::_fields_from_payload()`) hält `showAs`, wenn es mitkommt (wie Graph);
+  ohne `showAs` bleibt der bisherige Wert. `tests/test_v364_feste_werte_spaltenlaenge.py` kennt `calendar_events.show_as` (Werte aus `ANZEIGEN_ALS`).
+
+### Gegenproben 1.11.67
+
+Je Festlegung `gegenprobe_11167.py` (außerhalb des Repos): Stelle mit Marker `GEGENPROBE` ausgehebelt, `test_v856` (und wo genannt `test_v641` und der Klicktest)
+laufen lassen, Datei danach byte-gleich zurück (SHA-256 geprüft), am Ende kein Marker unter `app/`.
+
+| Nr. | Festlegung | ausgehebelt | Ergebnis |
+|---|---|---|---|
+| 1a | 1 | Uhrzeit auch über mehrere Tage | rot: 3 in v856 (Anlegen, Ändern, Rückgängig) |
+| 1b | 1 | Uhrzeit auch an einer Baustelle | rot: `test_baustelle_ohne_uhrzeit` |
+| 1c | 1 | „bis“ vor „von“ erlaubt | rot: 2 Fälle von `test_anlegen_abgelehnt` |
+| 2 | 2 | Ändern auf zwei Tage ohne Prüfung der Uhrzeit | rot: `test_aendern` |
+| 3 | 3 | zwei mit Uhrzeit warnen immer | rot: 3 in v856 (K-2, Dialog, „Heute“) |
+| 4 | 4 | Dialog: Person ohne Überschneidung „doppelt“ | rot: `test_zustand_im_dialog`; Klicktest 20/20 (er prüft das Gerät, siehe 4b) |
+| 4b | 4 | Dialog: Gerät ohne Überschneidung „doppelt“ | rot: 2 in v856, Klicktest 19/20 |
+| 5 | 5 | ein Termin mit Uhrzeit zählt immer als ganzer Tag | rot: `test_termin_mit_uhrzeit_nach_ueberschneidung` |
+| 6 | 6 | N2: Termin bis 00:00 zählt den Folgetag (wie bis 1.11.66) | rot: `test_termin_bis_mitternacht_zaehlt_den_folgetag_nicht` |
+| 7a | 7 | ein zweiter Tag lässt die Uhrzeit stehen | rot: 2 in v856, Klicktest 18/20 |
+| 7b | 7 | Rückgängig ohne die Uhrzeit | rot: `test_tag_dazu_macht_ganztaegig_rueckgaengig_stellt_her`, Klicktest 15/20 |
+| 8 | 8 | Verschieben und Umsetzen auf einen Tag leeren die Uhrzeit | rot: 3 in v856 |
+| 9a | 9 | kein showAs am Termin | rot: 3 in v856 |
+| 9b | 9 | showAs nicht an Graph | rot: 3 in v856 |
+| 10 | 10 | Kran-Kalender ganztägig trotz Uhrzeit | rot: 3 in v856, `test_v641::test_termin_aus_outlook_als_kranvermietung_uebernehmen` |
+| 11 | 11 | N3: Übernehmen ohne Uhrzeit (wie bis 1.11.66) | rot: `test_uebernehmen_mit_uhrzeit`, v641 wie bei 10, Klicktest 19/20 |
+| 12a | 12 | Balken ohne Uhrzeit | rot: `test_balken_und_title_mit_uhrzeit`, Klicktest 19/20 |
+| 12b | 12 | „Heute“ ohne Uhrzeit | rot: `test_heute_nennt_die_uhrzeit`, Klicktest 19/20 |
+| 12c | 1, 12 | der Dialog sendet nur „von“ | rot: `test_dialog_sendet_die_uhrzeit_zusammen`, Klicktest (Meldung, nicht gespeichert) |
+| 12d | 2 | der Dialog sperrt die Uhrzeit über mehrere Tage nicht | rot: Klicktest 19/20 |
+| 14 | 14 | -- | ohne die Namen war der erste volle Lauf rot (`test_v436` zweimal, `test_v438`, siehe Tests) -- die Gegenprobe ist dieser Lauf |
+| 13 | 13 | -- | keine Gegenprobe möglich: Festlegung über das, was unverändert bleibt; die Suite (Kapazität, Zeiten, Rechnung, Portal, AV) läuft unverändert grün |

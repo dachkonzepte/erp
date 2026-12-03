@@ -4,6 +4,22 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.67 – Plantafel: Kranvermietung mit Uhrzeit, „Mit Vorbehalt“ im Kran-Kalender
+
+Eine Kranvermietung an einem Tag kann jetzt eine Uhrzeit von–bis haben (W1 Variante A, Entscheidungen des Betriebs K-1 bis K-3 und K-7 vom 30.11.2026).
+Der Dialog zeigt unter Von und Bis „Uhrzeit von“ und „bis“, frei nur, wenn Von und Bis derselbe Tag sind; leer heißt ganztägig wie bisher. Über mehrere Tage
+gibt es keine Uhrzeit -- der Server lehnt sie ab, der Dialog leert und sperrt die Felder selbst. Zwei Kranvermietungen mit Uhrzeit am selben Kran oder mit
+demselben Bediener warnen nur noch, wenn sich die Zeiten überschneiden (08:00–12:00 und 12:00–16:00 nicht); gegen alles Ganztägige, auch eine Baustelle am
+Nachmittag, zählt weiter der ganze Tag (K-2). Ebenso ein Termin am Kran aus Outlook: mit Uhrzeit zählt er gegen eine Kranvermietung mit Uhrzeit nur bei
+Überschneidung. Wird eine Kranvermietung mit Uhrzeit auf der Tafel um einen Tag erweitert (Tag dazu, Umsetzen, Verlängern), gilt sie danach ganztägig, die
+Leiste sagt das, und „Rückgängig“ stellt die Uhrzeit wieder her (K-3); Verschieben behält sie.
+
+Im Kran-Kalender steht so eine Kranvermietung mit ihrer Uhrzeit statt ganztägig, und jeder Termin der Plantafel zeigt in Outlook „Mit Vorbehalt“, solange der
+Einsatz vorläufig ist, fest „Gebucht“ (K-7); bisher setzte das ERP das nirgends. Dazu zwei Fehler aus dem Befund: ein Termin am Kran, der um Mitternacht endet,
+belegte beim Speichern eines Einsatzes auch den Folgetag (N2), und „Als Kranvermietung übernehmen“ machte aus einem Termin mit Uhrzeit eine ganztägige
+Kranvermietung -- jetzt behält sie die Uhrzeit des Termins (N3). Tafel, Ansicht „Aufträge“ und „Heute“ der Monteurin nennen die Uhrzeit. Migration
+`a2c6e8f1d4b7`: zwei leere Spalten am Einsatz, eine am Kalendertermin.
+
 ## 1.11.66 – Plantafel: eine Kranvermietung behält ihren Kran, ein neuer Dialog ohne Kunden; ein Punkt am Ende der Meldung
 
 Antworten des Betriebs vom 03.12.2026 zum Bericht 1.11.65. K-5 gilt jetzt auch beim Ändern: nach jeder Änderung einer Kranvermietung steht ein Kran an ihr --
