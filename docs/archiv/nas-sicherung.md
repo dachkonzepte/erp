@@ -821,13 +821,19 @@ backup.sh ist für beide gebaut (der feste Suchpfad nimmt `/usr/local/bin` vor `
 - Angepasste Erwartungen in `tests/test_v819_einheiten_vergleichen.py`: `DATEIEN` alt 7, neu 8 (dazu `sicherung-empfaenger.txt` mit Ort); `test_datei_weicht_ab_mit_befehl`
   alt „Dateien: 7 im Repo“, neu die Zahl aus der Liste; für backup.sh alt der Befehl `cp …`, neu ohne zwei Empfänger im Repo „noch nicht …“ (mit ihnen wieder
   `cp …`); ein Fall mehr (die Empfängerdatei).
+- **Nachtrag (Endlauf auf 35eea10d, ein Test rot):** `test_aufbau` (v865) verlangte „kein CR“ in backup.sh. In einer frischen Arbeitskopie unter Windows
+  (`core.autocrlf=true`) hat die Datei CRLF -- im Repo und am Server LF. Der Test liest sie seither wie die Testwelt (`sicherung_welt.welt_bauen()`) und
+  v851: CRLF zu LF. Angepasste Erwartung: `test_aufbau` alt „kein CR in backup.sh (Arbeitskopie)“, neu „CRLF der Arbeitskopie zu LF, dann dieselben Prüfungen“.
+  Die Commit-Kette kopiert die Dateien der Hauptkopie (dort LF) in ihre Arbeitskopie und sah es deshalb nicht; erst der Endlauf auf einer frisch
+  ausgecheckten Arbeitskopie. An backup.sh ändert sich nichts. Geprüft in einer Wegwerf-Arbeitskopie auf 35eea10d (backup.sh dort CRLF): v865 mit
+  dem alten Test rot an `test_aufbau`, mit dem neuen grün.
 
 ### Gegenproben 1.11.76
 
 Je Festlegung `gegenprobe_11176.py` (außerhalb des Repos): Stelle mit Marker `GEGENPROBE` ausgehebelt, die genannten Tests laufen lassen, Datei danach
 byte-gleich zurück (SHA-256 geprüft), am Ende kein Marker unter `app/` und `scripts/server/`.
 
-17 Gegenproben, alle rot aus dem geprüften Grund. 4a, 4c und 4d nach der Änderung des Falls „SSH-Schlüssel“ (jetzt neben einem klassischen Empfänger –
+18 Gegenproben, alle rot aus dem geprüften Grund. 4a, 4c und 4d nach der Änderung des Falls „SSH-Schlüssel“ (jetzt neben einem klassischen Empfänger –
 neben einem Post-Quanten-Schlüssel lehnt age die Mischung selbst ab, der Fall prüfte dort die Form nicht) wiederholt: 4d zusätzlich rot an diesem Fall.
 
 | Nr. | Festlegung | ausgehebelt | rot |
@@ -847,6 +853,7 @@ neben einem Post-Quanten-Schlüssel lehnt age die Mischung selbst ab, der Fall p
 | 8a | 8 | Empfängerdatei nicht in `DATEIEN` | v865 (8), v819 (12) |
 | 8b | 8 | Befehl auch ohne Empfänger im Repo | `test_noch_ohne_empfaenger_kein_befehl` (6) |
 | 8c | 8 | Empfänger im Repo ohne Prüfung der Form | `test_noch_ohne_empfaenger_kein_befehl` (3: zweimal derselbe, CRLF, privater Schlüssel) |
+| 8d | 8 | `.gitattributes` ohne die Regel (nach dem Commit, in einer Wegwerf-Arbeitskopie auf 35eea10d mit `core.autocrlf=true`, Datei neu ausgecheckt) | `test_empfaengerdatei_im_repo` (die Datei bekam CRLF); mit der Regel grün |
 | 9 | 9 | privater Schlüssel (klassisch, frisch erzeugt) in einer neuen Datei unter `scripts/server/` | `test_kein_privater_schluessel_im_repo` |
 | – | 10 | – | keine Gegenprobe: Arbeitsweise der Tests (mit echtem age, ohne übersprungen) – belegt dadurch, dass jede Gegenprobe oben mit dem echten age rot wird |
 

@@ -177,8 +177,9 @@ def test_kopf_mit_einem_empfaenger_oder_klartext_bricht_ab(tmp_path, schluessel,
 # --- 4. Aufbau von backup.sh -------------------------------------------------------------------------------------------------------------------------
 
 def _code() -> str:
-    text = sw.BACKUP.read_bytes().decode("utf-8")
-    assert "\r" not in text
+    # im Repo und am Server LF; eine frische Arbeitskopie unter Windows (core.autocrlf=true) hat CRLF -- gelesen wie in sicherung_welt.welt_bauen()
+    # (Nachtrag 1.11.76: bis dahin verlangte der Test „kein CR“, der Endlauf auf 35eea10d war damit rot)
+    text = sw.BACKUP.read_bytes().decode("utf-8").replace("\r\n", "\n")
     return "\n".join(z for z in text.splitlines() if not z.lstrip().startswith("#"))
 
 
