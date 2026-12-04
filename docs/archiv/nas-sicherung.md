@@ -603,3 +603,11 @@ N-2 (`…vor-1.11.59/60/61/64`, `sshd-T-*`, `crontab.*`, `rechte-home.vor-n1b`) 
 `wartung.html.vor-1.11.47`). Befehl mit fester Liste (kein Muster) in derselben Datei; was danach noch nach einer Sicherungskopie aussieht, wird nur genannt.
 Außerhalb von `/home/tobias` liegen aus der Zeit vor der Regel vom 28.11.2026 `/root/kunde.dachkonzepte.gmbh.conf.vor-p2b`, `…vor-1.11.40` und neben der
 `pg_hba.conf` deren `…vor-p1` -- nicht Teil der Liste.
+
+**Abschluss von N-2 (04.12.2026, Betreiberangaben):** Schritt 10 wie erwartet -- Sicherung 02:00 UTC mit `art=zeitplan`, Abholung 04:30 UTC mit `rc=0`,
+Prüfung 0 Ablehnungen und 0 Fehlversuche, Mail-Prüfung „Sicherung geprüft: 0 Gründe“. Schritt 11 (Aufräumen) erledigt: die Liste aus Schritt 11 gelöscht,
+dazu `crontab.alt`, `*.vor-p2b`, `erp-portalpost.service.vor-1.11.35`, `rsyslog.logrotate.vor-p1` und `sshd-T-*.vor-w3` (alle unter `/home/tobias`, nicht
+in `/root`), außerdem `/etc/nginx/sites-available/erp.save` und `/etc/postgresql/18/main/pg_hba.conf.vor-p1`. `~/rechte-home.vor-n1b` bleibt bis zur
+Bereinigung der Rechte in `erp-data` (N-3). Die Server-Schritte von N-1b und N-2 (`server_schritte_n1b_c28f1e2d.txt`, `server_schritte_n2_be5627fb.txt`,
+`server_schritte_n2_abschluss_be5627fb.txt`) liegen seitdem im Archiv der Berichte (`C:\DACHKONZEPTE-ERP\Archiv\berichte\`), nicht mehr unter
+`bildgrundlage/`. N-2 ist damit abgeschlossen; als Nächstes N-3 (Verschlüsselung, Frist), dann N-4.
