@@ -4,6 +4,21 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.75 – NAS-Sicherung: Rechte in erp-data und im Ordner der Sicherungen (N-3a)
+
+Auftrag vom 04.12.2026 zum Bauplan N-3, Abschnitt 2: bis hierher legte die Ablage (Versand, Abnahme) jede Datei schreibgeschützt, aber für jeden Benutzer
+des Servers lesbar an (0444), und `erp-webanfragen`, `erp-sicherung` und das ERP selbst liefen mit der UMask 0022 -- am Server standen 482 Einträge in
+erp-data mit Rechten für andere. Geschützt waren sie nur, weil der Ordner erp-data selbst seit N-1b für andere gesperrt ist. Jetzt schreibt die Ablage 0440,
+beide Einheiten des Repos haben `UMask=0027`, und für das von Hand eingerichtete `erp.service` liegt die Ergänzung `scripts/server/erp.service.d/umask.conf`
+im Repo (Ort `/etc/systemd/system/erp.service.d/umask.conf`), die `pruefe_einheiten.py` wie die übrigen Dateien vergleicht. Ein Wächter verbietet Rechte
+für andere in jedem Modus unter `app/` und verlangt eine UMask ohne Rechte für andere in jeder Einheit mit eigenem Benutzer.
+
+`pruefe_einheiten.py` (läuft in `update.sh` vor FERTIG) prüft dazu die Ordner: jeden Ordner in erp-data, in den der aufrufende Benutzer nicht schreiben oder
+nicht hinein kann (Schreibprobe über access(2), es wird nichts geschrieben -- Anlass: `project_files` ohne Schreibrecht seit dem Umzug, 500 beim Hochladen am
+03.12.2026), die Zahl der Einträge mit Rechten für andere und den Ordner der Sicherungen, der genau 0750 haben soll (die Gruppenbits sind dort die Maske der
+ACL von nasbackup). Am Server folgen einmal `chmod -R o-rwx` auf erp-data, `chmod 750` auf backups, eine Probe der Abholung und das Löschen von
+`~/rechte-home.vor-n1b` (Server-Schritte N-3a).
+
 ## 1.11.74 – Plantafel: Einsätze im Kalender der Person (W2)
 
 Auftrag vom 04.12.2026 („Danach W2.“), entschieden am 30.11.2026 (K-6: alle Einsätze, nur mit Schalter je Konto, ab Werk aus; K-8: hinnehmen). Bis 1.11.73

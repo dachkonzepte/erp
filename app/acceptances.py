@@ -194,7 +194,8 @@ def _write_file(content: bytes, content_type: str, subdir: str | None = None) ->
         fh.write(content)
         fh.flush()
         os.fsync(fh.fileno())
-    os.chmod(path, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
+    # schreibgeschützt, seit 1.11.75 (N-3a) nur für Besitzer und Gruppe lesbar (0440) -- bis dahin 0444, für jeden Benutzer des Servers
+    os.chmod(path, stat.S_IREAD | stat.S_IRGRP)
     if hashlib.sha256(path.read_bytes()).hexdigest() != sha256:
         raise OSError("Der gespeicherte Beleg stimmt nicht mit dem hochgeladenen Inhalt überein.")
     return stored

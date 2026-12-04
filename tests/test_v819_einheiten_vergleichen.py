@@ -7,11 +7,15 @@ in update.sh ein, nur vor genau einer Zeile FERTIG (Server-Schritt S11).
     Kindprozess  wie update.sh es aufruft, aus einem anderen Ordner (das Skript findet das Repo über seinen eigenen Pfad)
     einfügen     vor der Zeile FERTIG, genau einmal; ein zweites Mal ändert nichts; 0 oder 2 Zeilen FERTIG oder Windows-Zeilenenden: Rückgabe 1, nichts geändert
     Dateien      seit 1.11.63 (NAS-Sicherung N-2): backup.sh, ForceCommand, Prüfung, sshd-Datei, fail2ban -- je mit eigenem Befehl; eine authorized_keys
-                 bei nasbackup ist eine Meldung; ohne --wurzel prüft das Skript unter „/“, darum geben die Tests eine Wurzel mit
+                 bei nasbackup ist eine Meldung; ohne --wurzel prüft das Skript unter „/“, darum geben die Tests eine Wurzel mit; seit 1.11.75 dazu
+                 erp.service.d/umask.conf (N-3a)
+    Ordner       seit 1.11.75: die dritte Zusammenfassung „Ordner: …“; in-process mit eingespeisten Rechten (GUT), als Kindprozess die echten (unter
+                 Windows „nicht geprüft“) -- die Prüfung selbst in tests/test_v864_rechte_erp_data.py
 """
 
 import importlib.util
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -46,9 +50,18 @@ def _installiert(tmp_path: Path, *, ohne=(), anders=()) -> Path:
     return ziel
 
 
-DATEIEN = ["backup.sh", "dk_nas_abholung.py", "dk_sicherung_pruefen.py", "sshd-nasbackup.conf", "fail2ban-dachkonzepte.local", "fail2ban.local"]
+DATEIEN = ["backup.sh", "dk_nas_abholung.py", "dk_sicherung_pruefen.py", "sshd-nasbackup.conf", "fail2ban-dachkonzepte.local", "fail2ban.local",
+           "erp.service.d/umask.conf"]
+ORDNER_GUT = "Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750."
 ALLES_GLEICH = ["Einheiten wie im Repo: " + ", ".join(EINHEITEN) + ".",
-                "Dateien wie im Repo: " + ", ".join(DATEIEN) + "; keine authorized_keys bei nasbackup."]
+                "Dateien wie im Repo: " + ", ".join(DATEIEN) + "; keine authorized_keys bei nasbackup.", ORDNER_GUT]
+
+
+def _modus_gut(pfad: Path) -> int:
+    return stat.S_IFDIR | 0o750 if pfad.is_dir() else stat.S_IFREG | 0o640
+
+
+GUT = {"modus": _modus_gut, "darf": lambda pfad: True}   # seit 1.11.75: Rechte wie nach N-3a, unabhängig vom Betriebssystem der Tests
 
 
 def _wurzel(tmp_path: Path, *, ohne=(), anders=(), schluessel=()) -> Path:
@@ -65,6 +78,11 @@ def _wurzel(tmp_path: Path, *, ohne=(), anders=(), schluessel=()) -> Path:
         ziel = pe._auf_dem_server(wurzel, ort)
         ziel.parent.mkdir(parents=True, exist_ok=True)
         ziel.write_text("ssh-ed25519 AAAA nas\n", encoding="ascii")
+    for ort in (pe.DATENORDNER + "/project_files", pe.SICHERUNGEN):     # seit 1.11.75
+        ordner = pe._auf_dem_server(wurzel, ort)
+        ordner.mkdir(parents=True, exist_ok=True)
+        os.chmod(ordner, 0o750)
+    os.chmod(pe._auf_dem_server(wurzel, pe.DATENORDNER), 0o750)
     return wurzel
 
 
@@ -79,7 +97,7 @@ def test_die_einheiten_des_repos():
 def test_alle_wie_im_repo(tmp_path):
     ziel = _installiert(tmp_path)
     vorher, zeilen = _stand(ziel), []
-    assert pe.main(["--ziel", str(ziel), "--wurzel", str(_wurzel(tmp_path))], ausgabe=zeilen.append) == 0
+    assert pe.main(["--ziel", str(ziel), "--wurzel", str(_wurzel(tmp_path))], ausgabe=zeilen.append, **GUT) == 0
     assert zeilen == ALLES_GLEICH
     assert _stand(ziel) == vorher
 
@@ -87,7 +105,7 @@ def test_alle_wie_im_repo(tmp_path):
 def test_abweichung_und_fehlende_mit_befehl_nichts_installiert(tmp_path):
     ziel = _installiert(tmp_path, anders=("erp-portal.service",), ohne=("erp-webanfragen.timer",))
     vorher, zeilen = _stand(ziel), []
-    assert pe.main(["--ziel", str(ziel), "--wurzel", str(_wurzel(tmp_path))], ausgabe=zeilen.append) == 1
+    assert pe.main(["--ziel", str(ziel), "--wurzel", str(_wurzel(tmp_path))], ausgabe=zeilen.append, **GUT) == 1
     text = "\n".join(zeilen)
     quelle, installiert = (ROOT / "scripts" / "server" / "erp-portal.service").as_posix(), (ziel / "erp-portal.service").as_posix()
     assert "!!! erp-portal.service weicht vom Repo ab -- installiert ist eine andere Fassung." in zeilen
@@ -96,14 +114,14 @@ def test_abweichung_und_fehlende_mit_befehl_nichts_installiert(tmp_path):
             "&& sudo systemctl restart erp-portal.service") in zeilen
     assert f"!!! erp-webanfragen.timer ist nicht installiert ({(ziel / 'erp-webanfragen.timer').as_posix()} fehlt)" in text
     assert "erp-portalpost.service" not in text and "erp-webanfragen.service" not in text  # gleich -- nicht gemeldet
-    assert zeilen[-2:] == [f"Einheiten: {len(EINHEITEN)} im Repo, mindestens eine weicht ab -- nichts installiert.", ALLES_GLEICH[1]]
+    assert zeilen[-3:] == [f"Einheiten: {len(EINHEITEN)} im Repo, mindestens eine weicht ab -- nichts installiert.", *ALLES_GLEICH[1:]]
     assert _stand(ziel) == vorher  # nichts installiert, nichts geschrieben
 
 
 def test_dienst_mit_timer_ohne_neustart(tmp_path):
     ziel = _installiert(tmp_path, anders=("erp-webanfragen.service",))
     zeilen = []
-    assert pe.main(["--ziel", str(ziel), "--wurzel", str(_wurzel(tmp_path))], ausgabe=zeilen.append) == 1
+    assert pe.main(["--ziel", str(ziel), "--wurzel", str(_wurzel(tmp_path))], ausgabe=zeilen.append, **GUT) == 1
     [uebernehmen] = [z for z in zeilen if "Übernehmen:" in z]
     assert uebernehmen.endswith("sudo systemctl daemon-reload   (läuft über erp-webanfragen.timer -- kein Neustart nötig)"), uebernehmen
     assert "restart" not in uebernehmen
@@ -121,7 +139,8 @@ def test_als_kindprozess_wie_update_sh(tmp_path):
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "pruefe_einheiten.py"), "--ziel", str(gleich), "--wurzel", str(wurzel)], cwd=str(tmp_path),
                        capture_output=True,
                        text=True, encoding="utf-8", errors="replace", timeout=60, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
-    assert r.returncode == 0 and r.stdout == "\n".join(ALLES_GLEICH) + "\n" and r.stderr == "", r
+    ordner = ORDNER_GUT if os.name == "posix" else "Ordner: nicht geprüft (nur unter Linux)."   # als Kindprozess die echten Rechte
+    assert r.returncode == 0 and r.stdout == "\n".join([*ALLES_GLEICH[:2], ordner]) + "\n" and r.stderr == "", r
 
 
 UPDATE = (b"#!/bin/bash\nset -e\ncd /home/tobias/erp\nPHASE=\"Neustart\"\necho \"=== Neustart ===\"\n"
@@ -164,7 +183,8 @@ def test_die_dateien_des_repos():
     pruefung = _modul("dk_sicherung_pruefen", pe.EINHEITEN / "dk_sicherung_pruefen.py")
     assert orte == {"backup.sh": "/home/tobias/backup.sh", "dk_nas_abholung.py": nas.INSTALLIERT, "dk_sicherung_pruefen.py": pruefung.INSTALLIERT,
                     "sshd-nasbackup.conf": "/etc/ssh/sshd_config.d/nasbackup-regeln.conf",
-                    "fail2ban-dachkonzepte.local": "/etc/fail2ban/jail.d/dachkonzepte.local", "fail2ban.local": "/etc/fail2ban/fail2ban.local"}
+                    "fail2ban-dachkonzepte.local": "/etc/fail2ban/jail.d/dachkonzepte.local", "fail2ban.local": "/etc/fail2ban/fail2ban.local",
+                    "erp.service.d/umask.conf": "/etc/systemd/system/erp.service.d/umask.conf"}
     assert pe.NIE_DA == ("/home/nasbackup/.ssh/authorized_keys", "/home/nasbackup/.ssh/authorized_keys2")
 
 
@@ -187,16 +207,18 @@ def test_fail2ban_wie_am_server():
                                     "sudo systemctl restart fail2ban"),
     ("fail2ban.local", "sudo install -m 644 -o root -g root {quelle} /etc/fail2ban/fail2ban.local && sudo fail2ban-client -t && "
                        "sudo systemctl restart fail2ban"),
+    ("erp.service.d/umask.conf", "sudo install -D -m 644 -o root -g root {quelle} /etc/systemd/system/erp.service.d/umask.conf && "
+                                 "sudo systemctl daemon-reload && sudo systemctl restart erp"),
 ])
 def test_datei_weicht_ab_mit_befehl(tmp_path, name, befehl):
     wurzel = _wurzel(tmp_path, anders=(name,))
     vorher, zeilen = _stand_tief(wurzel), []
-    assert pe.main(["--ziel", str(_installiert(tmp_path)), "--wurzel", str(wurzel)], ausgabe=zeilen.append) == 1
+    assert pe.main(["--ziel", str(_installiert(tmp_path)), "--wurzel", str(wurzel)], ausgabe=zeilen.append, **GUT) == 1
     quelle = (pe.EINHEITEN / name).as_posix()
     ort = dict(d[:2] for d in pe.DATEIEN)[name]
     assert zeilen == [f"!!! {name} weicht vom Repo ab -- installiert ist eine andere Fassung.", f"    Ansehen:    diff -u {ort} {quelle}",
                       f"    Übernehmen: {befehl.format(quelle=quelle)}", ALLES_GLEICH[0],
-                      "Dateien: 6 im Repo, mindestens eine weicht ab oder eine authorized_keys ist da -- nichts installiert."]
+                      "Dateien: 7 im Repo, mindestens eine weicht ab oder eine authorized_keys ist da -- nichts installiert.", ORDNER_GUT]
     assert _stand_tief(wurzel) == vorher
 
 
@@ -204,7 +226,7 @@ def test_datei_fehlt_oder_nicht_lesbar(tmp_path):
     wurzel = _wurzel(tmp_path, ohne=("backup.sh", "fail2ban.local"))
     pe._auf_dem_server(wurzel, "/etc/fail2ban/fail2ban.local").mkdir()          # ein Ordner statt der Datei: nicht lesbar
     zeilen = []
-    assert pe.main(["--ziel", str(_installiert(tmp_path)), "--wurzel", str(wurzel)], ausgabe=zeilen.append) == 1
+    assert pe.main(["--ziel", str(_installiert(tmp_path)), "--wurzel", str(wurzel)], ausgabe=zeilen.append, **GUT) == 1
     assert zeilen[0] == "!!! backup.sh ist nicht installiert (/home/tobias/backup.sh fehlt) -- Einrichtung in den Server-Schritten."
     assert zeilen[1].startswith("!!! fail2ban.local: /etc/fail2ban/fail2ban.local nicht lesbar (")
     assert zeilen[1].endswith(f"). Prüfen mit: sudo cmp /etc/fail2ban/fail2ban.local {(pe.EINHEITEN / 'fail2ban.local').as_posix()}")
@@ -214,7 +236,7 @@ def test_datei_fehlt_oder_nicht_lesbar(tmp_path):
 def test_authorized_keys_bei_nasbackup(tmp_path, ort):
     wurzel = _wurzel(tmp_path, schluessel=(ort,))
     zeilen = []
-    assert pe.main(["--ziel", str(_installiert(tmp_path)), "--wurzel", str(wurzel)], ausgabe=zeilen.append) == 1
+    assert pe.main(["--ziel", str(_installiert(tmp_path)), "--wurzel", str(wurzel)], ausgabe=zeilen.append, **GUT) == 1
     assert zeilen[:2] == [f"!!! {ort} ist da -- nasbackup meldet sich nur mit Passwort an (N-1b), ein Schlüssel wäre ein zweiter Weg.",
                           f"    Ansehen und entfernen: sudo ls -la {ort} && sudo mv {ort} /root/   (dann prüfen, woher er kam)"]
     assert (wurzel / "home" / "nasbackup" / ".ssh" / Path(ort).name).exists()     # nichts entfernt

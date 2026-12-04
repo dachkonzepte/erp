@@ -9,13 +9,20 @@ Seit 1.11.63 (NAS-Sicherung N-2, Vorgabe des Betriebs vom 01.12.2026) dazu DATEI
 Anmeldungen, der Match-Block für sshd und die beiden Dateien von fail2ban -- und es meldet eine authorized_keys bei nasbackup (NIE_DA), die es nach N-1b
 nicht mehr geben soll.
 
-Rückgabe 0: alles wie im Repo. 1: mindestens eine Abweichung, eine fehlende oder nicht lesbare Datei oder eine authorized_keys bei nasbackup. Nur
-Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
+Seit 1.11.75 (N-3a, Vorgabe des Betriebs vom 04.12.2026) dazu die Rechte der beiden Ordner (ordner_pruefen()): jeder Ordner in erp-data, in den der
+aufrufende Benutzer (update.sh: tobias) nicht schreiben oder nicht hinein kann -- Schreibprobe über access(2), es wird nichts geschrieben (Anlass:
+project_files ohne u+w seit dem Umzug, 500 beim Hochladen am 03.12.2026); jeder Eintrag in erp-data mit Rechten für andere; backups nicht genau 0750 (die
+Gruppenbits sind dort die Maske der ACL von nasbackup). Nur unter Linux; als root ohne Aussage (root darf überall schreiben).
+
+Rückgabe 0: alles wie im Repo. 1: mindestens eine Abweichung, eine fehlende oder nicht lesbare Datei, eine authorized_keys bei nasbackup oder ein Befund
+an den Ordnern. Nur Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
 """
 
 from __future__ import annotations
 
 import argparse
+import os
+import stat
 import sys
 from pathlib import Path, PurePosixPath
 
@@ -34,9 +41,30 @@ DATEIEN = (
      CONF_INSTALL + " && sudo sshd -t && sudo systemctl reload ssh && sleep 2   (vorher sshd -T wie in den Server-Schritten N-2)"),
     ("fail2ban-dachkonzepte.local", "/etc/fail2ban/jail.d/dachkonzepte.local", CONF_INSTALL + FAIL2BAN_NEU),
     ("fail2ban.local", "/etc/fail2ban/fail2ban.local", CONF_INSTALL + FAIL2BAN_NEU),
+    # seit 1.11.75 (N-3a): die UMask des ERP -- erp.service selbst bleibt von Hand eingerichtet (S6b)
+    ("erp.service.d/umask.conf", "/etc/systemd/system/erp.service.d/umask.conf",
+     "sudo install -D -m 644 -o root -g root {quelle} {ziel} && sudo systemctl daemon-reload && sudo systemctl restart erp"),
 )
 # Seit N-1b (Betreiberangabe 01.12.2026): nasbackup meldet sich nur mit Passwort an, sshd liest für nasbackup keine authorized_keys mehr.
 NIE_DA = ("/home/nasbackup/.ssh/authorized_keys", "/home/nasbackup/.ssh/authorized_keys2")
+# Seit 1.11.75 (N-3a): die Rechte im Datenordner und im Ordner der Sicherungen.
+DATENORDNER = "/home/tobias/erp-data"
+SICHERUNGEN = "/home/tobias/backups"
+SICHERUNGEN_MODUS = 0o750
+HOECHSTENS = 20  # so viele Ordner nennt die Meldung, dann „… und N weitere“
+
+
+def _modus(pfad: Path) -> int:
+    return pfad.lstat().st_mode
+
+
+def _darf(pfad: Path) -> bool:
+    """Schreibprobe ohne Schreiben: darf der aufrufende Benutzer in den Ordner schreiben und hinein (access(2), auch ACL und nur lesbare Mounts)?"""
+    return os.access(pfad, os.W_OK | os.X_OK)
+
+
+def _als_root() -> bool:
+    return os.name == "posix" and os.geteuid() == 0
 
 
 def einheiten(ordner: Path = EINHEITEN) -> list[Path]:
@@ -103,7 +131,56 @@ def dateien_vergleichen(wurzel: Path = Path("/"), ordner: Path = EINHEITEN) -> l
     return zeilen
 
 
-def main(argv=None, *, ausgabe=print) -> int:
+def ordner_pruefen(wurzel: Path = Path("/"), *, modus=None, darf=None, gehen=os.walk) -> list[str] | None:
+    """Seit 1.11.75: die Zeilen der Meldung zu erp-data und backups; leer, wenn alles stimmt; None, wenn nicht geprüft (kein Linux). Ändert nichts."""
+    if modus is None and darf is None and os.name != "posix":
+        return None
+    modus, schreibprobe = modus or _modus, darf is not None or not _als_root()
+    darf = darf or _darf
+    zeilen: list[str] = []
+    daten = _auf_dem_server(wurzel, DATENORDNER)
+    if not daten.is_dir():
+        zeilen.append(f"!!! {DATENORDNER} fehlt oder ist kein Ordner -- nicht geprüft.")
+    else:
+        nicht_beschreibbar: list[str] = []
+        fehler: list[OSError] = []
+        andere = 0
+        for ordner, unterordner, dateien in gehen(daten, onerror=fehler.append, followlinks=False):
+            ort = PurePosixPath(DATENORDNER, Path(ordner).relative_to(daten).as_posix()).as_posix()
+            if schreibprobe and not darf(Path(ordner)):
+                nicht_beschreibbar.append(ort)
+            for eintrag in [ordner, *(os.path.join(ordner, d) for d in dateien)]:
+                try:
+                    m = modus(Path(eintrag))
+                except OSError:
+                    continue  # eben gelöscht
+                if not stat.S_ISLNK(m) and m & 0o007:
+                    andere += 1
+        for f in fehler:
+            ort = PurePosixPath(DATENORDNER, Path(f.filename).relative_to(daten).as_posix()).as_posix()
+            nicht_beschreibbar.append(f"{ort}   (nicht lesbar: {type(f).__name__})")
+        if not schreibprobe:
+            zeilen.append("!!! Schreibprobe in erp-data als root ohne Aussage -- bitte als tobias aufrufen (wie update.sh).")
+        if nicht_beschreibbar:
+            zeilen.append(f"!!! erp-data: in {len(nicht_beschreibbar)} Ordner(n) kann der Benutzer nicht schreiben -- Hochladen dorthin scheitert (500):")
+            zeilen += [f"    {ort}" for ort in sorted(nicht_beschreibbar)[:HOECHSTENS]]
+            if len(nicht_beschreibbar) > HOECHSTENS:
+                zeilen.append(f"    … und {len(nicht_beschreibbar) - HOECHSTENS} weitere")
+            zeilen.append("    Beheben je Ordner: sudo chown tobias:tobias ORDNER && sudo chmod u+rwx ORDNER")
+        if andere:
+            zeilen.append(f"!!! erp-data: {andere} Einträge mit Rechten für andere -- beheben: chmod -R o-rwx {DATENORDNER}")
+    sicherungen = _auf_dem_server(wurzel, SICHERUNGEN)
+    if not sicherungen.is_dir():
+        zeilen.append(f"!!! {SICHERUNGEN} fehlt -- nicht geprüft.")
+    else:
+        m = modus(sicherungen)
+        if stat.S_IMODE(m) != SICHERUNGEN_MODUS:
+            zeilen.append(f"!!! {SICHERUNGEN} hat {stat.S_IMODE(m):04o} statt {SICHERUNGEN_MODUS:04o} -- beheben: chmod 750 {SICHERUNGEN}   "
+                          "(die ACL für nasbackup bleibt wirksam, ihre Maske wird r-x; danach die Abholung prüfen)")
+    return zeilen
+
+
+def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--ziel", default=str(ZIEL), help="Ordner der installierten Einheiten (nur für Tests)")
     parser.add_argument("--wurzel", default="/", help="Wurzel für die übrigen Dateien (nur für Tests)")
@@ -111,7 +188,8 @@ def main(argv=None, *, ausgabe=print) -> int:
     namen = [d.name for d in einheiten()]
     zeilen = vergleichen(Path(args.ziel))
     datei_zeilen = dateien_vergleichen(Path(args.wurzel))
-    for zeile in zeilen + datei_zeilen:
+    ordner_zeilen = ordner_pruefen(Path(args.wurzel), modus=modus, darf=darf, gehen=gehen)
+    for zeile in zeilen + datei_zeilen + (ordner_zeilen or []):
         ausgabe(zeile)
     if zeilen:
         ausgabe(f"Einheiten: {len(namen)} im Repo, mindestens eine weicht ab -- nichts installiert.")
@@ -121,7 +199,13 @@ def main(argv=None, *, ausgabe=print) -> int:
         ausgabe(f"Dateien: {len(DATEIEN)} im Repo, mindestens eine weicht ab oder eine authorized_keys ist da -- nichts installiert.")
     else:
         ausgabe(f"Dateien wie im Repo: {', '.join(name for name, _, _ in DATEIEN)}; keine authorized_keys bei nasbackup.")
-    return 1 if zeilen or datei_zeilen else 0
+    if ordner_zeilen is None:
+        ausgabe("Ordner: nicht geprüft (nur unter Linux).")
+    elif ordner_zeilen:
+        ausgabe("Ordner: mindestens ein Befund an erp-data oder backups -- nichts geändert.")
+    else:
+        ausgabe(f"Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups {SICHERUNGEN_MODUS:04o}.")
+    return 1 if zeilen or datei_zeilen or ordner_zeilen else 0
 
 
 if __name__ == "__main__":

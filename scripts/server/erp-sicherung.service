@@ -11,6 +11,9 @@ User=tobias
 Group=tobias
 WorkingDirectory=/home/tobias/erp
 ExecStart=/bin/bash -c 'set -a; source .env; set +a; exec .venv/bin/python scripts/sicherung_melden.py'
+# UMask 0027 (seit 1.11.75, N-3a): was der Dienst anlegt, ist für andere Benutzer des Servers nicht lesbar -- wie erp.service
+# (scripts/server/erp.service.d/umask.conf) und erp-portalpost.
+UMask=0027
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full

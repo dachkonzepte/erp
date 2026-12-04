@@ -128,7 +128,8 @@ def store_sent_document(
         fh.write(content)
         fh.flush()
         os.fsync(fh.fileno())
-    os.chmod(path, stat.S_IREAD | stat.S_IRGRP | stat.S_IROTH)
+    # schreibgeschützt, seit 1.11.75 (N-3a) nur für Besitzer und Gruppe lesbar (0440) -- bis dahin 0444, für jeden Benutzer des Servers
+    os.chmod(path, stat.S_IREAD | stat.S_IRGRP)
     if _file_sha256(path) != sha256:
         raise OSError("Die abgelegte Datei stimmt nicht mit dem versendeten Inhalt überein.")
     row = SentDocument(

@@ -611,3 +611,117 @@ in `/root`), außerdem `/etc/nginx/sites-available/erp.save` und `/etc/postgresq
 Bereinigung der Rechte in `erp-data` (N-3). Die Server-Schritte von N-1b und N-2 (`server_schritte_n1b_c28f1e2d.txt`, `server_schritte_n2_be5627fb.txt`,
 `server_schritte_n2_abschluss_be5627fb.txt`) liegen seitdem im Archiv der Berichte (`C:\DACHKONZEPTE-ERP\Archiv\berichte\`), nicht mehr unter
 `bildgrundlage/`. N-2 ist damit abgeschlossen; als Nächstes N-3 (Verschlüsselung, Frist), dann N-4.
+
+## Antworten des Betriebs zum Bauplan N-3 (04.12.2026)
+
+Bauplan N-3 (kurz, Stand 3110a83e, `bildgrundlage/bauplan_n3_3110a83e.txt`, nach der Bestätigung von NAS-5 und NAS-7 ins Archiv der Berichte).
+
+Ausgaben von Abschnitt 5 am Server: `/home/tobias` 750, `erp-data` 770, `backups` 775; 482 Einträge in erp-data mit Rechten für andere, 0 mit fremdem Besitzer
+oder fremder Gruppe; die Gruppe tobias hat keine weiteren Mitglieder; UMask von erp, erp-webanfragen und erp-sicherung 0022, von erp-portalpost 0027; keine
+Schlüsseldatei in erp-data, ERP_SECRET_KEY steht in .env (1); keine auffälligen Dateinamen in erp-data; `~/rechte-home.vor-n1b` 266 Zeilen; 108 GB frei,
+backups 474 MB, die letzte Nacht rund 11 MB; age 1.2.1 als Paket verfügbar.
+
+Entscheidungen:
+- **NAS-4:** ja -- tägliche Stände 30 Tage, Monatsstände 12 Monate; die 12 Monate kommen in die Datenschutzerklärung.
+- **NAS-6:** ja -- age mit zwei Schlüsselpaaren; A verschlossen im Büro, B beim Betreiber zu Hause. **Abweichung des Betriebs vom Vorschlag:** B kommt nie
+  auf den Server -- B wird am Rechner geprüft (eine Sicherungsdatei mit age.exe entschlüsseln), nur A kurz im tmpfs des Servers für die
+  Probe-Wiederherstellung. Für das Erzeugen am Rechner: Schritte für Windows (age von der offiziellen Release-Seite, Prüfsumme vergleichen, keine Ausnahme im
+  Virenschutz).
+- **NAS-9:** ja, unter den drei Bedingungen (sieben Nächte verschlüsselt ohne Hinweis, Probe-Wiederherstellung samt B, A und B verwahrt).
+- **NAS-5, NAS-7:** folgen nach dem Blick in UGOS.
+- **N-3a** jetzt bauen wie Abschnitt 2, zusätzlich: eine Schreibprobe in `update.sh` bzw. `pruefe_einheiten.py` für jeden Ordner in erp-data, in den tobias
+  nicht schreiben kann (Anlass: `project_files` ohne u+w seit dem Umzug, 500 beim Hochladen am 03.12.2026); backups auf 750, die ACL für nasbackup bleibt
+  wirksam (Abholung danach prüfen); danach `~/rechte-home.vor-n1b` löschen. Danach N-3b. Server-Schritte wie vereinbart (voller Pfad, Sicherung und `diff -u`,
+  PGOPTIONS).
+
+## Umsetzung 1.11.75 (N-3a: Rechte in erp-data und im Ordner der Sicherungen)
+
+### Was gebaut ist
+
+- **Ablage 0440:** `app/sent_documents.py::store_sent_document()` und `app/acceptances.py::_write_file()` setzen eine abgelegte Datei schreibgeschützt nur für
+  Besitzer und Gruppe (`S_IREAD | S_IRGRP`); bis 1.11.74 dazu `S_IROTH` (0444). Andere Stellen unter `app/` setzen keinen Modus mit Rechten für andere
+  (`portal_kopien.py` 0640).
+- **UMask 0027:** `scripts/server/erp-webanfragen.service` und `erp-sicherung.service` bekommen `UMask=0027` (wie `erp-portalpost`); `erp-portal` hat 0077.
+  Für `erp.service` (von Hand eingerichtet, S6b, nicht im Repo) die Ergänzung `scripts/server/erp.service.d/umask.conf` (`[Service]` / `UMask=0027`), Ort
+  `/etc/systemd/system/erp.service.d/umask.conf`, in `pruefe_einheiten.py::DATEIEN` mit dem Befehl `sudo install -D -m 644 -o root -g root … && sudo
+  systemctl daemon-reload && sudo systemctl restart erp`.
+- **Ordner in `pruefe_einheiten.py`** (`ordner_pruefen()`, nach den Dateien, eigene Zusammenfassung „Ordner: …“, ein Befund heißt Rückgabe 1):
+  - Schreibprobe: jeder Ordner in erp-data (auch erp-data selbst), in den der aufrufende Benutzer nicht schreiben und nicht hinein kann -- über access(2)
+    (`os.access(W_OK | X_OK)`, berücksichtigt ACL und nur lesbare Mounts), es wird nichts geschrieben; ein Ordner, den os.walk nicht lesen kann, steht mit
+    „(nicht lesbar: …)“ dabei. Höchstens 20 namentlich, dann „… und N weitere“, darunter der Befehl zum Beheben.
+  - Rechte für andere: die Zahl der Einträge in erp-data (Ordner und Dateien, ohne Verknüpfungen) mit einem Bit für andere, ohne Namen, mit
+    `chmod -R o-rwx /home/tobias/erp-data`.
+  - backups: genau 0750, sonst die Meldung mit `chmod 750` und dem Hinweis auf die Maske der ACL.
+  - Als root ohne Aussage (root darf überall schreiben): dann statt der Schreibprobe eine Meldung „bitte als tobias aufrufen (wie update.sh)“. Unter Windows
+    (nur Tests) ohne eingespeiste Rechte „Ordner: nicht geprüft (nur unter Linux)“.
+
+### Abweichungen vom Bauplan und vom Auftrag
+
+1. Zusätzlich zur Schreibprobe meldet `pruefe_einheiten.py` die Einträge in erp-data mit Rechten für andere und backups ungleich 0750 -- im Bauplan nur als
+   einmalige Bereinigung am Server, im Auftrag nur die Schreibprobe. Grund: sonst fiele die Bereinigung unbemerkt zurück (ein Dienst ohne UMask, ein
+   `chmod` von Hand).
+2. Die Schreibprobe schreibt nicht (access(2) statt einer Probedatei je Ordner): `pruefe_einheiten.py` schreibt nach der Vorgabe vom 25.11.2026 nichts, und
+   access(2) sieht auch ACL und nur lesbare Mounts. Sie meldet zusätzlich Ordner, in die der Benutzer nicht hinein kann.
+3. Ein Befund an den Ordnern ergibt Rückgabe 1 wie eine abweichende Einheit; `update.sh` (nicht im Repo) schreibt dann seine Zeile „!!! Einheiten weichen vom
+   Repo ab (oben)“ -- der Text passt nicht ganz, die Zeilen darüber nennen den Befund.
+4. Der Wächter verlangt die UMask ohne Rechte für andere in jeder Einheit mit eigenem Benutzer (auch `erp-portal` unter dkportal), der Bauplan nannte nur die
+   Einheiten unter tobias.
+5. Die Probe „ein Versand -> Ablage 0440“ aus dem Bauplan steht in den Server-Schritten nicht als eigener Versand (der ginge an einen Kunden bzw. schriebe ein
+   Dokument fest): die nächste abgelegte Datei prüft `pruefe_einheiten.py` beim nächsten Einspielen mit; geprüft ist 0440 in den Tests.
+6. An der Gruppe ändert sich nichts (erp-data 770, Gruppe tobias ohne weitere Mitglieder): `chmod -R o-rwx` nimmt nur die Rechte für andere.
+
+### Festlegungen 1.11.75 (Bitte bestätigen)
+
+1. Die Ablage (Versand und Abnahme) legt jede Datei schreibgeschützt nur für Besitzer und Gruppe an (0440); kein Modus unter `app/` gibt anderen ein Recht.
+2. Jede Einheit des Repos mit eigenem Benutzer hat eine UMask ohne Rechte für andere: `erp-webanfragen` und `erp-sicherung` 0027 (neu), `erp-portalpost` 0027,
+   `erp-portal` 0077.
+3. `erp.service` bekommt `UMask=0027` über die Ergänzung `scripts/server/erp.service.d/umask.conf` -> `/etc/systemd/system/erp.service.d/umask.conf`; die
+   Einheit selbst bleibt von Hand; `pruefe_einheiten.py` vergleicht die Ergänzung wie die übrigen Dateien.
+4. `pruefe_einheiten.py` meldet jeden Ordner in erp-data, in den der aufrufende Benutzer nicht schreiben oder nicht hinein kann (access(2), schreibt nichts),
+   höchstens 20 namentlich, mit dem Befehl zum Beheben.
+5. `pruefe_einheiten.py` meldet die Zahl der Einträge in erp-data mit Rechten für andere, ohne Namen, mit `chmod -R o-rwx`.
+6. `pruefe_einheiten.py` meldet backups, wenn der Ordner nicht genau 0750 hat.
+7. Als root gibt die Schreibprobe keine Aussage und meldet das; unter Windows ohne eingespeiste Rechte „Ordner: nicht geprüft (nur unter Linux)“.
+8. Ein Befund an den Ordnern ergibt Rückgabe 1.
+9. Am Server einmal: `chmod -R o-rwx /home/tobias/erp-data` (Besitzer, Gruppe und Schreibschutz der Ablage bleiben), `chmod 750 /home/tobias/backups`,
+   Probe der Abholung, danach `~/rechte-home.vor-n1b` löschen.
+
+### Tests und Prüfung 1.11.75
+
+- Neu `tests/test_v864_rechte_erp_data.py` (26): Ablage des Versands und der Abnahme setzen 0440 (über das echte `os.chmod`, aufgezeichnet); Wächter ohne
+  Rechte für andere unter `app/` samt Selbstprobe (8 Fälle); jede Einheit mit Benutzer hat eine UMask ohne Rechte für andere; die Ergänzung zu `erp.service` und
+  ihr Eintrag in `DATEIEN`; `ordner_pruefen()` mit eingespeisten Rechten: alles gut (nichts geändert), Ordner ohne Schreibrecht, erp-data selbst und ein nicht
+  lesbarer, höchstens 20, Rechte für andere ohne Verknüpfungen, backups genau 0750 (4 Fälle), Ordner fehlen, als root, unter Windows nicht geprüft, Rückgabe 1
+  und die Zusammenfassung in `main()`.
+- Angepasste Erwartungen in `tests/test_v819_einheiten_vergleichen.py`:
+  - `DATEIEN` (Liste im Test): alt 6 Dateien, neu 7 (dazu `erp.service.d/umask.conf`); `test_die_dateien_des_repos` mit ihrem Ort.
+  - `ALLES_GLEICH`: alt zwei Zeilen, neu drei (dazu „Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750.“).
+  - `test_abweichung_und_fehlende_mit_befehl_nichts_installiert`: alt die letzten zwei Zeilen, neu die letzten drei (mit „Ordner: …“).
+  - `test_datei_weicht_ab_mit_befehl`: alt „Dateien: 6 im Repo …“, neu „Dateien: 7 im Repo …“ und die Zeile „Ordner: …“; ein Fall mehr (die Ergänzung).
+  - `test_als_kindprozess_wie_update_sh`: alt die Ausgabe = `ALLES_GLEICH`, neu die dritte Zeile unter Windows „Ordner: nicht geprüft (nur unter Linux).“, unter
+    Linux wie `ALLES_GLEICH` (die Wurzel legt erp-data und backups mit 0750 an).
+  - Nur der Aufbau: die Aufrufe von `main()` im Test bekommen eingespeiste Rechte (`GUT`), `_wurzel()` legt erp-data/project_files und backups an.
+
+### Gegenproben 1.11.75
+
+Je Festlegung `gegenprobe_11175.py` (außerhalb des Repos): Stelle mit Marker `GEGENPROBE` ausgehebelt, `test_v864` (und wo genannt `test_v819`) laufen lassen,
+Datei danach byte-gleich zurück (SHA-256 geprüft), am Ende kein Marker unter `app/`. 15, alle rot aus dem geprüften Grund.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1a | 1 | Ablage des Versands wieder 0444 | `test_ablage_des_versands_…`, Wächter |
+| 1b | 1 | Ablage der Abnahme wieder 0444 | `test_ablage_der_abnahme_…`, Wächter |
+| 2a | 2 | erp-webanfragen ohne UMask | `test_jede_einheit_mit_benutzer_…` |
+| 2b | 2 | erp-sicherung mit UMask 0022 | `test_jede_einheit_mit_benutzer_…` |
+| 3a | 3 | Ergänzung zu erp.service mit 0022 | `test_ergaenzung_zu_erp_service` |
+| 3b | 3 | Ergänzung nicht in `DATEIEN` | v864 (2), v819 (15) |
+| 4a | 4 | Schreibprobe aus | v864 (3) |
+| 4b | 4 | nicht lesbare Ordner übergangen | `test_der_datenordner_selbst_und_nicht_lesbare` |
+| 4c | 4 | alle Ordner genannt, ohne Grenze | `test_hoechstens_zwanzig_ordner_genannt` |
+| 5a | 5 | Rechte für andere nicht gezählt | `test_eintraege_fuer_andere_ohne_verknuepfungen` |
+| 5b | 5 | Verknüpfungen mitgezählt | `test_eintraege_fuer_andere_ohne_verknuepfungen` |
+| 6 | 6 | backups nur auf Rechte für andere geprüft | `test_backups_genau_0750` (0700, 0770) |
+| 7a | 7 | als root trotzdem Schreibprobe | `test_als_root_ohne_aussage` |
+| 7b | 7 | unter Windows trotzdem geprüft | `test_ohne_linux_nicht_geprueft`, v819 Kindprozess |
+| 7c | 8 | Befund an den Ordnern ohne Rückgabe 1 | `test_main_meldet_befund_mit_rueckgabe_1` |
+| -- | 9 | -- | keine Gegenprobe möglich: Schritte am Server; geprüft dort mit den Zählungen und der Abholung (Server-Schritte N-3a) |
