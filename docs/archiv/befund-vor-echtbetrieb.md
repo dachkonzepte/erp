@@ -4973,3 +4973,9 @@ Vom Betrieb am 03.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.6
 - **Dunkelmodus, Symbole in Datums- und Zeitfeldern** (Rauchtest 1.11.67): Kalender- und Uhr-Symbol der Felder sind im Dunkelmodus kaum sichtbar.
 - **Rückfrage bei leerer Kranvermietung** (Rauchtest 1.11.67): „Der Einsatz hat dann niemanden mehr.“ -- bei einer Kranvermietung „Der Einsatz hat dann
   keinen Kran mehr.“
+
+Vom Betrieb am 04.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.71 und 1.11.72):
+
+- **Kundenportal, Gruppe eines später stornierten Auftrags** (Bericht zu 1.11.72): die Unterlagen eines später stornierten Auftrags stehen im Portal weiter
+  unter „Auftrag <Nr> · <Betreff>“, ohne Hinweis -- später entscheiden, ob „(storniert)“ an die Gruppe gehört (`portal_unterlagen()`, Text der Gruppe;
+  Archiv „Webseite und Kundenportal“, „Umsetzung 1.11.72“, Antwort zu stornierten Aufträgen).

@@ -5224,7 +5224,7 @@ F3 abgeschlossene Aufträge wählbar, stornierte nicht.
 - **N4:** über der Liste „Unterlagen“ (breit): „Angebote, Verträge, Protokolle und Dokumente zu Ihren Aufträgen, die neuesten zuerst. „Ansehen“ öffnet die
   Unterlage in einem neuen Tab.“ -- schmal bleibt „Tippen Sie auf eine Unterlage, um sie anzusehen.“
 
-#### Festlegungen 1.11.71 (Bitte bestätigen)
+#### Festlegungen 1.11.71 (bestätigt am 04.12.2026)
 
 1. Der Link zur Webseite in der Kontaktkarte der Übersicht öffnet einen neuen Tab ohne Opener und Referrer; Telefon und E-Mail unverändert.
 2. Das Kennzeichen „offen“ steht nur in der Signalfarbe, wenn „fällig seit …“ darunter steht, sonst neutral -- ebenso „teilweise bezahlt“ (die Entscheidung nannte nur „offen“).
@@ -5303,7 +5303,7 @@ Einsätze von Aufträgen, die laufen oder pausiert sind. Die Projektdateien mit 
 Matrix (Fall `auftrag_storniert`, 16 Zeilen: sichtbar vor und nach dem Storno, Gruppe gleich). Wer eine Unterlage nach einem Storno nicht mehr zeigen will,
 nimmt sie im Reiter „Im Portal“ zurück.
 
-#### Festlegungen 1.11.72 (Bitte bestätigen)
+#### Festlegungen 1.11.72 (bestätigt am 04.12.2026)
 
 1. `portal_freigaben.auftrag_id` (leer erlaubt, Fremdschlüssel auf `orders` ohne Kaskade) nur an Freigaben von Projektdateien (CHECK); an jeder anderen Quelle 422 (Schema), in der Geschäftslogik zusätzlich 409.
 2. Der Auftrag gehört zum Projekt der Datei; fremd (auch ein anderes Projekt desselben Kunden) wie unbekannt 404 „Auftrag nicht gefunden.“ (Regel 25).
@@ -5316,6 +5316,8 @@ nimmt sie im Reiter „Im Portal“ zurück.
 9. Im Portal und im Reiter „Im Portal“ steht eine Projektdatei unter dem Auftrag ihrer Freigabe -- nur, wenn er zum Projekt der Datei gehört, sonst wie bisher ohne Auftrag.
 10. Der Auftrag ist nur die Gruppe, kein Teil der Kette: ein später stornierter Auftrag lässt die Datei sichtbar, unter derselben Gruppe -- wie jede andere Unterlage eines Auftrags (kein Hinweis „storniert“ im Portal).
 11. Die Migration ordnet bestehende Freigaben von Projektdateien -- auch zurückgenommene -- einmal dem einzigen nicht stornierten Auftrag ihres Projekts zu und nennt die Zahlen (F1).
+
+Nachtrag 1.11.73: Festlegung 7 galt auf der Objektseite nicht -- das Feld stand dort trotz `hidden` bei jeder Datei des Objekts (Umsetzung 1.11.73).
 
 #### Abweichungen vom Bauplan
 
@@ -5369,3 +5371,81 @@ alle rot aus dem geprüften Grund.
 | G17 | 10 | Portal: stornierter Auftrag keine Gruppe mehr | v822 (1), v827 (1) |
 | G18 | 11 | Migration zählt stornierte mit | v861 (2: SQLite, PostgreSQL) |
 | G19 | 11 | Migration ordnet jeden ersten Auftrag zu | v861 (2: SQLite, PostgreSQL) |
+
+### Antworten des Betriebs zur Nachrunde P2g (04.12.2026)
+
+- **Bestätigt:** Festlegungen 1.11.71-1 bis -4 und 1.11.72-1 bis -11 sowie die Abweichungen (Stand 22190d6e). Bericht und Bilder-ZIP
+  (`bericht_p2g_nachrunde_22190d6e.txt`, `p2g_nachrunde_22190d6e.zip`) im Archiv der Berichte.
+- **F1 (Nebenbefund Hinweis zu PDFs auf der Objektseite):** vor dem gemeinsamen Einspielen als 1.11.73 beheben -- der Baustein bringt das Aussehen seines
+  Hinweises selbst mit, dazu der Wächter; die Server-Schritte auf 1.11.73.
+- **Server-Schritte, feste Vorgabe:** lesende Abfragen immer mit `sudo -u postgres env PGOPTIONS='-c default_transaction_read_only=on' psql …`, zusätzlich
+  zu `BEGIN READ ONLY … ROLLBACK` (in CLAUDE.md unter „Der Weg einer Änderung auf den Server“).
+- **Arbeitsliste:** die Gruppe eines später stornierten Auftrags steht im Portal ohne Hinweis -- später entscheiden, ob „(storniert)“ an die Gruppe gehört
+  (`docs/archiv/befund-vor-echtbetrieb.md`, „Arbeitsliste“).
+- Danach W2.
+
+### Umsetzung 1.11.73 (P2g, Nacharbeit): „Im Portal zeigen“ bringt sein Aussehen selbst mit
+
+**Befund.** Der Baustein `_im_portal.html` steht auf vier Seiten (Kundenakte, Akte samt Mängeln und Abnahme, Objekt, Einsatzbericht). Seit 1.11.39 gestaltete
+er den Dialog zum Teil selbst (`#imPortalDialog …`), setzte aber an drei Stellen Klassen der Seite: den Hinweis zu PDFs und „Portal aus“ (`notice warning`,
+`notice`), die Meldung (`sml`) und an den Dateien die Kennzeichen (`chip chip-…`) und den Knopf (`secondary klein`). Akte und Kundenakte gestalten diese
+Klassen, die Objektseite nicht -- dort stand der Hinweis zu PDFs als große, fette Zeile ohne Kasten, die Kennzeichen ohne Form (Text in der Zeile), der Knopf im
+Aussehen der Seite. Der Einsatzbericht gibt nur Fotos frei (kein Hinweis zu PDFs, keine Plätze an Dateien). Sichtbar wurde es erst mit 1.11.72, weil der
+Klicktest dort zum ersten Mal ein PDF auf der Objektseite freigibt.
+
+**Fehler in 1.11.72, gefunden beim Bauen.** Das Bild des Dialogs an einer Datei des Objekts (`lageplan.pdf`, Quelle `property_documents`) zeigte das Feld
+„Auftrag im Portal“ mit nur „ohne bestimmten Auftrag“ -- entgegen Festlegung 1.11.72-7 (nur bei Projektdateien). Der Server lieferte richtig keine Liste, der
+Baustein setzte `hidden`; aber `#imPortalDialog .ip-feld{display:flex}` (Gewicht 1,1,0) schlug die `[hidden]`-Regel der Objektseite (ohne `!important`,
+Akte, Kundenakte und Einsatzbericht haben `[hidden]{display:none!important}`). Folge: nur das Feld, es ging kein Auftrag hinaus (ohne Liste sendet der Baustein
+keine `auftrag_id`). Der Klicktest prüfte das Feld über das Attribut (`!b.hidden`), nicht über die Sichtbarkeit -- die Gegenprobe G8 belegt, dass er den
+Fehler so nicht sah. Ebenso standen dort Vorschau und Auswahl leer im Fluss (unsichtbar, ohne Inhalt).
+
+**Gebaut.**
+- Jede Klasse des Bausteins trägt das Präfix `ip-` (im Dialog daneben nur `secondary`, gestaltet über `#imPortalDialog button.secondary`) und hat ihre Regel im
+  `<style>` des Bausteins: `ip-meldung` (Kasten: Fläche, 4 px Rand links in der Aktionsfarbe, 13 px, nicht fett) mit `ip-warnung` (Warnfarbe), `ip-status`
+  (13 px), an den Dateien `ip-chip` mit `ip-chip-ok|info|warn|neutral` (rund, 12 px, Farbe je Zustand) und `ip-knopf` (neutral, 32 px, 13 px) -- die Werte
+  wie bisher in Akte und Kundenakte (`.notice`, `.chip-…`, `.doc-actions button`).
+- `#imPortalDialog [hidden]{display:none}` als letzte Regel des Stils: ein verborgener Teil des Dialogs bleibt verborgen, unabhängig von der Seite (kein
+  `!important` -- dasselbe Gewicht wie die Regeln mit `display`, die Reihenfolge entscheidet).
+- Keine Seite geändert, keine Migration, kein Server-Teil.
+
+#### Festlegungen 1.11.73 (Bitte bestätigen)
+
+1. Jede Klasse, die der Baustein „Im Portal zeigen“ vergibt -- im Dialog und an den Dateien --, hat ihre Regel im Baustein (Präfix `ip-`, im Dialog daneben nur `secondary`); keine Seite muss eine Klasse des Bausteins kennen.
+2. Der Hinweis zu PDFs (Warnfarbe) und der Hinweis „Portal aus“ stehen auf jeder Seite als Kasten wie bisher in Akte und Kundenakte.
+3. Die Kennzeichen an den Dateien („Im Portal · …“) sehen auf jeder Seite aus wie bisher in Akte und Kundenakte -- auch auf der Objektseite.
+4. Der Knopf „Im Portal zeigen“ an einer Datei ist überall gleich: neutral, 32 px hoch wie die Knöpfe der Dateiliste in Akte und Kundenakte (an Mängeln und Belegen der Abnahme bisher 40 px, auf der Objektseite das Aussehen der Seite).
+5. Ein verborgener Teil des Dialogs bleibt auf jeder Seite verborgen (`#imPortalDialog [hidden]{display:none}` als letzte Regel) -- damit gilt 1.11.72-7 auch auf der Objektseite.
+
+#### Tests und Prüfung 1.11.73
+
+- Neu `tests/test_v862_im_portal_eigene_stile.py` (6): jede Klasse des Bausteins (Markup, `className`, `classList`, die Klassen der Kennzeichen) hat ihre Regel im
+  Baustein oder steht zentral (`app/static/ds/*.css`, nur `ds-…`); `className`/`classList` nur mit `ip-`; Rundgang über die bekannten Klassen; der Scanner erkennt
+  eine Klasse ohne Regel (Markup, Knopf, Kennzeichen); `[hidden]` zuletzt, nach jeder Regel des Dialogs mit `display`, ohne `!important`; die drei Stellen von
+  1.11.72 tragen die Klassen des Bausteins.
+- `scripts/klicktest_kundenportal_an_dateien.py` 48 -> 59 Prüfungen: gemessen über `getComputedStyle` in der Kundenakte (Bezug: Knopf 32 px, Hinweis als Kasten,
+  Kennzeichen rund mit Fläche), in der Akte (Knopf an Datei und Beleg der Abnahme wie der Bezug) und auf der Objektseite (Kennzeichen, Knopf und Hinweis wie der
+  Bezug, an einer Datei des Objekts kein Feld „Auftrag im Portal“, Vorschau, Auswahl und „Portal aus“ verborgen); Bilder `dialog_objekt_pdf`, `objekt_dateien`.
+
+Im ersten Lauf der Kette war `tests/test_v428_strukturtests_basis_und_makros.py::test_kein_scanner_liest_nur_die_oberste_ebene` rot: der neue Test listete
+die zentralen CSS-Dateien über `vj.TEMPLATES.parent` auf -- der Wächter sieht darin ein Auflisten des Vorlagenordners. Nichts committet; der Pfad kommt jetzt
+aus dem Ordner des Tests (`app/static/ds`), zweiter Lauf grün.
+
+Angepasste Erwartungen:
+- `scripts/klicktest_kundenportal_an_dateien.py::_platz`: das Kennzeichen am Platz alt unter `.chip`, neu unter `.ip-chip` -- nur der Aufbau.
+- `scripts/klicktest_kundenportal_an_dateien.py::AUFTRAG_FELD`: alt sichtbar = `!b.hidden` (Attribut), neu `getComputedStyle(b).display!=='none'` -- strenger;
+  G8 zeigt, dass die alte Messung den Fehler aus 1.11.72 nicht sah.
+
+Gegenproben (je Festlegung, Skript `gegenproben_11173.py`, gelaufen über v862, v831 und den Klicktest; je Datei danach mit gleicher Prüfsumme zurück): 8, alle
+rot aus dem geprüften Grund.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| G1 | 1, 2 | Hinweis zu PDFs wieder `notice warning` | v862 (4), Klicktest (Objekt: Hinweis ohne Kasten, 15 px) |
+| G2 | 2 | Regel `ip-meldung.ip-warnung` weg | v862 (2); Klicktest grün (beide Seiten gleich ohne Warnfarbe -- die Regel prüft der Wächter) |
+| G3 | 1, 3 | Kennzeichen wieder `chip …` | v862 (5), Klicktest (kein Kennzeichen des Bausteins) |
+| G4 | 3 | Regel `ip-chip-info` weg | v862 (2), Klicktest (Kennzeichen ohne Fläche) |
+| G5 | 1, 4 | Knopf wieder `secondary klein` | v862 (4), Klicktest (Beleg der Abnahme 40 px, Objekt im Aussehen der Seite) |
+| G6 | 5 | `#imPortalDialog [hidden]` weg | v862 (1), Klicktest (Feld an der Datei des Objekts sichtbar, Vorschau und Auswahl im Fluss) |
+| G7 | 5 | die Regel vor den Regeln mit `display` | v862 (1), Klicktest (wie G6) |
+| G8 | Klicktest | G6 und dazu die Messung von 1.11.72 (`!b.hidden`) | die Prüfung des Felds bleibt grün -- nur die neue Prüfung „verborgen“ rot |

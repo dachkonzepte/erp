@@ -4,6 +4,18 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.73 – Kundenportal: „Im Portal zeigen“ bringt sein Aussehen selbst mit (P2g)
+
+Nebenbefund aus dem Bericht zu 1.11.71/1.11.72, entschieden vom Betrieb am 04.12.2026 (vor dem gemeinsamen Einspielen beheben). Auf der Seite eines
+Objekts stand im Dialog „Im Portal zeigen“ der Hinweis zu PDFs als große, fette Zeile ohne Kasten und die Kennzeichen an den Dateien („Im Portal · …“) ohne
+Form: der Baustein `_im_portal.html` setzte die Klassen `notice warning` und `chip`, die nur Akte und Kundenakte gestalten (so seit 1.11.39). Jetzt trägt
+jede Klasse des Bausteins das Präfix `ip-` und hat ihre Regel im Baustein, mit denselben Werten wie bisher in Akte und Kundenakte; der Knopf „Im Portal
+zeigen“ an einer Datei ist überall gleich (neutral, 32 px -- an Mängeln und Belegen der Abnahme bisher 40 px). Beim Ansehen der Bilder fiel dazu ein Fehler
+aus 1.11.72 auf: auf der Objektseite stand bei jeder Datei des Objekts das Feld „Auftrag im Portal“ (nur „ohne bestimmten Auftrag“, es ging kein Auftrag
+hinaus) -- `#imPortalDialog .ip-feld{display:flex}` schlug die schwächere `[hidden]`-Regel der Seite, und der Klicktest prüfte nur das Attribut. Der Dialog
+bringt deshalb auch `[hidden]` selbst mit (letzte Regel), der Klicktest misst die Sichtbarkeit. Wächter `tests/test_v862_im_portal_eigene_stile.py`.
+Keine Migration.
+
 ## 1.11.72 – Kundenportal: Projektdateien beim Freigeben einem Auftrag zuordnen (P2g)
 
 Punkt 14 der Liste P2g, Bauplan bestätigt am 04.12.2026. Eine Projektdatei (Akte → Dateien, Objekt → Dokumente) stand im Portal bisher immer unter der

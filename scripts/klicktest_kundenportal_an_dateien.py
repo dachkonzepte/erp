@@ -11,6 +11,11 @@
     Auftrag (1.11.72, P2g-14) das Feld „Auftrag im Portal“ nur bei Projektdateien: Akte mit einem Auftrag -> vorbelegt, gespeichert; Objekt mit einem
                     zweiten Projekt (läuft, abgeschlossen, storniert) -> zwei zur Wahl ohne den stornierten, nichts vorbelegt, der abgeschlossene
                     gewählt und gespeichert; Kundenakte: zurücknehmen und „Wieder freigeben“ mit dem Feld, „ohne bestimmten Auftrag“ gewählt
+    Aussehen (1.11.73) der Baustein bringt seine Stile selbst mit: auf der Objektseite der Hinweis zu PDFs als Kasten (4 px Rand links, Fläche, 13 px,
+                    nicht fett), an einer Datei des Objekts kein Feld „Auftrag im Portal“ (gemessen, nicht nur hidden) und kein leerer Teil des Dialogs;
+                    das Feld der Projektdateien überall nach der Sichtbarkeit geprüft;
+                    Kennzeichen und Knopf an den Dateien wie in der Kundenakte (gemessen über getComputedStyle, verglichen mit der
+                    Kundenakte); in der Akte der Knopf an Datei und Beleg der Abnahme ebenso
     Sonst           keine JS-Fehler
 
 Alles in der Wegwerf-SQLite dieses Laufs (Regel 16); kein Postbote -- „wird vorbereitet“ bleibt so. Stehende Uhr 27.11.2026 10:00.
@@ -167,14 +172,24 @@ def _abfrage(seed, sql, *werte):
 PLATZ = "(q,i)=>document.querySelector(`[data-ip-quelle=\"${q}\"][data-ip-id=\"${i}\"]`)"
 # seit 1.11.72: das Feld „Auftrag im Portal“ -- [sichtbar, Texte der Optionen, gewählter Wert]
 AUFTRAG_FELD = ("(()=>{const b=document.getElementById('imPortalAuftragBlock'),f=document.getElementById('imPortalAuftragFeld');"
-                "return [!b.hidden,[...f.options].map(o=>o.textContent),f.value]})()")
+                "return [getComputedStyle(b).display!=='none',[...f.options].map(o=>o.textContent),f.value]})()")  # seit 1.11.73 sichtbar, nicht nur hidden
 ZURUECK = ("[...document.querySelectorAll('#ipZurueck .ip-zeile')].map(z=>[z.querySelector('.ip-titel').textContent,"
            "[...z.querySelectorAll('button')].map(b=>b.textContent)])")
 
 
+HINWEIS_AUSSEHEN = ("(()=>{const c=getComputedStyle(document.getElementById('imPortalPdf'));"
+                    "return [c.borderLeftWidth,c.borderLeftStyle,c.backgroundColor,c.fontSize,c.fontWeight]})()")
+
+
+async def _aussehen(tab, quelle, i, was):
+    """Berechnete Stile am Platz der Datei (seit 1.11.73): was = 'button' oder '.ip-chip'."""
+    return await tab.js(f"(()=>{{const e=({PLATZ})('{quelle}',{int(i)})?.querySelector('{was}');if(!e)return null;const c=getComputedStyle(e);"
+                        "return [c.height,c.fontSize,c.fontWeight,c.backgroundColor,c.color,c.borderTopWidth,c.borderTopLeftRadius]})()")
+
+
 async def _platz(tab, quelle, i):
     """(Kennzeichen, Knopf da?) am Platz der Datei."""
-    return await tab.js(f"(()=>{{const p=({PLATZ})('{quelle}',{int(i)});if(!p)return null;const c=p.querySelector('.chip');"
+    return await tab.js(f"(()=>{{const p=({PLATZ})('{quelle}',{int(i)});if(!p)return null;const c=p.querySelector('.ip-chip');"
                         f"return [c?c.textContent:'',!!p.querySelector('button')]}})()")
 
 
@@ -197,6 +212,9 @@ async def pruefen(tab, seed, p):
     p.pruefe("Kundenakte: Knopf an der PDF", ok, True)
     await tab.warte_auf_ruhe()
     p.pruefe("Kundenakte: ZIP ohne Knopf", await _platz(tab, "customer_documents", seed["dok"]["zip"]), ["", False])
+    knopf_bezug = await _aussehen(tab, "customer_documents", seed["dok"]["pdf"], "button")
+    p.pruefe("Kundenakte: Knopf an der Datei 32 px, 13 px, Rand 1 px (Bezug für Akte und Objekt, 1.11.73)",
+             [knopf_bezug[0], knopf_bezug[1], knopf_bezug[5]], ["32px", "13px", "1px"])
     await tab.js(f"({PLATZ})('customer_documents',{seed['dok']['bild']}).querySelector('button').click()")
     p.pruefe("Bild: Vorschau, ohne Hinweis zu PDFs", await tab.js(
         "[document.querySelectorAll('#imPortalVorschau img').length,document.getElementById('imPortalPdf').hidden]"), [1, True])
@@ -205,11 +223,18 @@ async def pruefen(tab, seed, p):
     await tab.js("document.querySelector('[data-klick=\"im-portal-zu\"]').click()")
     await tab.js(f"({PLATZ})('customer_documents',{seed['dok']['pdf']}).querySelector('button').click()")
     p.pruefe("PDF: Hinweis zu PDFs", await tab.js("document.getElementById('imPortalPdf').hidden"), False)
+    hinweis_bezug = await tab.js(HINWEIS_AUSSEHEN)
+    p.pruefe("Kundenakte: Hinweis zu PDFs als Kasten (4 px Rand links, 13 px, nicht fett; 1.11.73)",
+             [hinweis_bezug[0], hinweis_bezug[1], hinweis_bezug[2] != "rgba(0, 0, 0, 0)", hinweis_bezug[3], hinweis_bezug[4]],
+             ["4px", "solid", True, "13px", "400"])
     p.pruefe("Kundendatei: kein Feld „Auftrag im Portal“ (F2)", (await tab.js(AUFTRAG_FELD))[0], False)
     await tab.bild("dialog_pdf")
     await tab.js("document.querySelector('[data-klick=\"im-portal-zu\"]').click()")
     await _freigeben(tab, p, "Kundenakte PDF", "customer_documents", seed["dok"]["pdf"], titel=None)
     p.pruefe("Kundenakte: Zahl am Reiter", await tab.js("document.getElementById('zahlImPortal').textContent"), "1")
+    chip_bezug = await _aussehen(tab, "customer_documents", seed["dok"]["pdf"], ".ip-chip")
+    p.pruefe("Kundenakte: Kennzeichen rund, 12 px, mit Fläche (1.11.73)", [chip_bezug[1], chip_bezug[3] != "rgba(0, 0, 0, 0)", chip_bezug[6]],
+             ["12px", True, "999px"])
     p.pruefe("Kundenakte: Titel nie der Dateiname", _abfrage(seed, "SELECT titel FROM portal_freigaben WHERE quelle='customer_documents'")[0][0].endswith(
         "vom 20.11.2026"), True)
     await tab.bild("kundenakte_dokumente")
@@ -218,6 +243,8 @@ async def pruefen(tab, seed, p):
                            f"!!({PLATZ})('project_documents',{seed['projektdok']})?.querySelector('button')")
     p.pruefe("Akte: Knopf an der Datei", ok, True)
     await tab.warte_auf_ruhe()
+    p.pruefe("Akte: Knopf an der Datei wie in der Kundenakte (1.11.73)", await _aussehen(tab, "project_documents", seed["projektdok"], "button"),
+             knopf_bezug)
     await tab.js(f"({PLATZ})('project_documents',{seed['projektdok']}).querySelector('button').click()")
     p.pruefe("Akte: Feld „Auftrag im Portal“, vorbelegt mit dem einzigen Auftrag", await tab.js(AUFTRAG_FELD),
              [True, ["ohne bestimmten Auftrag", "A-2026-0042 · Dach"], str(seed["auftrag"])])
@@ -230,6 +257,8 @@ async def pruefen(tab, seed, p):
                            f"!!({PLATZ})('order_acceptance_files',{seed['beleg']})?.querySelector('button')")
     p.pruefe("Akte: Knopf am Beleg der Abnahme", ok, True)
     await tab.warte_auf_ruhe()
+    p.pruefe("Akte: Knopf am Beleg der Abnahme wie in der Kundenakte (1.11.73, bis 1.11.72 40 px)",
+             await _aussehen(tab, "order_acceptance_files", seed["beleg"], "button"), knopf_bezug)
     p.pruefe("Akte: am Beleg ohne Datei kein Platz und kein Knopf", await _platz(tab, "order_acceptance_files", seed["beleg_ohne"]), None)
     await tab.bild("akte_abnahme")
 
@@ -238,6 +267,19 @@ async def pruefen(tab, seed, p):
     await tab.warte_auf_ruhe()
     p.pruefe("Objekt: die Datei des Projekts schon im Portal", await _platz(tab, "project_documents", seed["projektdok"]), ["Im Portal · wird vorbereitet", False])
     p.pruefe("Objekt: Datei eines Projekts eines anderen Kunden ohne Knopf", await _platz(tab, "project_documents", seed["fremd_dok"]), ["", False])
+    p.pruefe("Objekt: Kennzeichen wie in der Kundenakte (1.11.73, bis 1.11.72 ohne Form)",
+             await _aussehen(tab, "project_documents", seed["projektdok"], ".ip-chip"), chip_bezug)
+    p.pruefe("Objekt: Knopf an der Datei wie in der Kundenakte (1.11.73)", await _aussehen(tab, "property_documents", seed["objektdok"], "button"),
+             knopf_bezug)
+    await tab.js(f"({PLATZ})('property_documents',{seed['objektdok']}).querySelector('button').click()")
+    p.pruefe("Objekt: Hinweis zu PDFs sichtbar", await tab.js("document.getElementById('imPortalPdf').hidden"), False)
+    p.pruefe("Objekt: Datei des Objekts ohne Feld „Auftrag im Portal“ (1.11.73, bis 1.11.72 sichtbar)", (await tab.js(AUFTRAG_FELD))[0], False)
+    p.pruefe("Objekt: Vorschau, Auswahl und Hinweis „Portal aus“ verborgen", await tab.js(
+        "['imPortalVorschau','imPortalAuswahl','imPortalAus'].map(i=>getComputedStyle(document.getElementById(i)).display)"), ["none", "none", "none"])
+    p.pruefe("Objekt: Hinweis zu PDFs als Kasten wie in der Kundenakte (1.11.73, bis 1.11.72 ohne Kasten)", await tab.js(HINWEIS_AUSSEHEN),
+             hinweis_bezug)
+    await tab.bild("dialog_objekt_pdf")
+    await tab.js("document.querySelector('[data-klick=\"im-portal-zu\"]').click()")
     await _freigeben(tab, p, "Objekt Datei", "property_documents", seed["objektdok"])
     # seit 1.11.72: Datei des zweiten Projekts -- zwei Aufträge zur Wahl (der stornierte fehlt), nichts vorbelegt; der abgeschlossene gewählt
     laeuft, abgeschlossen, _storniert = seed["auftraege2"]
@@ -253,6 +295,7 @@ async def pruefen(tab, seed, p):
         seed, "SELECT auftrag_id FROM portal_freigaben WHERE quelle='project_documents' AND quelle_id=?", seed["projektdok2"]), [(abgeschlossen,)])
     p.pruefe("Objekt: Kennzeichen an der zweiten Projektdatei", await _platz(tab, "project_documents", seed["projektdok2"]),
              ["Im Portal · wird vorbereitet", False])
+    await tab.bild_ganz("objekt_dateien")  # seit 1.11.73: Kennzeichen und Knöpfe an den Dateien des Objekts
 
     # seit 1.11.72: zurücknehmen und „Wieder freigeben“ in der Kundenakte -- dasselbe Feld, die Liste kommt vorher vom Server
     (titel,), = _abfrage(seed, "SELECT titel FROM portal_freigaben WHERE quelle='project_documents' AND quelle_id=?", seed["projektdok"])

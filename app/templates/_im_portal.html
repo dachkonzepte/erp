@@ -13,7 +13,12 @@
    „Umsetzung 1.11.38“ und „Umsetzung 1.11.39“.
    Seit 1.11.72 (P2g-14): bei einer Projektdatei das Feld „Auftrag im Portal“ -- imPortalOeffnen({…, auftraege, vorbelegt}) mit der Liste und der
    Vorbelegung vom Server (GET /api/portal-freigaben/unterlagen); ohne Liste (jede andere Quelle) fehlt das Feld. imPortalWiederOeffnen() lädt beides vorher
-   („Wieder freigeben“ der Kundenakte). Gesendet wird auftrag_id nur mit gewähltem Auftrag; leer = „ohne bestimmten Auftrag“. #}
+   („Wieder freigeben“ der Kundenakte). Gesendet wird auftrag_id nur mit gewähltem Auftrag; leer = „ohne bestimmten Auftrag“.
+   Seit 1.11.73: jede Klasse, die der Baustein vergibt -- im Dialog und an den Dateien --, hat ihre Regel hier (Präfix ip-, außer secondary im Dialog); keine
+   Seite muss eine Klasse des Bausteins kennen (die Objektseite kannte notice und chip nicht: Hinweis zu PDFs ohne Kasten, Kennzeichen ohne Form).
+   Ebenso gilt hidden im Dialog über die eigene Regel #imPortalDialog [hidden] (zuletzt im Stil) -- auf der Objektseite schlug .ip-feld{display:flex}
+   die schwächere [hidden]-Regel der Seite, das Feld „Auftrag im Portal“ stand bei jeder Datei des Objekts (1.11.72).
+   Wächter tests/test_v862_im_portal_eigene_stile.py. #}
 {% include "_fehlertext.html" %}
 {% include "_speichern.html" %}
 {% include "_aktionen.html" %}
@@ -40,7 +45,18 @@
   /* seit 1.11.39: eigene Stile im Dialog -- er steht auch auf Seiten, die nur ihre eigenen Klassen gestalten (Einsatzbericht) */
   #imPortalDialog button{height:40px;padding:0 16px;border:0;border-radius:var(--ds-ecke-feld);background:var(--ds-aktion);color:var(--ds-auf-aktion);font-family:var(--ds-schrift-text);font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
   #imPortalDialog button.secondary{border:1px solid var(--ds-linie-stark);background:var(--ds-flaeche);color:var(--ds-stark)}
+  /* seit 1.11.73: Hinweise und Meldung im Dialog, Kennzeichen und Knopf an den Dateien -- eigene Stile wie in Akte und Kundenakte */
+  #imPortalDialog .ip-meldung{margin:0;background:var(--ds-flaeche-2);border-left:4px solid var(--ds-aktion);border-radius:var(--ds-ecke-feld);padding:10px 12px;font-size:13px;font-weight:400;line-height:1.45;color:var(--ds-text)}
+  #imPortalDialog .ip-meldung.ip-warnung{background:var(--ds-warn-hell);border-left-color:var(--ds-warn-text)}
+  #imPortalDialog .ip-status{font-size:13px}
+  .ip-datei .ip-chip{font-size:12px;font-weight:600;line-height:1.4;border-radius:999px;padding:3px 10px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+  .ip-datei .ip-chip-ok{color:var(--ds-ok-text);background:var(--ds-ok-hell)}.ip-datei .ip-chip-info{color:var(--ds-info-text);background:var(--ds-info-hell)}
+  .ip-datei .ip-chip-warn{color:var(--ds-warn-text);background:var(--ds-warn-hell)}.ip-datei .ip-chip-neutral{color:var(--ds-text-2);background:var(--ds-flaeche-2)}
+  .ip-datei button.ip-knopf{height:32px;padding:0 10px;border:1px solid var(--ds-linie-stark);border-radius:var(--ds-ecke-feld);background:var(--ds-flaeche);color:var(--ds-stark);font-family:var(--ds-schrift-text);font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;white-space:nowrap;filter:none}
+  .ip-datei button.ip-knopf:hover{background:var(--ds-flaeche-2);border-color:var(--ds-linie-stark);filter:none}
   #imPortalDialog #imPortalTitelFeld,#imPortalDialog #imPortalAuftragFeld{width:100%;min-height:40px;border:1px solid var(--ds-feld-rand);border-radius:var(--ds-ecke-feld);padding:8px 12px;font-family:var(--ds-schrift-text);font-size:14px;color:var(--ds-text);background:var(--ds-flaeche)}
+  /* seit 1.11.73: zuletzt -- ein verborgener Teil des Dialogs bleibt verborgen, auch auf einer Seite ohne starke [hidden]-Regel (Objektseite) */
+  #imPortalDialog [hidden]{display:none}
 </style>
 <dialog id="imPortalDialog" aria-labelledby="imPortalTitel"><div class="ip">
   <div class="ip-kopf"><h3 id="imPortalTitel">Im Portal zeigen</h3><button type="button" class="secondary" data-klick="im-portal-zu" aria-label="Schließen">✕</button></div>
@@ -51,9 +67,9 @@
     <p class="ip-hinweis" id="imPortalTitelHinweis">Diesen Titel sieht der Kunde – nie den Dateinamen.</p></div>
   <div class="ip-feld" id="imPortalAuftragBlock" hidden><label for="imPortalAuftragFeld">Auftrag im Portal</label><select id="imPortalAuftragFeld"></select>
     <p class="ip-hinweis">Darunter sieht der Kunde die Datei im Portal. Ändern später nur über Zurücknehmen und neu freigeben.</p></div>
-  <div class="notice warning" id="imPortalPdf" hidden>PDFs können Angaben enthalten, die nicht sichtbar sind (Verfasser, Kommentare, Fotos mit Ort) – im Zweifel als neues PDF speichern.</div>
-  <div class="notice" id="imPortalAus" hidden>Das Kundenportal ist für diesen Kunden aus – er sieht die Unterlage erst, wenn es an ist.</div>
-  <div class="ip-knoepfe"><span class="sml" id="imPortalStatus" role="status"></span><button type="button" class="secondary" data-klick="im-portal-zu">Abbrechen</button><button type="button" id="imPortalKnopf" data-klick="im-portal-freigeben">Im Portal zeigen</button></div>
+  <div class="ip-meldung ip-warnung" id="imPortalPdf" hidden>PDFs können Angaben enthalten, die nicht sichtbar sind (Verfasser, Kommentare, Fotos mit Ort) – im Zweifel als neues PDF speichern.</div>
+  <div class="ip-meldung" id="imPortalAus" hidden>Das Kundenportal ist für diesen Kunden aus – er sieht die Unterlage erst, wenn es an ist.</div>
+  <div class="ip-knoepfe"><span class="ip-status" id="imPortalStatus" role="status"></span><button type="button" class="secondary" data-klick="im-portal-zu">Abbrechen</button><button type="button" id="imPortalKnopf" data-klick="im-portal-freigeben">Im Portal zeigen</button></div>
 </div></dialog>
 {% endif %}
 <script>
@@ -61,8 +77,8 @@ const IM_PORTAL_DARF = "{{ 'ja' if im_portal_darf else 'nein' }}" === "ja";  // 
 const IM_PORTAL_KEIN_FOTO = 'Bitte mindestens ein Foto ankreuzen.';
 const IM_PORTAL_OHNE_AUFTRAG = 'ohne bestimmten Auftrag';  // seit 1.11.72 (P2g-14), wie die Gruppe im Portal
 const IM_PORTAL_HOCHGELADEN = ['customer_documents', 'project_documents', 'property_documents', 'defect_files', 'order_acceptance_files'];
-const IM_PORTAL_CHIP = {sichtbar: ['chip-ok', 'Im Portal'], wird_vorbereitet: ['chip-info', 'Im Portal · wird vorbereitet'],
-  gescheitert: ['chip-warn', 'Im Portal · Kopie gescheitert'], ruht: ['chip-neutral', 'Im Portal · ruht']};
+const IM_PORTAL_CHIP = {sichtbar: ['ip-chip-ok', 'Im Portal'], wird_vorbereitet: ['ip-chip-info', 'Im Portal · wird vorbereitet'],
+  gescheitert: ['ip-chip-warn', 'Im Portal · Kopie gescheitert'], ruht: ['ip-chip-neutral', 'Im Portal · ruht']};
 var imPortalAuftrag = null, imPortalInfo = new Map(), imPortalNachher = new Map();
 function imPortalKnopfText() {
   const a = imPortalAuftrag, n = a ? (a.auswahl ? imPortalGewaehlt().length : a.ids.length) : 0;
@@ -155,15 +171,15 @@ function imPortalPlatz(platz, info) {
   const soll = platz.dataset.ipKunde ? Number(platz.dataset.ipKunde) : null;
   const fremd = !!(soll && info && info.customer_id !== soll);
   if (b) {
-    const [klasse, wort] = b.anderer_kunde || fremd ? ['chip-neutral', 'Im Portal eines anderen Kunden'] : (IM_PORTAL_CHIP[b.zustand] || ['chip-neutral', b.zustand_text]);
+    const [klasse, wort] = b.anderer_kunde || fremd ? ['ip-chip-neutral', 'Im Portal eines anderen Kunden'] : (IM_PORTAL_CHIP[b.zustand] || ['ip-chip-neutral', b.zustand_text]);
     const chip = document.createElement('span');
-    chip.className = 'chip ' + klasse; chip.textContent = wort;
+    chip.className = 'ip-chip ' + klasse; chip.textContent = wort;
     if (b.grund) chip.title = b.grund;
     teile.push(chip);
   }
   if (info && info.freigebbar && !fremd) {
     const knopf = document.createElement('button');
-    knopf.type = 'button'; knopf.className = 'secondary klein'; knopf.textContent = 'Im Portal zeigen';
+    knopf.type = 'button'; knopf.className = 'ip-knopf'; knopf.textContent = 'Im Portal zeigen';
     knopf.dataset.klick = 'im-portal-datei'; knopf.dataset.ipQuelle = platz.dataset.ipQuelle; knopf.dataset.ipId = String(Number(platz.dataset.ipId));
     knopf.dataset.ipWas = platz.dataset.ipWas || ''; knopf.dataset.ipVorschau = platz.dataset.ipVorschau || '';
     teile.push(knopf);
