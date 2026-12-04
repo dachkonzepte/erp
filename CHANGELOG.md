@@ -4,6 +4,15 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.71 – Kundenportal: Webseite im neuen Tab, „offen“ erst ab „fällig seit“ in der Signalfarbe (P2g)
+
+Nebenbefunde N1, N3 und N4 aus dem Bericht zu P2g, entschieden vom Betrieb am 04.12.2026. Der Link zur Webseite in der Kontaktkarte der Übersicht
+öffnet jetzt einen neuen Tab wie Impressum und Datenschutz im Fuß (die Kontaktkarte der Fehlerseiten hat keinen Link zur Webseite -- der Bericht nannte
+sie fälschlich mit). Das Kennzeichen „offen“ bzw. „teilweise bezahlt“ einer Rechnung steht nur noch in der Signalfarbe, wenn „fällig seit …“ darunter
+steht, sonst neutral (bis 1.11.70 immer in der Signalfarbe, auch vor der Fälligkeit); ebenso der Zähler „2 offen“ auf der Kachel „Rechnungen“ der
+Übersicht, nur wenn die zuerst fällige Rechnung fällig seit ist -- das sagt der Server (`faellig_seit`), die Seite setzt nur die Farbe. Der Satz über den
+Unterlagen lautet jetzt „„Ansehen“ öffnet die Unterlage in einem neuen Tab.“ Keine Migration.
+
 ## 1.11.70 – Kundenakte: „Wieder freigeben“ an einer zurückgenommenen Freigabe (P2g)
 
 Punkt 13 der Liste des Betriebs vom 03.12.2026: im Reiter „Im Portal“ der Kundenakte steht unter „Zurückgenommen“ jetzt „Wieder freigeben“ (neutraler Knopf). Der Knopf öffnet

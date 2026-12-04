@@ -296,7 +296,7 @@ WORTLAUT = [
     "Zu den Rechnungen ›", "Alle Termine ›", "Zu den Unterlagen ›", "Zu den Fotos ›", "Zuletzt: ", "Zuletzt hinzugefügt am ", "Alles bezahlt",
     "Zurzeit kein fester Termin", "Noch keine Unterlagen",
     "Sobald es Unterlagen zu Ihrem Auftrag gibt, finden Sie sie hier. Bis dahin erhalten Sie alles wie gewohnt per E-Mail oder Post.",
-    "Angebote, Verträge, Protokolle und Dokumente zu Ihren Aufträgen, die neuesten zuerst. „Ansehen“ öffnet die Unterlage hier im Browser.",
+    "Angebote, Verträge, Protokolle und Dokumente zu Ihren Aufträgen, die neuesten zuerst. „Ansehen“ öffnet die Unterlage in einem neuen Tab.",  # seit 1.11.71 (P2g-N4), bis 1.11.70 „hier im Browser“
     "Tippen Sie auf eine Unterlage, um sie anzusehen.", "Hier erscheinen Angebote, Verträge und Protokolle zu Ihren Aufträgen.",
     "Ihre Rechnungen mit dem aktuellen Stand der Zahlungen. Bei Fragen zu einer Rechnung rufen Sie uns gern an.", "Offen insgesamt",
     "Stand der Zahlungen: ", "Überweisungen der letzten Tage sind eventuell noch nicht verbucht. Unsere Bankverbindung steht auf jeder Rechnung.",

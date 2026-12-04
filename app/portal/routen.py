@@ -255,6 +255,7 @@ class KachelRechnungen(_Aus):
     offen: int
     betrag: str | None
     faellig: str | None
+    faellig_seit: bool  # seit 1.11.71 (P2g-N3): die zuerst fällige ist fällig seit -- nur dann „N offen“ in der Signalfarbe
 
 
 class KachelEinsatz(_Aus):

@@ -10,6 +10,8 @@ Text kommt vom Server, die Seite setzt ihn nur als Text (textContent). Nichts hi
   Stunde: alt (Hinweis auf der Seite).
 - Zustand einer Rechnung (Entwurf Seite 5): Kennzeichen und Hinweis -- „fällig seit“ statt „fällig am“, wenn überfällig; keine roten Warnfarben. Seit
   1.11.68 (P2g-6) trägt jeder Hinweis, ob er in der Warnfarbe steht: nur „fällig seit …“ (bis dahin alle Hinweise, auch „fällig am“ und „noch offen“).
+  Seit 1.11.71 (P2g-N3) ebenso das Kennzeichen „offen“ bzw. „teilweise bezahlt“: in der Signalfarbe nur, wenn „fällig seit …“ darunter steht, sonst
+  neutral; der Zähler „N offen“ der Kachel „Rechnungen“ nur, wenn die zuerst fällige Rechnung fällig seit ist (`faellig_seit`).
 - Seit 1.11.68 (P2g-4): „Zuletzt: …“ der Übersicht nennt das Datum nur einmal -- steht es schon im Titel („Pläne vom 03.12.2026“), kein „vom …“ dahinter.
 """
 
@@ -34,7 +36,8 @@ ART_TEXT = {"angebot": "Angebot", "auftrag": "Auftragsbestätigung", "vertrag": 
 NICHT_UNTER_UNTERLAGEN = ("rechnung", "mahnung", "foto")
 
 # Zustand einer Rechnung -> (Kennzeichen, Farbe); Farben ohne Rot (Entwurf Seite 5)
-ZUSTAND = {"offen": ("offen", "warn"), "teilweise_bezahlt": ("teilweise bezahlt", "warn"), "bezahlt": ("bezahlt", "ok"), "guthaben": ("Guthaben", "info"),
+# seit 1.11.71 (P2g-N3): „offen“ und „teilweise bezahlt“ neutral -- in der Signalfarbe (warn) erst ab „fällig seit“ (_zustand())
+ZUSTAND = {"offen": ("offen", "neutral"), "teilweise_bezahlt": ("teilweise bezahlt", "neutral"), "bezahlt": ("bezahlt", "ok"), "guthaben": ("Guthaben", "info"),
            "enthalten": ("in Schlussrechnung enthalten", "neutral"), "storniert": ("storniert", "neutral"), "storno": ("Storno", "neutral")}
 
 
@@ -138,6 +141,8 @@ def _zustand(z: dict) -> dict:
         text = f"Storno zu {z['bezug']}"
     hinweis = []
     if z["zustand"] in ("offen", "teilweise_bezahlt"):
+        if z["faellig"] and z["ueberfaellig"]:
+            farbe = "warn"  # seit 1.11.71 (P2g-N3): wie der Hinweis „fällig seit“
         if z["zustand"] == "teilweise_bezahlt":
             hinweis.append({"text": f"noch offen {geld(z['offen'])}", "warn": False})
         if z["faellig"]:
@@ -195,13 +200,14 @@ def uebersicht(z: dict, heute: date | None = None) -> dict:
     if z["einsatz_von"]:
         wo = " · ".join(t for t in ((z["einsatz_betreff"] or "").strip(), z["einsatz_objekt"] or "") if t)
         einsatz = {"wann": tage(z["einsatz_von"], z["einsatz_bis"], kurz=True), "wo": wo}
-    faellig = None
+    faellig, seit = None, False
     if z["faellig_nummer"] or z["faellig_titel"]:
         seit = heute is not None and z["faellig_am"] is not None and z["faellig_am"] < heute
         faellig = " ".join(t for t in (z["faellig_titel"], z["faellig_nummer"]) if t) + (
             f", fällig {'seit' if seit else 'am'} {datum(z['faellig_am'])}" if z["faellig_am"] else "")
     return {
-        "rechnungen": {"offen": z["offen_anzahl"], "betrag": geld(z["offen_summe"]) if z["offen_anzahl"] else None, "faellig": faellig},
+        "rechnungen": {"offen": z["offen_anzahl"], "betrag": geld(z["offen_summe"]) if z["offen_anzahl"] else None, "faellig": faellig,
+                       "faellig_seit": bool(seit and z["offen_anzahl"] and z["faellig_am"])},  # seit 1.11.71: der Zähler in der Signalfarbe
         "einsatz": einsatz,
         "unterlagen": {"zahl": z["unterlagen"], "zuletzt": mit_datum(z["unterlage_titel"], z["unterlage_datum"]) if z["unterlage_titel"] else None},
         "fotos": {"zahl": z["fotos"], "zuletzt": datum(z["foto_am"]) if z["foto_am"] else None},

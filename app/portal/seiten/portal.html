@@ -42,7 +42,8 @@
     {% else %}<p class="kontakt-knopf telefon">{{ symbol("telefon") }}<span>{{ f.telefon }}</span></p>{% endif %}
   {% endif %}
   {% if f.email %}<a class="kontakt-knopf" href="mailto:{{ f.email }}">{{ symbol("mail") }}<span>{{ f.email }}</span></a>{% endif %}
-  {% if art == "d" and f.webseite %}<a class="kontakt-knopf nur-breit" href="https://{{ f.webseite }}">{{ symbol("web") }}<span>{{ f.webseite }}</span></a>{% endif %}
+  {#- seit 1.11.71 (P2g-N1): die Webseite im neuen Tab wie Impressum und Datenschutz im Fuß -#}
+  {% if art == "d" and f.webseite %}<a class="kontakt-knopf nur-breit" href="https://{{ f.webseite }}" target="_blank" rel="noopener noreferrer">{{ symbol("web") }}<span>{{ f.webseite }}</span></a>{% endif %}
   {% if art == "d" and (f.strasse or f.ort) %}<p class="leise nur-schmal">{{ [f.strasse, f.ort] | select | join(", ") }}</p>{% endif %}
 </section>
 {% endif %}
@@ -146,7 +147,7 @@
         </div>
         <div class="kacheln">
           <button type="button" class="karte kachel-karte" data-bereich="rechnungen">
-            <span class="kachel-kopf"><span class="kachel">{{ symbol("rechnung") }}</span><span class="kachel-name">Rechnungen</span><span class="chip warn" id="k-rechnungen-zahl" hidden></span></span>
+            <span class="kachel-kopf"><span class="kachel">{{ symbol("rechnung") }}</span><span class="kachel-name">Rechnungen</span><span class="chip" id="k-rechnungen-zahl" hidden></span></span>
             <span class="kachel-wert" id="k-rechnungen-wert"></span><span class="leise kachel-satz" id="k-rechnungen-satz"></span>
             <span class="kachel-link nur-breit">Zu den Rechnungen ›</span>
           </button>
@@ -182,7 +183,7 @@
 
   <div class="bereich" id="bereich-unterlagen" hidden>
     <h1 tabindex="-1">Unterlagen</h1>
-    <p class="text bereich-satz"><span class="nur-breit">Angebote, Verträge, Protokolle und Dokumente zu Ihren Aufträgen, die neuesten zuerst. „Ansehen“ öffnet die Unterlage hier im Browser.</span><span class="nur-schmal">Tippen Sie auf eine Unterlage, um sie anzusehen.</span></p>
+    <p class="text bereich-satz"><span class="nur-breit">Angebote, Verträge, Protokolle und Dokumente zu Ihren Aufträgen, die neuesten zuerst. „Ansehen“ öffnet die Unterlage in einem neuen Tab.</span><span class="nur-schmal">Tippen Sie auf eine Unterlage, um sie anzusehen.</span></p>
     <div class="liste" id="u-liste"></div>
   </div>
 

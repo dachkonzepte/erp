@@ -514,6 +514,7 @@
     var r = d.rechnungen;
     el('k-rechnungen-zahl').textContent = r.offen ? r.offen + ' offen' : '';
     el('k-rechnungen-zahl').hidden = !r.offen;
+    el('k-rechnungen-zahl').classList.toggle('warn', !!r.faellig_seit);  // seit 1.11.71 (P2g-N3): die Signalfarbe erst ab „fällig seit“
     el('k-rechnungen-wert').textContent = r.offen ? r.betrag + ' offen' : B.alles_bezahlt_kachel;
     el('k-rechnungen-satz').textContent = r.faellig || '';
     el('k-einsatz-wert').textContent = d.einsatz ? d.einsatz.wann : B.kein_termin;

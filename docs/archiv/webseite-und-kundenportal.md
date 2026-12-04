@@ -4984,7 +4984,7 @@ Format müsste ihn weglassen -- Server-Schritt) und im Verlauf des Browsers. Nic
   das Kennzeichen erst ab „fällig seit“ in der Signalfarbe?
 - Der Satz unter „Unterlagen“ sagt weiter „„Ansehen“ öffnet die Unterlage hier im Browser.“ (Entwurf P2) -- stimmt noch, aber „in einem neuen Tab“ wäre genauer.
 
-#### Festlegungen 1.11.68 (Bitte bestätigen)
+#### Festlegungen 1.11.68 (bestätigt am 04.12.2026)
 
 1. Impressum und Datenschutz öffnen im Fuß jeder Seite des Portals -- auch der Fehlerseiten und der Wartungsseite von nginx -- einen neuen Tab mit `rel="noopener noreferrer"`.
 2. „Ansehen“ (am Handy das Tippen auf die Zeile) öffnet die Unterlage in einem neuen Tab, das Portal bleibt stehen -- neu gefasst 1.11.46-3 und P2 (26.11.2026) „Ansehen im selben Tab“.
@@ -5083,7 +5083,7 @@ selben Tag hießen bis 1.11.68 beide „<Kategorie> vom <Datum>“, ebenso mehre
 - **Andere Wege, die erwogen wurden:** die Uhrzeit im Titel („… 14:32“) -- zwei Fotos aus einem Hochladen haben dieselbe Minute; der ursprüngliche Dateiname --
   bewusst nie (P2, „Titel statt Dateiname“); nur der Dateiname mit Nummer, der Titel gleich -- im Portal stünden zwei gleiche Zeilen.
 
-#### Festlegungen 1.11.69 (Bitte bestätigen)
+#### Festlegungen 1.11.69 (bestätigt am 04.12.2026)
 
 1. Zwei Freigaben eines Kunden, die nicht zurückgenommen sind, tragen nie denselben Titel; verglichen ohne Groß- und Kleinschreibung.
 2. Ein vergebener Titel bekommt beim Freigeben die kleinste freie Nummer ab 2 („… (2)“); eine Nummer am Ende zählt mit; höchstens 120 Zeichen, gekürzt vor der Nummer.
@@ -5130,7 +5130,7 @@ Punkt 13 der Liste („mit Eintrag in Verlauf/Protokoll wie beim Freigeben“).
 - Für Bauplan P2g-14 (Projektdateien einem Auftrag zuordnen) ist „Wieder freigeben“ zugleich der Weg, eine bestehende Freigabe mit anderem Auftrag neu
   freizugeben.
 
-#### Festlegungen 1.11.70 (Bitte bestätigen)
+#### Festlegungen 1.11.70 (bestätigt am 04.12.2026)
 
 1. Unter „Zurückgenommen“ steht „Wieder freigeben“ (neutraler Knopf wie „Erneut versuchen“; Grün bleibt den Vorschlägen); ob, sagt der Server (`wieder_freigeben`), die Seite zeigt nur das.
 2. Der Knopf steht nur an der jüngsten Zeile je Unterlage.
@@ -5169,7 +5169,7 @@ Syntaxfehler der eigenen Ersetzung abgebrochen -- neu gefasst, im zweiten Lauf r
 Ohne Gegenprobe: 1.11.70-1, Teil „neutraler Knopf“ (reine Anzeige, im Bild geprüft); 1.11.70-7 (derselbe Weg wie Freigeben, unverändert -- seine
 Gegenproben stehen bei 1.11.36; die Verdrahtung des Dialogs prüfen H11 und der Klicktest). Klicktests des Portals und der Kundenakte (7) grün.
 
-### Befund zu Punkt 15: Termine im Portal vor Beginn der Arbeiten (03.12.2026, nur Befund, nichts gebaut)
+### Befund zu Punkt 15: Termine im Portal vor Beginn der Arbeiten (03.12.2026, nur Befund, nichts gebaut; entschieden am 04.12.2026: so lassen)
 
 - **Status eines neuen Auftrags: immer „läuft“.** Einen Auftrag legt genau eine Stelle an, `app/orders.py::create_order_from_quote()` (`Order(…, status=LAEUFT)`).
   Darüber gehen das Beauftragen eines Angebots in der Akte, der Schnellauftrag (`app/quick_service_orders.py`, legt Projekt, Angebot und Auftrag an), die
@@ -5187,7 +5187,7 @@ Gegenproben stehen bei 1.11.36; die Verdrahtung des Dialogs prüfen H11 und der 
   Entscheidung: soll ein pausierter Auftrag seine künftigen Tage weiter zeigen? Heute ja (1.11.42-4). Wer pausiert, verschiebt meist die Einsätze -- ändert
   das Büro sie nicht, sähe der Kunde Termine, die nicht stattfinden. Möglich wäre: bei „pausiert“ nur die vergangenen Tage. Nicht gebaut.
 
-### Bauplan zu Punkt 14: Projektdateien beim Freigeben einem Auftrag zuordnen (03.12.2026, wartet auf Bestätigung)
+### Bauplan zu Punkt 14: Projektdateien beim Freigeben einem Auftrag zuordnen (03.12.2026, bestätigt am 04.12.2026)
 
 Kurzer Bauplan als `bildgrundlage/bauplan_p2g14_214f6c00.txt` (nach der Bestätigung im Archiv der Berichte). Kern: Spalte `portal_freigaben.auftrag_id` (nur für
 Projektdateien, CHECK), Feld „Auftrag“ im Dialog „Im Portal zeigen“ mit der Vorbelegung vom Server (genau ein nicht stornierter Auftrag des Projekts, sonst
@@ -5195,3 +5195,63 @@ Projektdateien, CHECK), Feld „Auftrag“ im Dialog „Im Portal zeigen“ mit 
 Zurücknehmen und „Wieder freigeben“, 1.11.70); im Portal gruppiert unter dem Auftrag der Freigabe, die Kette (wer sieht) bleibt. Fragen: F1 bestehende
 Freigaben in der Migration wie die Vorbelegung zuordnen (Vorschlag) oder alle ohne Auftrag lassen; F2 Objekt- und Kundendateien bleiben ohne Auftrag;
 F3 abgeschlossene Aufträge wählbar, stornierte nicht.
+
+### Antworten des Betriebs zu P2g (04.12.2026)
+
+- **Bestätigt:** Festlegungen 1.11.68-1 bis -18, 1.11.69-1 bis -5, 1.11.70-1 bis -7 und die Abweichungen (Stand b29e6b65). Bericht, Bauplan P2g-14 und
+  die Bilder der vier geänderten Klicktests aus dem Endlauf auf 214f6c00 (`p2g_214f6c00.zip`) im Archiv der Berichte.
+- **Punkt 3 (Titel des Tabs):** so lassen. Es war Edge mit einem hochgeladenen PDF ohne eigenen Titel -- Edge zeigt dann den letzten Teil der Adresse. Kein
+  Name in der Adresse.
+- **Punkt 15 (Termine vor Beginn):** so lassen; ein pausierter Auftrag zeigt seine künftigen festen Tage weiter (1.11.42-4 bleibt).
+- **N1:** ja -- der Link zur Webseite in der Kontaktkarte im neuen Tab wie der Fuß. Der Bericht nannte dazu die Fehlerseiten: deren Kontaktkarte (Art „e“,
+  Anrufen und E-Mail wie im Entwurf) hat keinen Link zur Webseite; gebaut nur in der Übersicht (1.11.71). **N2:** so lassen (Datum in Titel und Spalte).
+  **N3:** ja -- das Kennzeichen „offen“ erst ab „fällig seit“ in der Signalfarbe. **N4:** ja -- „… öffnet die Unterlage in einem neuen Tab.“
+- **Punkt 14:** Bauplan bestätigt, bauen. F1 wie Vorschlag (die Migration ordnet bestehende Freigaben von Projektdateien einmal wie die Vorbelegung zu und
+  meldet die Zahl), F2 ja (Objekt- und Kundendateien ohne Auftrag), F3 ja (abgeschlossene wählbar, stornierte nicht). Im Bericht dazu: wie zeigt das Portal
+  andere Unterlagen eines später stornierten Auftrags (z. B. die Auftragsbestätigung)? Die Gruppe der Projektdateien soll sich genauso verhalten.
+- **Server-Schritte künftig** mit vollem Pfad (`/home/tobias/erp/...`), vor jedem `install` die Sicherung nach `/home/tobias` und `diff -u`.
+- **Einspielen:** alles zusammen (1.11.68 bis Punkt 14 samt N1, N3, N4), danach ein Rauchtest; danach W2.
+
+### Umsetzung 1.11.71 (P2g, Nachrunde): N1, N3, N4
+
+- **N1:** der Link zur Webseite in der Kontaktkarte der Übersicht trägt `target="_blank" rel="noopener noreferrer"` wie Impressum und Datenschutz im Fuß
+  (1.11.68); Telefon (`tel:`) und E-Mail (`mailto:`) bleiben ohne `target`. Die Kontaktkarte der Fehlerseiten und der Seite ohne JavaScript (Art „e“) hat
+  weiter keinen Link zur Webseite, die Wartungsseite von nginx nur Impressum und Datenschutz.
+- **N3:** `app/portal/bereiche.py::_zustand()` -- „offen“ und „teilweise bezahlt“ sind neutral (`ZUSTAND`), in der Signalfarbe (`warn`) nur, wenn die Rechnung
+  fällig und überfällig ist, also genau dann, wenn „fällig seit …“ darunter steht. Die Übersicht (`uebersicht()`) liefert dazu `faellig_seit` (die zuerst
+  fällige ist fällig seit; Schema `KachelRechnungen`), die Seite setzt danach die Klasse `warn` am Zähler „N offen“ (`zeichneUebersicht()`); im Markup steht
+  der Zähler ohne feste Farbe. Die übrigen Kennzeichen (bezahlt, Guthaben, enthalten, storniert, Storno) unverändert.
+- **N4:** über der Liste „Unterlagen“ (breit): „Angebote, Verträge, Protokolle und Dokumente zu Ihren Aufträgen, die neuesten zuerst. „Ansehen“ öffnet die
+  Unterlage in einem neuen Tab.“ -- schmal bleibt „Tippen Sie auf eine Unterlage, um sie anzusehen.“
+
+#### Festlegungen 1.11.71 (Bitte bestätigen)
+
+1. Der Link zur Webseite in der Kontaktkarte der Übersicht öffnet einen neuen Tab ohne Opener und Referrer; Telefon und E-Mail unverändert.
+2. Das Kennzeichen „offen“ steht nur in der Signalfarbe, wenn „fällig seit …“ darunter steht, sonst neutral -- ebenso „teilweise bezahlt“ (die Entscheidung nannte nur „offen“).
+3. Der Zähler „N offen“ auf der Kachel „Rechnungen“ steht nur in der Signalfarbe, wenn die zuerst fällige Rechnung fällig seit ist (`faellig_seit` vom Server), sonst neutral -- Ausweitung von N3 auf die Übersicht.
+4. Der Satz über den Unterlagen lautet „„Ansehen“ öffnet die Unterlage in einem neuen Tab.“
+
+#### Tests und Prüfung 1.11.71
+
+Neu: `tests/test_v860_portal_p2g_nachrunde.py` (15: Webseite im neuen Tab auf Übersicht und 404-Seite, Telefon und E-Mail ohne `target`; die Kontaktkarte der
+Fehlerseiten ohne Webseite; Farbe des Kennzeichens je Zustand mit und ohne „fällig seit“, Signalfarbe genau mit einem warnenden Hinweis; `faellig_seit` der
+Kachel mit Schema; der Zähler ohne feste Farbe, die Seite setzt sie; der Satz). Klicktest `klicktest_portal_bereiche` 83 -> 87 Prüfungen (Zähler „2 offen“ in
+der Signalfarbe, Webseite der Kontaktkarte sichtbar im neuen Tab, Kennzeichen je Rechnung mit Klasse und Hintergrund, Satz über den Unterlagen).
+
+Angepasste Erwartungen:
+- `tests/test_v835_portal_bereiche.py::test_zustand_je_rechnung_wie_der_entwurf`: alt „teilweise bezahlt“ (fällig am …) mit Farbe `warn`, neu `neutral`.
+- `tests/test_v835_portal_bereiche.py` (Übersicht, zwei Prüfungen): alt `rechnungen` mit `offen`, `betrag`, `faellig`, neu dazu `faellig_seit` (False).
+- `tests/test_v857_portal_p2g.py::test_impressum_und_datenschutz_im_neuen_tab`: alt genau 2 Links mit `target` (nur der Fuß), neu 3 (dazu die Webseite der Kontaktkarte).
+- `tests/test_v811_portal_seiten.py::test_wortlaut_der_entwuerfe`: alt „„Ansehen“ öffnet die Unterlage hier im Browser.“, neu „… in einem neuen Tab.“
+
+Gegenproben (je Festlegung, Datei danach byte-genau zurück):
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| G1 | 1 | `target`/`rel` am Link der Webseite entfernt | v860 (3), v857 (2) |
+| G2 | 2 | Signalfarbe bei „fällig seit“ nicht gesetzt | v860 (2), v835 (1) |
+| G3 | 2 | „offen“/„teilweise bezahlt“ wieder immer `warn` | v860 (3), v835 (1) |
+| G4 | 3 | `faellig_seit` immer False | v860 (1) |
+| G5 | 3 | die Seite setzt die Klasse `warn` nicht | v860 (1) |
+| G6 | 3 | Zähler wieder fest `chip warn` im Markup | v860 (1) |
+| G7 | 4 | alter Satz „hier im Browser“ | v860 (1), v811 (1) |

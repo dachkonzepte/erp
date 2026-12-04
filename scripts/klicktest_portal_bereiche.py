@@ -13,7 +13,9 @@ eine offen), festen Baustellentagen ab heute und vergangenen, einem PDF der Kund
                  1.11.67 im selben Tab, „Zurück“ führte zurück); zurückgenommen: der leere Tab geht wieder zu, die Liste lädt neu (die Zeile ist weg),
                  „Nicht mehr verfügbar.“; breit (1280 px) Art und Datum nur in ihren Spalten, schmal unter dem Titel
     Übersicht    seit 1.11.68 „Zuletzt: …“ mit dem Datum nur einmal
-    Rechnungen   seit 1.11.68 die Warnfarbe nur an „fällig seit“
+    Rechnungen   seit 1.11.68 die Warnfarbe nur an „fällig seit“; seit 1.11.71 auch das Kennzeichen („teilweise bezahlt“, fällig am … neutral)
+    Übersicht    seit 1.11.71 der Zähler „2 offen“ in der Signalfarbe (eine ist fällig seit), die Webseite der Kontaktkarte im neuen Tab
+    Unterlagen   seit 1.11.71 der Satz „„Ansehen“ öffnet die Unterlage in einem neuen Tab.“
     Fotos        Vorschauen laden (400 px), ein Foto groß (800 px), weiter und zurück; seit 1.11.68 am Handy (390 px) die Knöpfe unten im Bild und der
                  Fokus auf dem Titel, nicht auf „Schließen“
     Fehlerseite  seit 1.11.68 „Zur Startseite des Portals“ führt angemeldet in die Übersicht
@@ -279,6 +281,12 @@ async def pruefen(tab, seed, p):
     p.pruefe("Übersicht: Gruß", await tab.js(_t("d-gruss")), "Guten Tag Herr Dr. Muster")
     p.pruefe("Übersicht: Rechnungen", [await tab.js(_t(k)) for k in ("k-rechnungen-zahl", "k-rechnungen-wert", "k-rechnungen-satz")],
              ["2 offen", "1.975,00 € offen", f"Abschlagsrechnung {nr[2]}, fällig seit {(seed['heute'] - __import__('datetime').timedelta(days=3)).strftime('%d.%m.%Y')}"])
+    # seit 1.11.71 (P2g-N3): der Zähler in der Signalfarbe nur, weil die zuerst fällige fällig seit ist
+    p.pruefe("Übersicht: „2 offen“ in der Signalfarbe (seit 1.11.71)", await tab.js("document.getElementById('k-rechnungen-zahl').className"), "chip warn")
+    # seit 1.11.71 (P2g-N1): die Webseite der Kontaktkarte im neuen Tab wie der Fuß
+    p.pruefe("Übersicht: Webseite der Kontaktkarte im neuen Tab (seit 1.11.71)", await tab.js(
+        "[...document.querySelectorAll('#seite-d .kontakt a')].filter(a=>a.href.startsWith('https:')).map(a=>[a.getAttribute('href'),a.getClientRects().length>0,a.getAttribute('target'),a.getAttribute('rel')])"),
+             [[f"https://{WEBSEITE}", True, *seiten.NEUER_TAB]])
     p.pruefe("Übersicht: Unterlagen und Fotos", [await tab.js(_t(k)) for k in ("k-unterlagen-wert", "k-fotos-wert")], ["1 Unterlage", "2 Fotos"])
     p.pruefe("Übersicht: nächster Einsatz mit Betreff", (await tab.js(_t("k-einsatz-satz"))), f"{BETREFF} · Musterweg 12, 52531 Übach-Palenberg")
     p.pruefe("Übersicht: Stand heute", (await tab.js(_t("d-stand"))).startswith("Stand: heute, "), True)
@@ -311,6 +319,11 @@ async def pruefen(tab, seed, p):
         "(()=>{const f=[...document.querySelectorAll('#r-liste .zustand-hinweis')].map(h=>getComputedStyle(h).color);"
         "const s=getComputedStyle(document.querySelector('#r-liste .chip.warn')).color;return [f[0]===s,f[1]!==s,f[2]!==s,f[1]===f[2]]})()"),
              [True, True, True, True])
+    # seit 1.11.71 (P2g-N3): auch das Kennzeichen erst ab „fällig seit“ in der Signalfarbe -- „teilweise bezahlt“ (fällig am …) neutral
+    p.pruefe("Rechnungen: Kennzeichen in der Signalfarbe nur mit „fällig seit“ (seit 1.11.71)", await tab.js(
+        "(()=>{const c=[...document.querySelectorAll('#r-liste .zeile .chip')],h=getComputedStyle(c[0]).backgroundColor;"
+        "return c.map(x=>[x.textContent,x.classList.contains('warn'),getComputedStyle(x).backgroundColor===h])})()"),
+             [["offen", True, True], ["bezahlt", False, False], ["teilweise bezahlt", False, False]])
     p.pruefe("Rechnungen: offen insgesamt", [await tab.js(_t("r-offen-titel")), await tab.js(_t("r-offen"))], ["Offen insgesamt", "1.975,00 €"])
     await alle_bilder(tab, p, "rechnungen")
 
@@ -324,6 +337,9 @@ async def pruefen(tab, seed, p):
 
     # Unterlagen: seit 1.11.68 „Ansehen“ im neuen Tab (bis 1.11.67 im selben, „Zurück“ führte zurück)
     p.pruefe("Unterlagen: geladen", await reiter(tab, "unterlagen", "document.querySelectorAll('#u-liste .zeile').length===1"), True)
+    p.pruefe("Unterlagen: der Satz nennt den neuen Tab (seit 1.11.71)", await tab.js(
+        "document.querySelector('#bereich-unterlagen .bereich-satz .nur-breit').textContent"),
+             "Angebote, Verträge, Protokolle und Dokumente zu Ihren Aufträgen, die neuesten zuerst. „Ansehen“ öffnet die Unterlage in einem neuen Tab.")
     p.pruefe("Unterlagen: Allgemeine Unterlagen", await tab.js(GRUPPEN.format(liste="u-liste")), [["Allgemeine Unterlagen", "ohne bestimmten Auftrag"]])
     await alle_bilder(tab, p, "unterlagen")
     sichtbar_art = ("[...document.querySelectorAll('#u-liste .zeile')].map(z=>['zeile-art','zeile-art-breit','zeile-datum']"

@@ -83,7 +83,8 @@ def test_zustand_je_rechnung_wie_der_entwurf():
     je = {z["freigabe"]: (z["kennzeichen"], z["farbe"], z["hinweis"]) for z in g["zeilen"]}
     assert je == {
         # seit 1.11.68 (P2g-6) je Hinweis, ob er in der Warnfarbe steht -- nur „fällig seit“ (bis 1.11.67 nur Text, alle in der Warnfarbe)
-        1: ("teilweise bezahlt", "warn", [{"text": "noch offen 2.380,00 €", "warn": False}, {"text": "fällig am 04.12.2026", "warn": False}]),
+        # seit 1.11.71 (P2g-N3) das Kennzeichen erst ab „fällig seit“ in der Signalfarbe (bis 1.11.70 „offen“ und „teilweise bezahlt“ immer warn)
+        1: ("teilweise bezahlt", "neutral", [{"text": "noch offen 2.380,00 €", "warn": False}, {"text": "fällig am 04.12.2026", "warn": False}]),
         2: ("offen", "warn", [{"text": "fällig seit 04.12.2026", "warn": True}]),
         3: ("bezahlt", "ok", []), 4: ("Guthaben 120,00 €", "info", []), 5: ("in Schlussrechnung enthalten", "neutral", []),
         6: ("storniert", "neutral", []), 7: ("Storno zu R-6", "neutral", []), 8: (None, None, []),
@@ -113,7 +114,7 @@ def test_uebersicht():
          "einsatz_objekt": "Musterweg 12, 52531 Übach-Palenberg", "unterlagen": 10, "unterlage_titel": "Abnahmeprotokoll", "unterlage_datum": date(2026, 11, 18),
          "fotos": 24, "foto_am": date(2026, 11, 18)}
     assert bereiche.uebersicht(z) == {
-        "rechnungen": {"offen": 1, "betrag": "2.380,00 €", "faellig": "Schlussrechnung R-2026-0031, fällig am 04.12.2026"},
+        "rechnungen": {"offen": 1, "betrag": "2.380,00 €", "faellig": "Schlussrechnung R-2026-0031, fällig am 04.12.2026", "faellig_seit": False},
         "einsatz": {"wann": "Mo 7. – Mi 9. Dez.", "wo": "Steildachsanierung · Musterweg 12, 52531 Übach-Palenberg"},
         "unterlagen": {"zahl": 10, "zuletzt": "Abnahmeprotokoll vom 18.11.2026"}, "fotos": {"zahl": 24, "zuletzt": "18.11.2026"}}
     # seit 1.11.46: überfällig „fällig seit“ (heute in Berlin), wie auf der Seite „Rechnungen“
@@ -121,7 +122,7 @@ def test_uebersicht():
     assert bereiche.uebersicht(z, date(2026, 12, 4))["rechnungen"]["faellig"] == "Schlussrechnung R-2026-0031, fällig am 04.12.2026"
     leer = dict(z, offen_anzahl=0, offen_summe=D("0"), faellig_titel=None, faellig_nummer=None, faellig_am=None, einsatz_von=None, einsatz_bis=None,
                 unterlagen=0, unterlage_titel=None, unterlage_datum=None, fotos=0, foto_am=None)
-    assert bereiche.uebersicht(leer) == {"rechnungen": {"offen": 0, "betrag": None, "faellig": None}, "einsatz": None,
+    assert bereiche.uebersicht(leer) == {"rechnungen": {"offen": 0, "betrag": None, "faellig": None, "faellig_seit": False}, "einsatz": None,
                                          "unterlagen": {"zahl": 0, "zuletzt": None}, "fotos": {"zahl": 0, "zuletzt": None}}
 
 

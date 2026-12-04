@@ -49,8 +49,8 @@ def test_impressum_und_datenschutz_im_neuen_tab(pfad, status):
     assert len(links) == 2
     for a in links:
         assert (a.get("target"), a.get("rel")) == ("_blank", "noopener noreferrer"), a
-    # nur diese beiden öffnen einen neuen Tab (Kontakt und Webseite unverändert)
-    assert sum(1 for t, a in lesen(r.text).tags if t == "a" and a.get("target")) == 2
+    # dazu seit 1.11.71 (P2g-N1) die Webseite in der Kontaktkarte der Übersicht (bis 1.11.70: nur diese beiden, die Webseite im selben Tab)
+    assert sum(1 for t, a in lesen(r.text).tags if t == "a" and a.get("target")) == 3
 
 
 # --- 2 Ansehen im neuen Tab -----------------------------------------------------------------------------------------------------------------------------
