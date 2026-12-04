@@ -867,3 +867,31 @@ Schlüssel A oder B (Datei vom Stick); am Server nur in den Arbeitsspeicher (`um
 - Umgebung: `age -d -i /dev/shm/dk-schluessel/k.txt -o <Ziel>/.env env_$S.age && chmod 600 <Ziel>/.env`
 
 Die vollständige Probe-Wiederherstellung (Wegwerf-Datenbank, Vergleich von Revision, Zeilen je Tabelle und Ablage) kommt mit den Server-Schritten N-3b.
+
+
+## Ergänzung des Betriebs zu NAS-5 und NAS-7 (Blick in UGOS, 04.12.2026)
+
+Befund in UGOS (Betreiberangabe):
+- Sync & Backup kennt drei Modi, wählbar nur beim Anlegen einer Aufgabe: „Schrittweise Sicherung“ (heute; Gelöschtes bleibt im Ziel), „Imagesicherung“ (Ziel =
+  Abbild der Quelle, was in der Quelle fehlt, wird im Ziel gelöscht), „Sicherung mehrerer Versionen“ (je Lauf ein Versionsordner; keine Frist dafür gefunden).
+- „Versionsaufbewahrung“ gilt nur für Synchronisationsaufgaben, die „Reinigungsrichtlinie“ nur für Übertragungsprotokolle.
+- Snapshot-App 1.15.0.0014 im App Center (nicht installiert); Schnappschüsse nur für ganze Benutzer- oder freigegebene Ordner. Volume Btrfs, RAID 1,
+  2 × 3,6 TB, 178 GB belegt. Papierkorb je freigegebenem Ordner mit Bereinigungsplan.
+- Benachrichtigungen nur in UGOS (je App ein Schalter), keine Mail; keine UGREEN-App auf dem Handy.
+- Der Assistent der Aufgabe hat beim Aufklappen von /home/ zwei Ablehnungen ausgelöst (04.12. 17:45 UTC, grund=ausserhalb) -- erwartet, keine Aufgabe angelegt.
+  Bis zur nächsten Abholung zeigt „Start“ dazu „Ablehnungen“ (und die Prüfung kann einmal mailen); nach der Abholung zählen sie nicht mehr.
+
+Entscheidungen:
+- **NAS-5: F2 mit Imagesicherung.** backup.sh hält am Server 30 tägliche und 12 monatliche Stände. Auf dem NAS eine neue Aufgabe „Imagesicherung“ in einen
+  eigenen freigegebenen Ordner; für diesen Ordner die Snapshot-App täglich, Aufbewahrung 30 Tage. Zu prüfen: welche Optionen die Imagesicherung an den Wächter
+  schickt, und den Wächter nur so weit erweitern, dass gelöscht nur innerhalb von --confine-root wird. Alte Aufgabe und alter Ordner laufen unter NAS-9. Für
+  die Datenschutzerklärung: höchstens 13 Monate (12 Monate + 30 Tage Schnappschüsse).
+- **NAS-7: keine App.** Statt dessen auf „Start“ für Admins einmal pro Woche (montags) der Hinweis „Meldungen des NAS ansehen“ mit „Erledigt“.
+- Reihenfolge bleibt: N-3a, N-3b, dann N-3c mit den Schritten in UGOS (Ordner anlegen, Snapshot-App installieren und einrichten, neue Aufgabe, alte löschen,
+  ohne Daten im Ziel zu löschen) -- die UGOS-Schritte als „nur Klicks“, vom Betrieb vorher geprüft.
+
+Erste Prüfung der Optionen (Quelltext rsync 3.5.2, `options.c`, `server_options()`, für N-3c): die Optionen zum Löschen (`--delete`, `--delete-before`,
+`-during`, `-delay`, `-after`, `--delete-excluded`, `--force`, `--max-delete`) schickt der Client nur, wenn er selbst sendet (`if (am_sender)`). Beim Abholen
+sendet der Server, das NAS empfängt und löscht in seinem Ziel -- beim Wächter kommt dafür voraussichtlich keine Option an, er bräuchte dann keine Erweiterung.
+Eine andere neue Option ist möglich (etwa `--ignore-errors`, die rsync unabhängig von der Richtung mitschickt); der Wächter lehnt jede unbekannte ab und
+schreibt sie ins Journal. Belegt wird das in N-3c mit einem beobachteten Lauf der neuen Aufgabe, bevor am Wächter etwas geändert wird.
