@@ -3403,3 +3403,17 @@ laufen lassen, Datei danach byte-gleich zurück (SHA-256 geprüft), am Ende kein
 - **Arbeitsliste** (Nebenbefund 1.11.74): ein Termin der Plantafel (Gerät oder Person) öffnet im Büro-Kalender nur lesend, ohne „Speichern“ und „Löschen“; beim
   Besitzer „(Monteur)“ o. ä. statt „(nicht mehr verfügbar)“ (Archiv „Befund vor dem Echtbetrieb“, „Arbeitsliste“).
 - Eingespielt wird 1.11.74 nach 1.11.68 bis 1.11.73 und deren Rauchtest (`bildgrundlage/server_schritte_w2_5e3d8021.txt`).
+
+### Einspielen von 1.11.74 (Betreiberangabe 04.12.2026)
+
+Eingespielt auf 5e3d8021 mit den Server-Schritten `server_schritte_w2_5e3d8021.txt` (seitdem im Archiv der Berichte). Alle Zahlen wie erwartet:
+
+- Schritt 1 (vorher, nur lesend): `e9c3b5a7d1f4`; 1 | 1 | 1 -- ein Konto mit Postfach, davon mit Mitarbeiter, davon aktiv; 0 Termine der Plantafel bei Konten.
+- Schritt 2: `update.sh` mit der Migration `b7d4f2a8c6e3`, FERTIG.
+- Schritt 3 (nachher, nur lesend): `b7d4f2a8c6e3`; 4 | 0 -- vier Konten, keins mit Schalter; 0 Termine der Plantafel bei Konten.
+- Schritt 4: das Postfach war schon Mitglied von ERP-Zugriff.
+
+Rauchtest am eigenen Konto ohne Befund: Haken gesetzt; Termin 07.–08.12. mit „vorläufig:“ und „Mit Vorbehalt“; in der Plantafel verschoben, Outlook folgt
+sofort; „fest“ ergibt „Gebucht“; „Personen“ ohne zweiten Termin; Büro-Kalender 409 mit dem neuen Text; in Outlook verschoben, beim nächsten Abgleich (alle 15
+Minuten) zurück; Haken aus, Termine weg; Haken an, Termine wieder da; Einsatz gelöscht, Termin weg. Der Haken bleibt an diesem Konto an. W2 ist damit
+eingespielt.
