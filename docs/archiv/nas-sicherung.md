@@ -725,3 +725,138 @@ Datei danach byte-gleich zurück (SHA-256 geprüft), am Ende kein Marker unter `
 | 7b | 7 | unter Windows trotzdem geprüft | `test_ohne_linux_nicht_geprueft`, v819 Kindprozess |
 | 7c | 8 | Befund an den Ordnern ohne Rückgabe 1 | `test_main_meldet_befund_mit_rueckgabe_1` |
 | -- | 9 | -- | keine Gegenprobe möglich: Schritte am Server; geprüft dort mit den Zählungen und der Abholung (Server-Schritte N-3a) |
+
+## Umsetzung 1.11.76 (N-3b, Teil 1: Verschlüsselung in backup.sh)
+
+### Was gebaut ist
+
+- **`scripts/server/backup.sh`** (installiert von Hand als `/home/tobias/backup.sh`):
+  - Zuerst, vor dem Auszug: die Empfänger (`empfaenger_pruefen()`): `/etc/dk-sicherung/empfaenger.txt` da, genau zwei verschiedene Zeilen `age1[0-9a-z]+`
+    (Kommentare mit `#` und leere Zeilen zählen nicht; Python prüft die rohen Bytes -- kein CR, kein Leerzeichen, dieselbe Regel wie
+    `pruefe_einheiten.py::empfaenger_bereit()`; grep behandelt ein CR je nach System anders), und age verschlüsselt für beide zusammen (`printf probe | age -R … > /dev/null`) -- das prüft auch,
+    ob die installierte Fassung von age die Art der Schlüssel kennt; Post-Quanten- und klassische Schlüssel gemischt lehnt age selbst ab. Dann `.env` lesbar.
+    Sonst Rückgabe 1 mit „FEHLER: … -- Sicherung <Stempel> nicht angelegt“, nichts entsteht; der Status trägt rc 1 (Hinweis auf „Start“, Mail).
+  - Der Auszug wie bisher, nach der Prüfung „dump complete“ mit `gzip -n` komprimiert (ersetzt den Klartext) und mit `gzip -t` geprüft; das Archiv von
+    erp-data wie bisher (`tar` Code 1 geduldet, `gzip -t`).
+  - Verschlüsselt mit `age -R /etc/dk-sicherung/empfaenger.txt` (jede Datei für beide, jeder allein öffnet sie): Auszug und Archiv, der Klartext gleich
+    danach gelöscht; dazu `/home/tobias/erp/.env` als `env_<Stempel>.age` (nur verschlüsselt, nie gelesen).
+  - `kopf_pruefen()`: jede Datei beginnt mit `age-encryption.org/v1` und nennt genau zwei Empfänger (`X25519` oder `mlkem768x25519`), sonst Abbruch vor
+    chmod, setfacl und mv.
+  - Freigegeben (640, ACL für nasbackup) und abgelegt werden nur die drei `.age`-Dateien. Der EXIT-Trap löscht bei jedem Ende alles dieses Laufs im
+    Zwischenordner (`rm -f -- "$TMP"/*_"$STAMP".*`), danach der Status; die Regel „älter als 120 Minuten“ bleibt für hart abgebrochene Läufe.
+  - Fester Suchpfad `PATH=/usr/local/bin:/usr/bin:/bin` (crontab kennt `/usr/local/bin` nicht).
+  - Die alten unverschlüsselten Sicherungen am Server laufen nach der bisherigen Frist (14 Tage) aus; auf dem NAS bleiben sie bis N-3c (NAS-9).
+- **`scripts/server/sicherung-empfaenger.txt`** (neu): die beiden öffentlichen Schlüssel, Ort `/etc/dk-sicherung/empfaenger.txt` (root:root 644), vorerst nur
+  Kommentare -- die Schlüssel erzeugt der Betrieb (Schritte am Rechner), sie kommen als Nachtrag ins Repo. Neu `.gitattributes`: die Datei auch unter
+  Windows mit LF (`text eol=lf`; hier steht `core.autocrlf=true`, eine frische Arbeitskopie bekäme sonst CR, und die Prüfungen nehmen die rohen Bytes).
+- **`scripts/pruefe_einheiten.py`**: die Empfängerdatei in `DATEIEN`; `empfaenger_bereit()` -- solange im Repo keine zwei Empfänger stehen, nennt die Meldung
+  für backup.sh und die Empfängerdatei statt des Befehls „Übernehmen: noch nicht -- im Repo stehen noch keine zwei Empfänger …“.
+- **Tests** über `tests/sicherung_welt.py` (aus test_v851 herausgezogen) mit dem echten age (siehe CLAUDE.md, „age in Tests“).
+
+### Frage N3b-1: welche Fassung von age am Server (offen, vor dem Erzeugen der Schlüssel)
+
+Neu seit dem Bauplan: auf der Release-Seite ist seit 01.12.2026 **age 1.4.0** die aktuelle Fassung -- `age-keygen` erzeugt dort ab Werk Post-Quanten-Schlüssel
+(ML-KEM-768 + X25519, Empfänger `age1pq1…` rund 2.000 Zeichen, geheime Zeile `AGE-SECRET-KEY-PQ-1…` rund 75 Zeichen); jede Verwendung eines klassischen
+Schlüssels quittiert 1.4.0 mit einer Warnung („could be decrypted by a future quantum computer“), und laut README werden künftige Fassungen das Verschlüsseln
+für klassische Schlüssel sperren. Das Paket in Ubuntu 26.04 ist **age 1.2.1** -- es kennt nur klassische Schlüssel (Post-Quanten erst ab 1.3 oder mit der
+Erweiterung age-plugin-pq). Für die Windows-Datei von 1.2.1 zeigt GitHub keine Prüfsumme an (nur einen Sigsum-Beleg), für 1.4.0 schon.
+
+- Variante 1: am Server das Paket 1.2.1 (apt, Updates über Ubuntu), klassische Schlüssel (`age-keygen -pq=false` mit 1.4.0 am Rechner). Einfach; aber die
+  Schlüssel müssen ersetzt werden, sobald der Server ein age bekommt, das für klassische Schlüssel nicht mehr verschlüsselt (frühestens mit der nächsten
+  Ubuntu-Fassung), und die Sicherungen gelten als für einen künftigen Quantenrechner angreifbar.
+- Variante 2 (Vorschlag): am Server age 1.4.0 von der Release-Seite (`age-v1.4.0-linux-amd64.tar.gz`, SHA-256 gegen die Angabe von GitHub, nur `age` nach
+  `/usr/local/bin`, root:root 755), Post-Quanten-Schlüssel. Die Schlüssel halten über Jahre; dafür ein Programm außerhalb von apt -- Updates von Hand, und
+  `pruefe_einheiten.py` würde seine Prüfsumme gegen einen Wert im Repo vergleichen (kleiner Nachtrag, erst nach der Entscheidung).
+
+backup.sh ist für beide gebaut (der feste Suchpfad nimmt `/usr/local/bin` vor `/usr/bin`); die Tests laufen mit beiden Arten von Schlüsseln.
+
+### Abweichungen vom Bauplan und vom Auftrag
+
+1. Die Tests laufen mit age 1.4.0 von der Release-Seite (lokal unter `%LOCALAPPDATA%\age-portable`, Prüfsumme gegen GitHub), nicht mit der Fassung 1.2.1 des
+   Pakets am Server -- und mit beiden Arten von Schlüsseln. Grund: siehe Frage N3b-1.
+2. backup.sh ruft age über einen festen Suchpfad (`/usr/local/bin` vor `/usr/bin`) statt eines festen Pfads -- bis zur Antwort auf N3b-1 passt er zu beiden
+   Varianten.
+3. Die Empfängerdatei kommt ohne Schlüssel ins Repo; die Schlüssel folgen als Nachtrag, sobald der Betrieb sie erzeugt hat (Bauplan: Schlüssel ins Repo --
+   unverändert, nur später).
+4. Neu, nicht im Bauplan: `pruefe_einheiten.py` nennt für backup.sh und die Empfängerdatei „noch nicht“, solange im Repo keine zwei Empfänger stehen.
+5. Neu, nicht im Bauplan: der Kopf jeder verschlüsselten Datei wird geprüft (genau zwei Empfänger), und ein SSH-Schlüssel gilt nicht als Empfänger (age
+   nähme ihn neben einem klassischen Schlüssel).
+6. Die Probe-Wiederherstellung und die Server-Schritte N-3b (Bauplan: Teil von N-3b) folgen nach der Antwort auf N3b-1 und den Schlüsseln -- vorher ließe sich
+   nichts davon ausführen. Die Schritte am Rechner (Windows) liegen bei: `bildgrundlage/schritte_schluessel_windows_n3b.txt`.
+7. Umgesetzt nach der Vorgabe des Betriebs (Abweichung vom Vorschlag des Bauplans): B kommt nie auf den Server -- backup.sh braucht nur die öffentlichen
+   Schlüssel, B wird am Rechner an einer echten Sicherung geprüft (`age -d -i … -o NUL`), nur A kurz für die Probe in den Arbeitsspeicher des Servers.
+8. Neu, nicht im Bauplan: die erste `.gitattributes` des Repos, nur für die Empfängerdatei (`text eol=lf`).
+
+### Festlegungen 1.11.76 (Bitte bestätigen)
+
+1. backup.sh verschlüsselt jede Sicherung mit age für genau die zwei Empfänger aus `/etc/dk-sicherung/empfaenger.txt`; jeder allein öffnet jede Datei.
+2. Abgelegt werden nur `db_<Stempel>.sql.gz.age`, `data_<Stempel>.tar.gz.age` und `env_<Stempel>.age`; der Auszug wird vor dem Verschlüsseln mit `gzip -n`
+   komprimiert und mit `gzip -t` geprüft, die bisherigen Prüfungen bleiben davor.
+3. `/home/tobias/erp/.env` geht verschlüsselt mit, wird nie gelesen; fehlt sie oder ist sie nicht lesbar, bricht die Sicherung vor dem Auszug ab.
+4. Vor allem anderen prüft backup.sh die Empfänger: genau zwei verschiedene Zeilen `age1…` (keine SSH-Schlüssel, kein CR, kein Leerzeichen), und age verschlüsselt für beide; sonst
+   Rückgabe 1, nichts angelegt, Status mit rc 1.
+5. Nach dem Verschlüsseln nennt der Kopf jeder Datei genau zwei Empfänger, sonst Abbruch vor der Freigabe.
+6. Klartext nur im Zwischenordner während des Laufs; nach dem Verschlüsseln sofort gelöscht, bei jedem Ende räumt der EXIT-Trap alles dieses Laufs weg.
+7. backup.sh setzt den Suchpfad fest auf `/usr/local/bin:/usr/bin:/bin`.
+8. Die Empfängerdatei liegt im Repo (`scripts/server/sicherung-empfaenger.txt`, root:root 644 am Server) und steht in `DATEIEN`; ohne zwei Empfänger im Repo
+   nennt `pruefe_einheiten.py` für backup.sh und die Empfängerdatei „noch nicht“ statt des Befehls; sie hat in jeder Arbeitskopie LF (`.gitattributes`).
+9. Keine Datei des Repos enthält einen privaten Schlüssel von age (Wächter über alle Dateien, die git kennt oder kennen würde).
+10. Die Tests von backup.sh laufen mit dem echten age (beide Arten von Schlüsseln), ohne age übersprungen; age liegt nicht im Repo.
+
+### Tests und Prüfung 1.11.76
+
+- Neu `tests/sicherung_welt.py`: die Testwelt von backup.sh (aus test_v851), mit der Hülle um das echte age (zählt die Aufrufe; zwei Schalter verschlüsseln nur
+  für einen Empfänger bzw. kopieren Klartext -- für die Prüfung des Kopfs).
+- Neu `tests/test_v865_sicherung_verschluesselt.py` (28 Tests): Rundreise mit Post-Quanten- und mit klassischen Schlüsseln -- jede Datei mit A und mit B
+  entschlüsselt und mit dem Original verglichen, Kopf mit zwei Empfängern, ein fremder Schlüssel öffnet nichts, setfacl nur für die drei `.age`; ohne zwei
+  gültige Empfänger entsteht nichts (11 Fälle: keine Datei, die Datei des Repos, einer, drei, zweimal derselbe, privater Schlüssel, CRLF, Leerzeichen, gemischt,
+  kaputt, SSH-Schlüssel neben einem klassischen -- jedes Mal kein Aufruf von pg_dump, nichts abgelegt, nichts liegen geblieben, Status rc 1); `.env` fehlt; Abbruch nach dem Auszug
+  lässt keinen Klartext; Kopf mit einem Empfänger bzw. Klartext bricht ab; Aufbau und Reihenfolge von backup.sh; kein privater Schlüssel im Repo; die
+  Empfängerdatei im Repo; `pruefe_einheiten.py` (DATEIEN, „noch nicht“ in 7 Fällen).
+- Angepasste Erwartungen in `tests/test_v851_sicherung_status.py`:
+  - `test_sicherung_gelingt_mit_status`: alt abgelegt `data_<S>.tar.gz`, `db_<S>.sql`; neu `data_<S>.tar.gz.age`, `db_<S>.sql.gz.age`, `env_<S>.age`.
+  - `test_aufbau_von_backup_sh`: alt die Zeilen `chmod 640`/`setfacl` mit `db_<S>.sql` und `data_<S>.tar.gz`, neu mit den drei `.age`; alt „`.env` kommt nicht
+    vor“, neu „`.env` nur als `ENV_DATEI=…`, nie gelesen“; alt der EXIT-Trap beginnt mit `status_schreiben`, neu mit dem Löschen im Zwischenordner davor.
+  - Nur der Aufbau: die Testwelt aus `tests/sicherung_welt.py` mit zwei Testschlüsseln; die Tests von backup.sh brauchen age (ohne übersprungen).
+- Angepasste Erwartungen in `tests/test_v819_einheiten_vergleichen.py`: `DATEIEN` alt 7, neu 8 (dazu `sicherung-empfaenger.txt` mit Ort); `test_datei_weicht_ab_mit_befehl`
+  alt „Dateien: 7 im Repo“, neu die Zahl aus der Liste; für backup.sh alt der Befehl `cp …`, neu ohne zwei Empfänger im Repo „noch nicht …“ (mit ihnen wieder
+  `cp …`); ein Fall mehr (die Empfängerdatei).
+
+### Gegenproben 1.11.76
+
+Je Festlegung `gegenprobe_11176.py` (außerhalb des Repos): Stelle mit Marker `GEGENPROBE` ausgehebelt, die genannten Tests laufen lassen, Datei danach
+byte-gleich zurück (SHA-256 geprüft), am Ende kein Marker unter `app/` und `scripts/server/`.
+
+17 Gegenproben, alle rot aus dem geprüften Grund. 4a, 4c und 4d nach der Änderung des Falls „SSH-Schlüssel“ (jetzt neben einem klassischen Empfänger –
+neben einem Post-Quanten-Schlüssel lehnt age die Mischung selbst ab, der Fall prüfte dort die Form nicht) wiederholt: 4d zusätzlich rot an diesem Fall.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | 1 | nur für den ersten Empfänger verschlüsselt | `test_rundreise_mit_a_und_b` (pq, klassisch: B öffnet nicht, Kopf mit einem Empfänger), `test_aufbau` |
+| 2a | 2 | Auszug nicht mit gzip komprimiert | `test_rundreise_mit_a_und_b` (2), `test_aufbau` |
+| 2b | 6 | Klartext erst am Ende gelöscht | `test_aufbau` (Löschen gleich nach dem Verschlüsseln) |
+| 3a | 3 | `.env` nicht in der Sicherung (Kopie des Archivs als `env_<S>.age`) | `test_rundreise_mit_a_und_b` (2), `test_aufbau` |
+| 3b | 3 | fehlende `.env` erst nach dem Auszug bemerkt | `test_env_fehlt` (pg_dump lief), `test_aufbau` |
+| 4a | 4 | Empfänger nicht geprüft | alle 11 Fälle von `test_ohne_zwei_gueltige_empfaenger_entsteht_nichts`, Rundreise (2), `test_aufbau` |
+| 4b | 4 | zwei gleiche Empfänger zugelassen | `…[zweimal derselbe]` |
+| 4c | 4 | ohne Probe mit age | Rundreise (2, Zahl der Aufrufe von age), `…[Post-Quanten und klassisch gemischt]`, `…[kaputter Empfänger]` |
+| 4d | 4 | jede Zeile als Empfänger (ohne Form `age1…`) | `…[Zeilenende CRLF]`, `…[SSH-Schlüssel statt age1]` |
+| 5 | 5 | Kopf nicht geprüft | `test_kopf_mit_einem_empfaenger_oder_klartext_bricht_ab` (2), `test_aufbau` |
+| 6 | 6 | EXIT-Trap räumt den Zwischenordner nicht | `test_abbruch_nach_dem_auszug_laesst_keinen_klartext`, Kopf (2), `test_aufbau`; v851 `test_aufbau_von_backup_sh` |
+| 7 | 7 | ohne festen Suchpfad | v865 (18: die Testwelt verlangt die Zeile, `test_aufbau`) – das Verhalten unter cron (ohne `/usr/local/bin`) lässt sich unter Windows nicht nachstellen, geprüft ist die Zeile |
+| 8a | 8 | Empfängerdatei nicht in `DATEIEN` | v865 (8), v819 (12) |
+| 8b | 8 | Befehl auch ohne Empfänger im Repo | `test_noch_ohne_empfaenger_kein_befehl` (6) |
+| 8c | 8 | Empfänger im Repo ohne Prüfung der Form | `test_noch_ohne_empfaenger_kein_befehl` (3: zweimal derselbe, CRLF, privater Schlüssel) |
+| 9 | 9 | privater Schlüssel (klassisch, frisch erzeugt) in einer neuen Datei unter `scripts/server/` | `test_kein_privater_schluessel_im_repo` |
+| – | 10 | – | keine Gegenprobe: Arbeitsweise der Tests (mit echtem age, ohne übersprungen) – belegt dadurch, dass jede Gegenprobe oben mit dem echten age rot wird |
+
+### Wiederherstellen aus der verschlüsselten Sicherung (ab 1.11.76)
+
+Schlüssel A oder B (Datei vom Stick); am Server nur in den Arbeitsspeicher (`umask 077; install -d -m 700 /dev/shm/dk-schluessel; cat >
+/dev/shm/dk-schluessel/k.txt`, die geheime Zeile einfügen, Strg+D) und danach löschen (`rm -r /dev/shm/dk-schluessel`). `S` ist der Stempel der Sicherung.
+
+- Datenbank (in eine leere Datenbank): `age -d -i /dev/shm/dk-schluessel/k.txt db_$S.sql.gz.age | gunzip | psql -v ON_ERROR_STOP=1 -d <leere Datenbank>`
+- Dateien: `age -d -i /dev/shm/dk-schluessel/k.txt data_$S.tar.gz.age | tar xzf - -C <Ziel>` (legt `erp-data` an)
+- Umgebung: `age -d -i /dev/shm/dk-schluessel/k.txt -o <Ziel>/.env env_$S.age && chmod 600 <Ziel>/.env`
+
+Die vollständige Probe-Wiederherstellung (Wegwerf-Datenbank, Vergleich von Revision, Zeilen je Tabelle und Ablage) kommt mit den Server-Schritten N-3b.

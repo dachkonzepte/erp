@@ -2,8 +2,9 @@
 als root (scripts/server/dk_sicherung_pruefen.py mit dk-sicherung-pruefen.service/.timer).
 
 backup.sh läuft hier in der Bash von Git für Windows als Kindprozess -- mit nachgebautem pg_dump, setfacl und python3 (der Python des Tests), auf einer
-Kopie, in der nur die vier festen Pfade auf einen Ordner des Tests zeigen; tar, gzip, find, date kommen aus Git. Die Prüfung läuft mit nachgebautem
-journalctl und fail2ban-client. Das echte pg_dump, journalctl, fail2ban und die Rechte prüfen die Server-Schritte N-2.
+Kopie, in der nur die festen Pfade auf einen Ordner des Tests zeigen; tar, gzip, find, date kommen aus Git. Seit 1.11.76 (N-3b) verschlüsselt backup.sh mit
+dem echten age für zwei Testschlüssel -- die Testwelt steht in tests/sicherung_welt.py, die Verschlüsselung prüft test_v865. Die Prüfung läuft mit
+nachgebautem journalctl und fail2ban-client. Das echte pg_dump, journalctl, fail2ban und die Rechte prüfen die Server-Schritte N-2.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import ast
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +21,8 @@ import time
 from pathlib import Path
 
 import pytest
+
+from tests import sicherung_welt as sw
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "scripts" / "server"
@@ -31,77 +35,27 @@ _spec.loader.exec_module(p)
 
 
 # --- 1. backup.sh -------------------------------------------------------------------------------------------------------------------------------------
+# Seit 1.11.76 (N-3b) steht die Testwelt in tests/sicherung_welt.py -- mit dem echten age und zwei Testschlüsseln; die Verschlüsselung selbst prüft
+# tests/test_v865_sicherung_verschluesselt.py. Hier weiter der Status und die Art der Sicherung.
 
-def _bash() -> str | None:
-    if os.name != "nt":
-        return shutil.which("bash")
-    git = shutil.which("git")
-    if not git:
+BASH = sw.BASH
+mit_bash = sw.mit_age   # seit 1.11.76 braucht backup.sh auch age
+
+
+@pytest.fixture(scope="module")
+def zwei_empfaenger(tmp_path_factory):
+    if sw.AGE is None:
         return None
-    for teil in (("usr", "bin", "bash.exe"), ("bin", "bash.exe")):   # usr/bin zuerst: bin/bash.exe ist ein Starter, der usr/bin vor PATH setzt
-        for oben in Path(git).resolve().parents:
-            kandidat = oben.joinpath(*teil)
-            if kandidat.exists():
-                return str(kandidat)
-    return None
-
-
-BASH = _bash()
-mit_bash = pytest.mark.skipif(BASH is None, reason="keine Bash (Git für Windows) gefunden")
-
-FESTE_PFADE = ["ZIEL=/home/tobias/backups\n", "TMP=/home/tobias/backups-unfertig\n", "-C /home/tobias erp-data", "STATUS=/var/lib/dk-sicherung/sicherung/status.json\n"]
-
-
-def _posix(pfad: Path) -> str:
-    """C:\\x\\y -> /c/x/y für die Bash von Git (tar läse „C:“ sonst als entfernten Rechner)."""
-    text = pfad.as_posix()
-    if os.name == "nt" and len(text) > 1 and text[1] == ":":
-        return f"/{text[0].lower()}{text[2:]}"
-    return text
-
-
-FAKE_PG_DUMP = r'''#!/bin/sh
-echo "$@" >> "$DK_TEST_LOG/pg_dump.txt"
-[ -n "$DK_TEST_PG_RC" ] && exit "$DK_TEST_PG_RC"
-echo "-- Inhalt des Auszugs"
-[ -n "$DK_TEST_PG_UNVOLLSTAENDIG" ] || echo "-- PostgreSQL database dump complete"
-exit 0
-'''
-FAKE_SETFACL = '#!/bin/sh\necho "$@" >> "$DK_TEST_LOG/setfacl.txt"\n'
+    ordner = tmp_path_factory.mktemp("schluessel")
+    return "".join(sw.schluessel(ordner, n)[1] + "\n" for n in ("a", "b"))
 
 
 @pytest.fixture
-def welt(tmp_path):
-    basis = tmp_path / "server"
-    for ordner in ("home/tobias/erp-data/projekte", "home/tobias/backups", "var/lib/dk-sicherung/sicherung", "bin", "log"):
-        (basis / ordner).mkdir(parents=True)
-    (basis / "home/tobias/erp-data/projekte/a.txt").write_text("Inhalt A", encoding="utf-8")
-    (basis / "home/tobias/erp-data/b.bin").write_bytes(os.urandom(2048))
-    text = BACKUP.read_bytes().decode("utf-8").replace("\r\n", "\n")
-    for fest in FESTE_PFADE:
-        assert text.count(fest) == 1, fest
-    text = (text.replace("ZIEL=/home/tobias/backups\n", f"ZIEL={_posix(basis)}/home/tobias/backups\n")
-            .replace("TMP=/home/tobias/backups-unfertig\n", f"TMP={_posix(basis)}/home/tobias/backups-unfertig\n")
-            .replace("-C /home/tobias erp-data", f"-C {_posix(basis)}/home/tobias erp-data")
-            .replace("STATUS=/var/lib/dk-sicherung/sicherung/status.json\n", f"STATUS={_posix(basis)}/var/lib/dk-sicherung/sicherung/status.json\n"))
-    (basis / "backup.sh").write_bytes(text.encode("utf-8"))
-    (basis / "bin" / "pg_dump").write_bytes(FAKE_PG_DUMP.encode())
-    (basis / "bin" / "setfacl").write_bytes(FAKE_SETFACL.encode())
-    (basis / "bin" / "python3").write_bytes(f'#!/bin/sh\nexec "{_posix(Path(sys.executable))}" "$@"\n'.encode())
-    return basis
+def welt(tmp_path, zwei_empfaenger):
+    return sw.welt_bauen(tmp_path / "server", zwei_empfaenger)
 
 
-def _backup(welt: Path, *argumente: str, **mehr) -> subprocess.CompletedProcess:
-    git_bin = Path(BASH).parent
-    pfade = [str(welt / "bin"), str(git_bin)] + ([str(git_bin.parent / "usr" / "bin")] if (git_bin.parent / "usr" / "bin").exists() else [])
-    env = {"PATH": os.pathsep.join(pfade), "HOME": str(welt / "home" / "tobias"), "LANG": "C.UTF-8", "DK_TEST_LOG": _posix(welt / "log"),
-           **({"SYSTEMROOT": os.environ["SYSTEMROOT"]} if os.name == "nt" else {}), **mehr}
-    return subprocess.run([BASH, _posix(welt / "backup.sh"), *argumente], capture_output=True, env=env, timeout=120, cwd=str(welt))
-
-
-def _status(welt: Path):
-    datei = welt / "var/lib/dk-sicherung/sicherung/status.json"
-    return json.loads(datei.read_text(encoding="ascii")) if datei.exists() else None
+_backup, _status = sw.backup, sw.status
 
 
 @mit_bash
@@ -110,7 +64,8 @@ def test_sicherung_gelingt_mit_status(welt):
     assert aus.returncode == 0, aus.stderr.decode("utf-8", "replace")
     stempel = aus.stdout.decode().strip().removeprefix("Backup fertig: ")
     assert len(stempel) == 15 and stempel[8] == "-" and stempel.replace("-", "").isdigit()
-    assert sorted(x.name for x in (welt / "home/tobias/backups").iterdir()) == [f"data_{stempel}.tar.gz", f"db_{stempel}.sql"]
+    assert sorted(x.name for x in (welt / "home/tobias/backups").iterdir()) == [f"data_{stempel}.tar.gz.age", f"db_{stempel}.sql.gz.age",
+                                                                              f"env_{stempel}.age"]   # seit 1.11.76 nur verschlüsselt
     assert list((welt / "home/tobias/backups-unfertig").iterdir()) == []
     assert (welt / "log/pg_dump.txt").read_text().split() == ["-w", "-h", "localhost", "-U", "erp", "dachkonzepte"]
     assert (welt / "log/setfacl.txt").read_text().split()[:2] == ["-m", "u:nasbackup:r"]
@@ -180,14 +135,19 @@ def test_aufbau_von_backup_sh():
     zeilen = text.splitlines()
     assert zeilen[0] == "#!/bin/bash"
     for pflicht in ("set -euo pipefail\n", "umask 077\n", "pg_dump -w -h localhost -U erp dachkonzepte > \"$TMP/db_$STAMP.sql\"\n",
-                    "gzip -t \"$TMP/data_$STAMP.tar.gz\"\n", "chmod 640 \"$TMP/db_$STAMP.sql\" \"$TMP/data_$STAMP.tar.gz\"\n",
-                    "setfacl -m u:nasbackup:r \"$TMP/db_$STAMP.sql\" \"$TMP/data_$STAMP.tar.gz\"\n",
+                    "gzip -t \"$TMP/data_$STAMP.tar.gz\"\n",
+                    "chmod 640 \"$TMP/db_$STAMP.sql.gz.age\" \"$TMP/data_$STAMP.tar.gz.age\" \"$TMP/env_$STAMP.age\"\n",
+                    "setfacl -m u:nasbackup:r \"$TMP/db_$STAMP.sql.gz.age\" \"$TMP/data_$STAMP.tar.gz.age\" \"$TMP/env_$STAMP.age\"\n",
                     "find \"$ZIEL\" -type f -mtime +14 -delete\n", "echo \"Backup fertig: $STAMP\"\n"):
         assert text.count(pflicht) == 1, pflicht
-    assert "trap 'rc=$?; trap - ERR; status_schreiben \"$rc\"" in text
+    # seit 1.11.76 räumt der Abbruch zuerst den Zwischenordner dieses Laufs (Klartext), dann der Status
+    assert "trap 'rc=$?; trap - ERR; rm -f -- \"$TMP\"/*_\"$STAMP\".* || true; status_schreiben \"$rc\"" in text
     code = chr(10).join(z for z in zeilen if not z.lstrip().startswith("#"))
     assert "plantafel" not in code.lower() and "/opt/" not in code     # NAS-15: der Teil der Plantafel ist entfallen
-    assert "PGPASSWORD" not in text and ".env" not in text      # das Passwort steht nur in ~/.pgpass
+    assert "PGPASSWORD" not in text      # das Passwort steht nur in ~/.pgpass
+    # seit 1.11.76 geht .env verschlüsselt mit -- gelesen (source, „.“) wird sie nie; im Code nur als ENV_DATEI
+    assert [z for z in code.splitlines() if ".env" in z] == ["ENV_DATEI=/home/tobias/erp/.env"]
+    assert not re.search(r"(^|[;&|]\s*|\s)(source|\.)\s+\S*(ENV_DATEI|\.env)", code, re.M)
     # der Status atomar: erst eine neue Datei neben dem Ziel, dann umbenennen
     assert text.count('neu = f"{pfad}.{os.getpid()}.neu"') == 1 and text.count("os.replace(neu, pfad)") == 1
 

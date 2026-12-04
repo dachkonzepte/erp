@@ -1,0 +1,2 @@
+# Seit 1.11.76: die Empfänger der Sicherung auch unter Windows mit LF (backup.sh und pruefe_einheiten.py prüfen die rohen Bytes, ein CR wäre ein Fehler)
+scripts/server/sicherung-empfaenger.txt text eol=lf

@@ -51,7 +51,7 @@ def _installiert(tmp_path: Path, *, ohne=(), anders=()) -> Path:
 
 
 DATEIEN = ["backup.sh", "dk_nas_abholung.py", "dk_sicherung_pruefen.py", "sshd-nasbackup.conf", "fail2ban-dachkonzepte.local", "fail2ban.local",
-           "erp.service.d/umask.conf"]
+           "erp.service.d/umask.conf", "sicherung-empfaenger.txt"]
 ORDNER_GUT = "Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750."
 ALLES_GLEICH = ["Einheiten wie im Repo: " + ", ".join(EINHEITEN) + ".",
                 "Dateien wie im Repo: " + ", ".join(DATEIEN) + "; keine authorized_keys bei nasbackup.", ORDNER_GUT]
@@ -184,7 +184,8 @@ def test_die_dateien_des_repos():
     assert orte == {"backup.sh": "/home/tobias/backup.sh", "dk_nas_abholung.py": nas.INSTALLIERT, "dk_sicherung_pruefen.py": pruefung.INSTALLIERT,
                     "sshd-nasbackup.conf": "/etc/ssh/sshd_config.d/nasbackup-regeln.conf",
                     "fail2ban-dachkonzepte.local": "/etc/fail2ban/jail.d/dachkonzepte.local", "fail2ban.local": "/etc/fail2ban/fail2ban.local",
-                    "erp.service.d/umask.conf": "/etc/systemd/system/erp.service.d/umask.conf"}
+                    "erp.service.d/umask.conf": "/etc/systemd/system/erp.service.d/umask.conf",
+                    "sicherung-empfaenger.txt": "/etc/dk-sicherung/empfaenger.txt"}
     assert pe.NIE_DA == ("/home/nasbackup/.ssh/authorized_keys", "/home/nasbackup/.ssh/authorized_keys2")
 
 
@@ -209,8 +210,11 @@ def test_fail2ban_wie_am_server():
                        "sudo systemctl restart fail2ban"),
     ("erp.service.d/umask.conf", "sudo install -D -m 644 -o root -g root {quelle} /etc/systemd/system/erp.service.d/umask.conf && "
                                  "sudo systemctl daemon-reload && sudo systemctl restart erp"),
+    ("sicherung-empfaenger.txt", "sudo install -D -m 644 -o root -g root {quelle} /etc/dk-sicherung/empfaenger.txt"),
 ])
 def test_datei_weicht_ab_mit_befehl(tmp_path, name, befehl):
+    if name in pe.ERST_MIT_EMPFAENGERN and not pe.empfaenger_bereit():
+        befehl = pe.NOCH_OHNE_EMPFAENGER       # seit 1.11.76: ohne zwei Empfänger im Repo kein Befehl für backup.sh und die Empfängerdatei
     wurzel = _wurzel(tmp_path, anders=(name,))
     vorher, zeilen = _stand_tief(wurzel), []
     assert pe.main(["--ziel", str(_installiert(tmp_path)), "--wurzel", str(wurzel)], ausgabe=zeilen.append, **GUT) == 1
@@ -218,7 +222,7 @@ def test_datei_weicht_ab_mit_befehl(tmp_path, name, befehl):
     ort = dict(d[:2] for d in pe.DATEIEN)[name]
     assert zeilen == [f"!!! {name} weicht vom Repo ab -- installiert ist eine andere Fassung.", f"    Ansehen:    diff -u {ort} {quelle}",
                       f"    Übernehmen: {befehl.format(quelle=quelle)}", ALLES_GLEICH[0],
-                      "Dateien: 7 im Repo, mindestens eine weicht ab oder eine authorized_keys ist da -- nichts installiert.", ORDNER_GUT]
+                      f"Dateien: {len(DATEIEN)} im Repo, mindestens eine weicht ab oder eine authorized_keys ist da -- nichts installiert.", ORDNER_GUT]
     assert _stand_tief(wurzel) == vorher
 
 

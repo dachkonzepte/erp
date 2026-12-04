@@ -1,0 +1,5 @@
+# Empfänger der Verschlüsselung der Sicherung (NAS-Sicherung N-3b, seit 1.11.76): öffentliche Schlüssel von age, kein Geheimnis.
+# Installiert als /etc/dk-sicherung/empfaenger.txt (root:root 644); backup.sh verschlüsselt jede Datei für beide, pruefe_einheiten.py vergleicht.
+# Genau zwei Zeilen „age1…“ ohne Leerzeichen: A (verschlossen im Büro) und B (außer Haus) -- jeder allein öffnet jede Sicherung.
+# Die privaten Schlüssel („AGE-SECRET-KEY-…“) gehören nie hierher, nie ins Repo und nie dauerhaft auf den Server.
+# Solange hier keine zwei Empfänger stehen: weder diese Datei noch backup.sh installieren -- die Sicherung bräche sonst jede Nacht ab.

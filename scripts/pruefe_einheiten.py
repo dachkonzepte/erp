@@ -14,6 +14,10 @@ aufrufende Benutzer (update.sh: tobias) nicht schreiben oder nicht hinein kann -
 project_files ohne u+w seit dem Umzug, 500 beim Hochladen am 03.12.2026); jeder Eintrag in erp-data mit Rechten für andere; backups nicht genau 0750 (die
 Gruppenbits sind dort die Maske der ACL von nasbackup). Nur unter Linux; als root ohne Aussage (root darf überall schreiben).
 
+Seit 1.11.76 (N-3b) dazu die Empfängerdatei der Verschlüsselung (sicherung-empfaenger.txt -> /etc/dk-sicherung/empfaenger.txt). Solange im Repo keine zwei
+Empfänger stehen (empfaenger_bereit()), nennt die Meldung für backup.sh und die Empfängerdatei statt des Befehls „noch nicht“ -- backup.sh ab 1.11.76 bräche
+ohne Empfänger jede Nacht ab.
+
 Rückgabe 0: alles wie im Repo. 1: mindestens eine Abweichung, eine fehlende oder nicht lesbare Datei, eine authorized_keys bei nasbackup oder ein Befund
 an den Ordnern. Nur Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
 """
@@ -22,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import stat
 import sys
 from pathlib import Path, PurePosixPath
@@ -44,7 +49,15 @@ DATEIEN = (
     # seit 1.11.75 (N-3a): die UMask des ERP -- erp.service selbst bleibt von Hand eingerichtet (S6b)
     ("erp.service.d/umask.conf", "/etc/systemd/system/erp.service.d/umask.conf",
      "sudo install -D -m 644 -o root -g root {quelle} {ziel} && sudo systemctl daemon-reload && sudo systemctl restart erp"),
+    # seit 1.11.76 (N-3b): die beiden Empfänger der Verschlüsselung (A, B) -- öffentliche Schlüssel, liest backup.sh als tobias
+    ("sicherung-empfaenger.txt", "/etc/dk-sicherung/empfaenger.txt", "sudo install -D -m 644 -o root -g root {quelle} {ziel}"),
 )
+# Seit 1.11.76: solange im Repo keine zwei Empfänger stehen, nennt die Meldung für diese beiden statt des Befehls den Grund -- backup.sh ab 1.11.76 bricht
+# ohne Empfänger jede Nacht ab, die alte Fassung sichert bis dahin weiter.
+EMPFAENGER = "sicherung-empfaenger.txt"
+ERST_MIT_EMPFAENGERN = ("backup.sh", EMPFAENGER)
+NOCH_OHNE_EMPFAENGER = ("noch nicht -- im Repo stehen noch keine zwei Empfänger (scripts/server/sicherung-empfaenger.txt); "
+                        "backup.sh ab 1.11.76 bräche ohne sie jede Nacht ab")
 # Seit N-1b (Betreiberangabe 01.12.2026): nasbackup meldet sich nur mit Passwort an, sshd liest für nasbackup keine authorized_keys mehr.
 NIE_DA = ("/home/nasbackup/.ssh/authorized_keys", "/home/nasbackup/.ssh/authorized_keys2")
 # Seit 1.11.75 (N-3a): die Rechte im Datenordner und im Ordner der Sicherungen.
@@ -52,6 +65,16 @@ DATENORDNER = "/home/tobias/erp-data"
 SICHERUNGEN = "/home/tobias/backups"
 SICHERUNGEN_MODUS = 0o750
 HOECHSTENS = 20  # so viele Ordner nennt die Meldung, dann „… und N weitere“
+
+
+def empfaenger_bereit(ordner: Path = EINHEITEN) -> bool:
+    """Seit 1.11.76: stehen in der Empfängerdatei des Repos genau zwei verschiedene Zeilen „age1…“ (wie backup.sh sie verlangt)?"""
+    try:
+        text = (ordner / EMPFAENGER).read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    zeilen = [z for z in text.split("\n") if z.strip() and not z.startswith("#")]
+    return len(zeilen) == 2 and len(set(zeilen)) == 2 and all(re.fullmatch(r"age1[0-9a-z]+", z) for z in zeilen)
 
 
 def _modus(pfad: Path) -> int:
@@ -112,9 +135,12 @@ def vergleichen(ziel: Path = ZIEL, ordner: Path = EINHEITEN) -> list[str]:
 def dateien_vergleichen(wurzel: Path = Path("/"), ordner: Path = EINHEITEN) -> list[str]:
     """Seit 1.11.63: dasselbe für DATEIEN, dazu je Fund in NIE_DA eine Zeile."""
     zeilen: list[str] = []
+    bereit = empfaenger_bereit(ordner)
     for name, ort, befehl in DATEIEN:
         quelle = ordner / name
         installiert = _auf_dem_server(wurzel, ort)
+        if name in ERST_MIT_EMPFAENGERN and not bereit:
+            befehl = NOCH_OHNE_EMPFAENGER
         _gleich(quelle, installiert, name, zeilen, befehl.format(quelle=quelle.as_posix(), ziel=ort), anzeige=ort, mit_cmp=True)
     for ort in NIE_DA:
         pfad = _auf_dem_server(wurzel, ort)

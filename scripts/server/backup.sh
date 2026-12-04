@@ -10,14 +10,24 @@
 # nach /var/lib/dk-sicherung/sicherung/status.json -- nur Zeiten, Rückgabe und Stempel (V8), atomar; das ERP liest ihn für den Hinweis auf „Start“.
 # Seit 1.11.64: die Art der Sicherung. „--zeitplan“ steht nur in der Zeile des Zeitplans (crontab) -- dann „zeitplan“, jeder andere Aufruf (update.sh, von
 # Hand) „hand“. Nur eine gelungene Sicherung aus dem Zeitplan kann auf „Start“ „nicht abgeholt“ auslösen (Korrektur zu 1.11.62-2).
+# Seit 1.11.76 (N-3b, Bauplan N-3, NAS-6, Antworten des Betriebs vom 04.12.2026): verschlüsselt mit age für die beiden Empfänger aus
+# /etc/dk-sicherung/empfaenger.txt (Schlüssel A im Büro, B außer Haus; ihre privaten Schlüssel nie auf dem Server) -- jeder der beiden öffnet jede Datei
+# allein. Abgelegt werden nur db_<Stempel>.sql.gz.age, data_<Stempel>.tar.gz.age und env_<Stempel>.age (neu: /home/tobias/erp/.env, darin
+# ERP_SECRET_KEY -- ohne ihn wären TOTP-Geheimnisse, SMTP-Passwort und das Geheimnis für Microsoft 365 nach einer Wiederherstellung unlesbar). Klartext nur
+# während des Laufs in backups-unfertig (umask 077), am Ende und bei jedem Abbruch gelöscht. Ohne genau zwei gültige, verschiedene Empfänger bricht die
+# Sicherung ab, bevor etwas entsteht; nach dem Verschlüsseln trägt jeder Kopf genau zwei Empfänger. .env wird nie gelesen, nur verschlüsselt.
 set -euo pipefail
 umask 077
+# fester Suchpfad: crontab kennt nur /usr/bin:/bin -- age liegt je nach Einrichtung in /usr/local/bin (Release) oder /usr/bin (Paket)
+export PATH=/usr/local/bin:/usr/bin:/bin
 
 STAMP=$(date +%Y%m%d-%H%M%S)
 BEGINN=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 ZIEL=/home/tobias/backups
 TMP=/home/tobias/backups-unfertig
 STATUS=/var/lib/dk-sicherung/sicherung/status.json
+EMPFAENGER=/etc/dk-sicherung/empfaenger.txt
+ENV_DATEI=/home/tobias/erp/.env
 if [ "${1:-}" = "--zeitplan" ]; then ART=zeitplan; else ART=hand; fi
 
 # Status: letzte Sicherung (Art, Beginn, Ende, Rückgabe, Stempel), die letzte gelungene und die letzte gelungene aus dem Zeitplan -- die beiden aus dem alten
@@ -59,18 +69,72 @@ os.chmod(neu, 0o644)
 os.replace(neu, pfad)
 PY
 }
+# Empfänger: genau zwei verschiedene Zeilen „age1…“ (Kommentare mit „#“ und leere Zeilen zählen nicht; kein CR, kein Leerzeichen), und age verschlüsselt
+# für beide zusammen -- das prüft auch, ob die installierte Fassung von age die Art der Schlüssel kennt (Post-Quanten-Schlüssel erst ab age 1.3). Die Form
+# prüft Python auf den rohen Bytes, dieselbe Regel wie pruefe_einheiten.py::empfaenger_bereit() (grep behandelt ein CR je nach System anders).
+empfaenger_pruefen() {
+    if [ ! -f "$EMPFAENGER" ]; then
+        echo "FEHLER: Empfänger der Verschlüsselung fehlen ($EMPFAENGER) -- Sicherung $STAMP nicht angelegt" >&2
+        return 1
+    fi
+    if ! python3 -I - "$EMPFAENGER" <<'PY'
+import re, sys
+with open(sys.argv[1], "rb") as f:
+    zeilen = [z for z in f.read().split(b"\n") if z.strip() and not z.startswith(b"#")]
+sys.exit(0 if len(zeilen) == 2 and len(set(zeilen)) == 2 and all(re.fullmatch(rb"age1[0-9a-z]+", z) for z in zeilen) else 1)
+PY
+    then
+        echo "FEHLER: $EMPFAENGER braucht genau zwei verschiedene Empfänger (age1…) -- Sicherung $STAMP nicht angelegt" >&2
+        return 1
+    fi
+    if ! printf 'probe' | age -R "$EMPFAENGER" > /dev/null; then
+        echo "FEHLER: age verschlüsselt nicht für die Empfänger aus $EMPFAENGER -- Sicherung $STAMP nicht angelegt" >&2
+        return 1
+    fi
+}
+
+# Nach dem Verschlüsseln: jede Datei beginnt mit dem Kopf von age und nennt genau zwei Empfänger (X25519 oder ML-KEM-768 + X25519).
+kopf_pruefen() {
+    python3 -I - "$@" <<'PY'
+import sys
+for pfad in sys.argv[1:]:
+    with open(pfad, "rb") as f:
+        zeilen = f.read(65536).split(b"\n")
+    empfaenger, ende = 0, False
+    for z in zeilen[1:]:
+        if z.startswith(b"--- "):
+            ende = True
+            break
+        if z.startswith(b"-> X25519 ") or z.startswith(b"-> mlkem768x25519 "):
+            empfaenger += 1
+    if zeilen[0] != b"age-encryption.org/v1" or not ende or empfaenger != 2:
+        sys.stderr.buffer.write(f"FEHLER: {pfad} ist nicht für genau zwei Empfänger verschlüsselt\n".encode("utf-8"))
+        sys.exit(1)
+PY
+}
+
 trap 'echo "FEHLER: Sicherung $STAMP in Zeile $LINENO abgebrochen" >&2' ERR
-trap 'rc=$?; trap - ERR; status_schreiben "$rc" || echo "WARNUNG: Status der Sicherung $STAMP nicht geschrieben" >&2; exit "$rc"' EXIT
+# am Ende und bei jedem Abbruch: was dieser Lauf in backups-unfertig liegen ließ (Klartext wie Verschlüsseltes) sofort weg, dann der Status
+trap 'rc=$?; trap - ERR; rm -f -- "$TMP"/*_"$STAMP".* || true; status_schreiben "$rc" || echo "WARNUNG: Status der Sicherung $STAMP nicht geschrieben" >&2; exit "$rc"' EXIT
+
+# 0. Empfänger und .env prüfen -- vor allem anderen: ohne sie entsteht nichts
+empfaenger_pruefen
+if [ ! -r "$ENV_DATEI" ]; then
+    echo "FEHLER: $ENV_DATEI fehlt oder ist nicht lesbar -- Sicherung $STAMP nicht angelegt" >&2
+    exit 1
+fi
 
 mkdir -p "$ZIEL" "$TMP"
 find "$TMP" -type f -mmin +120 -delete
 
-# 1. Datenbank sichern und auf Vollständigkeit prüfen
+# 1. Datenbank sichern, auf Vollständigkeit prüfen, komprimieren (gzip ersetzt den Klartext)
 pg_dump -w -h localhost -U erp dachkonzepte > "$TMP/db_$STAMP.sql"
 if ! tail -n 20 "$TMP/db_$STAMP.sql" | grep "PostgreSQL database dump complete" > /dev/null; then
     echo "FEHLER: Datenbankauszug $STAMP unvollständig" >&2
     exit 1
 fi
+gzip -n "$TMP/db_$STAMP.sql"
+gzip -t "$TMP/db_$STAMP.sql.gz"
 
 # 2. Dateien sichern und Archiv prüfen.
 #    tar meldet Code 1, wenn sich eine Datei beim Lesen ändert
@@ -78,12 +142,20 @@ fi
 tar czf "$TMP/data_$STAMP.tar.gz" -C /home/tobias erp-data || [ $? -eq 1 ]
 gzip -t "$TMP/data_$STAMP.tar.gz"
 
-# 3. Lesezugriff für die NAS setzen, erst dann in den Abholordner
-chmod 640 "$TMP/db_$STAMP.sql" "$TMP/data_$STAMP.tar.gz"
-setfacl -m u:nasbackup:r "$TMP/db_$STAMP.sql" "$TMP/data_$STAMP.tar.gz"
-mv "$TMP/db_$STAMP.sql" "$TMP/data_$STAMP.tar.gz" "$ZIEL/"
+# 3. Verschlüsseln für beide Empfänger, den Klartext gleich danach löschen; dazu .env (nur verschlüsselt), dann die Köpfe prüfen
+for datei in "db_$STAMP.sql.gz" "data_$STAMP.tar.gz"; do
+    age -R "$EMPFAENGER" -o "$TMP/$datei.age" "$TMP/$datei"
+    rm -f -- "$TMP/$datei"
+done
+age -R "$EMPFAENGER" -o "$TMP/env_$STAMP.age" "$ENV_DATEI"
+kopf_pruefen "$TMP/db_$STAMP.sql.gz.age" "$TMP/data_$STAMP.tar.gz.age" "$TMP/env_$STAMP.age"
 
-# 4. Sicherungen älter als 14 Tage entfernen
+# 4. Lesezugriff für die NAS setzen, erst dann in den Abholordner
+chmod 640 "$TMP/db_$STAMP.sql.gz.age" "$TMP/data_$STAMP.tar.gz.age" "$TMP/env_$STAMP.age"
+setfacl -m u:nasbackup:r "$TMP/db_$STAMP.sql.gz.age" "$TMP/data_$STAMP.tar.gz.age" "$TMP/env_$STAMP.age"
+mv "$TMP/db_$STAMP.sql.gz.age" "$TMP/data_$STAMP.tar.gz.age" "$TMP/env_$STAMP.age" "$ZIEL/"
+
+# 5. Sicherungen älter als 14 Tage entfernen (auch die unverschlüsselten von vor 1.11.76)
 find "$ZIEL" -type f -mtime +14 -delete
 
 echo "Backup fertig: $STAMP"

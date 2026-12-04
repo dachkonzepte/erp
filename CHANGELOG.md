@@ -4,6 +4,21 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.76 – NAS-Sicherung: Sicherung verschlüsselt mit age für zwei Schlüssel (N-3b)
+
+Auftrag vom 04.12.2026 (NAS-6: age mit zwei Schlüsselpaaren, A verschlossen im Büro, B außer Haus): `scripts/server/backup.sh` legt keine Sicherung mehr
+im Klartext ab. Der Auszug der Datenbank wird nach der bisherigen Prüfung („dump complete“) mit gzip komprimiert und geprüft, das Archiv von erp-data wie
+bisher geprüft; dann verschlüsselt age beides für die zwei Empfänger aus `/etc/dk-sicherung/empfaenger.txt`, dazu neu `/home/tobias/erp/.env` -- ohne
+`ERP_SECRET_KEY` wären TOTP-Geheimnisse, SMTP-Passwort und das Geheimnis für Microsoft 365 nach einer Wiederherstellung unlesbar. Abgelegt werden nur
+`db_<Stempel>.sql.gz.age`, `data_<Stempel>.tar.gz.age` und `env_<Stempel>.age`; der Kopf jeder Datei muss genau zwei Empfänger nennen. Klartext gibt es
+nur während des Laufs im Zwischenordner; jeder Abbruch löscht ihn sofort. Ohne genau zwei gültige, verschiedene Empfänger -- geprüft vor dem Auszug, auch
+mit age selbst -- bricht die Sicherung ab, wie jeder Abbruch mit Hinweis auf „Start“ und Mail.
+
+Die Empfängerdatei liegt im Repo (`scripts/server/sicherung-empfaenger.txt`), vorerst ohne Schlüssel: die erzeugt der Betrieb am Rechner, sie kommen als
+Nachtrag hinein (eine neue `.gitattributes` hält sie auch unter Windows bei LF). Bis dahin nennt `pruefe_einheiten.py` für backup.sh und die Empfängerdatei statt des Befehls „noch nicht“ -- die neue backup.sh bräche ohne
+Empfänger jede Nacht ab, die alte sichert bis dahin weiter. Ein Wächter hält jeden privaten Schlüssel von age aus dem Repo. Die Tests laufen mit dem echten
+age 1.4.0 und beiden Arten von Schlüsseln (Post-Quanten und klassisch); welche Fassung der Server bekommt (Paket 1.2.1 oder Release 1.4.0), ist noch offen.
+
 ## 1.11.75 – NAS-Sicherung: Rechte in erp-data und im Ordner der Sicherungen (N-3a)
 
 Auftrag vom 04.12.2026 zum Bauplan N-3, Abschnitt 2: bis hierher legte die Ablage (Versand, Abnahme) jede Datei schreibgeschützt, aber für jeden Benutzer
