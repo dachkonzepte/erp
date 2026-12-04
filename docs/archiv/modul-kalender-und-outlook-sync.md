@@ -3250,3 +3250,143 @@ neuer Dialog ohne Kunden, Löschen auch in Outlook. Festlegungen 1.11.66-1 bis -
 Nebenbefunde und drei Punkte aus dem Rauchtest (schmale eintägige Kranbalken: Uhrzeit zuerst; Symbole der Datums- und Zeitfelder im Dunkelmodus; Rückfrage
 „… keinen Kran mehr.“ bei einer leeren Kranvermietung) stehen auf der Arbeitsliste (Archiv „Befund vor dem Echtbetrieb“, „Arbeitsliste“), jetzt nicht gebaut.
 Als Nächstes P2g (Kundenportal), danach W2.
+
+## Einsatz im Kalender der Person (1.11.74, W2)
+
+Auftrag vom 04.12.2026: „Danach W2.“ Grundlage: Befund Kran-Kalender, Teil W2 (`befund_kran_kalender_c0c77f00.txt` im Archiv der Berichte), und die
+Entscheidungen K-6 (alle Einsätze, Schalter je Konto, Standard aus) und K-8 (hinnehmen) vom 30.11.2026 (oben).
+
+### Befund vor 1.11.74 (Stand 7a76e47f, nur gelesen)
+
+- Wie im Befund W2.1 beschrieben, unverändert seit 1.11.67: einen Einsatz schreibt nur `app/kran_kalender.py` in einen Kalender, und nur in den eines Geräts
+  mit Postfach (`soll()` über `slot.geraete`, Schlüssel (Gerät, erster Tag, letzter Tag)); `abgleichen()` setzt an jedem Termin `owner_user_id` leer.
+- Ein Termin mit `planning_slot_id` gilt schon allgemein als Termin der Plantafel: „Plantafel führend“ im Abgleich (`_apply_delta_change()`, `_weggefallene_entfernen()`
+  bei 404), 409 im Büro-Kalender (`_nicht_aus_der_plantafel()`), Löschen in Outlook nur über Löschaufträge (`_weg()`). Der Text der 409 nannte „Einsatz mit dem Gerät“.
+- Der Abgleich eines Postfachs zieht vorher nur beim Gerät nach (`_postfach_abgleichen()`: `nachziehen(db, postfach.geraet)`).
+- Konto löschen: jeder Termin mit `owner_user_id` sperrt (`app/konto_loeschen.py`, Bereich „Kalendertermine“).
+- Plantafel „Personen“: `personen_termine()` liest alle Termine der Konten im Zeitraum, ohne Filter auf `planning_slot_id`.
+- Keine Eindeutigkeit in der Datenbank; doppelte Termine verhindert nur `abgleichen()` selbst. Ein Nachziehen (Cron) und ein Speichern desselben Einsatzes
+  liefen ohne gemeinsame Sperre.
+
+### Umsetzung 1.11.74
+
+- **Modell und Migration `b7d4f2a8c6e3`:** `app_users.einsaetze_im_kalender` (Boolean, Pflicht, `server_default` false -- Regel 1; der Bestand bleibt aus).
+  Rückweg: zuerst die Termine der Plantafel in Kalendern von Konten (Löschauftrag für die Kopie in Outlook, im ERP gelöscht), dann die Spalte (unter SQLite
+  `ALTER TABLE … DROP COLUMN`, ohne Neuaufbau).
+- **Ein Weg für Gerät und Konto** (`app/kran_kalender.py`): `soll()` gibt je (Besitzer, erster Tag, letzter Tag) den Inhalt; Besitzer ist (`GERAET`, resource_id)
+  oder (`KONTO`, app_user_id) -- der Name ist die Spalte am Termin. Für die Besetzung nimmt es `konten_der_personen()`: je Mitarbeiter das aktive Konto mit
+  Postfach und Schalter, nur wenn es genau eins ist. `abgleichen()` vergleicht über `_besitzer()`, schiebt einen Termin nur auf eine neue Folge von Tagen
+  desselben Besitzers und setzt beim Schreiben genau eine der beiden Spalten. Alle Aufrufer (Dialog, Tag-Aktionen, Rückgängig, Löschen, Abschluss, Storno)
+  bleiben unverändert.
+- **Am Konto** (`app/routers/users.py`): `_einsaetze_pruefen()` vor jeder Änderung am Konto (422 ohne Postfach oder Mitarbeiter, 409 bei einem zweiten Konto
+  desselben Mitarbeiters mit Schalter, auch inaktiv). Ändern sich Status, Postfach, Schalter oder Mitarbeiter, ruft das Speichern `konto_abgleichen()` im
+  selben Commit (jeder Einsatz mit einem Termin in diesem Kalender, auch vergangene; dazu die Einsätze der Person, die heute oder später enden), danach
+  `senden()`. Ebenso beim Anlegen mit Schalter und beim Deaktivieren. Weggelassen oder null heißt unverändert (Regel 22, `AppUserUpdate`).
+- **Löschen eines Kontos:** `konto_entfernen()` vor `db.delete(user)`, danach arbeitet die Route die Löschaufträge ab; `app/konto_loeschen.py::NUR_OHNE`: ein
+  Termin zählt nur ohne `planning_slot_id` als „Kalendertermine“.
+- **Abgleich eines Postfachs:** `_postfach_abgleichen()` ruft `nachziehen(db, postfach)` für Gerät und Konto; beim Konto die Einsätze mit einem Termin in
+  seinem Kalender und, mit Schalter und aktiv, die seiner Person -- jeweils die, die heute oder später enden. **Sperre:** `_abgleichen_alle()` sperrt die
+  Arbeitsvorbereitungen der Einsätze aufsteigend (`FOR UPDATE`, wie `app/tag_aktionen.py::_sperren()`) und lädt die Einsätze danach frisch
+  (`_load_slot(…, frisch=True)`); gelöschte fallen heraus.
+- **Büro-Kalender:** der Text der 409 heißt „Dieser Termin kommt aus der Plantafel (Einsatz) – bitte dort ändern oder löschen.“
+- **Plantafel „Personen“:** `personen_termine()` nimmt Termine mit `planning_slot_id` nicht (der Einsatz steht schon als Balken).
+- **Benutzerverwaltung** (`users.html`): Haken „Einsätze der Plantafel in dieses Postfach“ unter „Einsätze im Kalender“, Hinweis unter dem Formular, in der Liste
+  „Einsätze im Kalender“ unter dem Mitarbeiter; gesendet mit den übrigen Feldern. Änderungshistorie: „Einsätze im Kalender“ (`FIELD_LABELS`).
+
+### Abweichungen vom Befund (Vorschlag W2.2)
+
+1. Mehrere Konten eines Mitarbeiters: vorgeschlagen „keins, mit Hinweis in den Einstellungen“; gebaut: der Schalter geht je Mitarbeiter nur an einem Konto an
+   (409 mit dem Benutzernamen des anderen). Stünden doch zwei (nur über die Datenbank), steht der Einsatz in keinem -- ohne Hinweis. Grund: mit dem Schalter (K-6)
+   entscheidet der Admin je Konto; eine Ablehnung beim Setzen ist klarer als ein stiller Ausfall.
+2. Teilindizes (Einsatz + Gerät + Beginn, Einsatz + Konto + Beginn): nicht gebaut. `abgleichen()` schiebt Termine innerhalb eines Flushs auf neue Tage, während
+   ein anderer Termin desselben Einsatzes dort noch steht -- ein eindeutiger Index schlüge mitten im Flush an. Stattdessen nimmt das Nachziehen dieselbe Sperre wie
+   das Speichern (oben), geprüft gegen PostgreSQL.
+3. `auftrag_abgleichen()` (jeder Statuswechsel des Auftrags, `app/auftragsstatus.py::_wechsel_schreiben()`) nimmt die Sperre der Arbeitsvorbereitungen nicht: der Aufrufer hält dort schon die Sperre der
+   Auftragszeile, eine zweite in anderer Reihenfolge riskierte eine Verklemmung mit einem Speichern. Restrisiko: ein Nachziehen genau während eines Abschlusses
+   lässt einen Termin stehen; der nächste Abgleich desselben Postfachs nimmt ihn heraus (der Auftrag ist dann geschlossen, `soll()` leer).
+4. Der Text der 409 im Büro-Kalender ist geändert (bis 1.11.73 „(Einsatz mit dem Gerät)“) -- er gilt jetzt auch für Termine im Kalender einer Person.
+
+### Festlegungen 1.11.74 (Bitte bestätigen)
+
+1. Schalter „Einsätze im Kalender“ je Konto (`AppUser.einsaetze_im_kalender`), ab Werk aus, setzen nur der Admin in der Benutzerverwaltung; nur mit Postfach und
+   verknüpftem Mitarbeiter, sonst 422 „„Einsätze im Kalender“ braucht ein Outlook-Postfach und einen verknüpften Mitarbeiter.“
+2. Je Mitarbeiter höchstens ein Konto mit Schalter, auch ein inaktives zählt: sonst 409 „Die Einsätze dieses Mitarbeiters stehen schon im Kalender des Kontos
+   „…“ – dort zuerst ausschalten.“; stünden doch zwei, steht der Einsatz in keinem.
+3. K-6: mit Schalter steht jeder Einsatz des Mitarbeiters -- Baustelle und Kranvermietung -- je Folge seiner Tage am Einsatz als Termin im Kalender des Kontos
+   (aktiv, mit Postfach); Inhalt wie im Kalender des Geräts: Titel (mit „vorläufig:“), Ort, Text mit Hinweis und Besetzung, „Mit Vorbehalt“ bzw. „Gebucht“, die
+   Uhrzeit einer Kranvermietung an einem Tag.
+4. Der Termin folgt dem Einsatz sofort beim Speichern -- Dialog, Tag-Aktionen, Rückgängig, Herausnehmen, Löschen, Abschluss und Storno des Auftrags -- auf
+   demselben Weg wie beim Gerät; was nicht mehr gilt, fällt weg (in Outlook über einen Löschauftrag).
+5. Am Konto: Schalter an, Postfach gesetzt, wieder aktiv oder anderer Mitarbeiter -> die Einsätze, die heute oder später enden, kommen in den Kalender, vergangene
+   nicht; Schalter aus, Postfach weg, deaktiviert oder anderer Mitarbeiter -> jeder Termin der Plantafel in diesem Kalender fällt weg, auch vergangene -- im selben
+   Commit wie die Änderung am Konto.
+6. Termine der Plantafel sperren das Löschen eines Kontos nicht (sie zählen nicht als „Kalendertermine“); sie fallen mit dem Konto weg, in Outlook über
+   Löschaufträge.
+7. Plantafel führend auch im Kalender der Person: eine Änderung in Outlook überschreibt der nächste Abgleich, einen gelöschten legt er neu an; im Büro-Kalender
+   Ändern und Löschen 409 „Dieser Termin kommt aus der Plantafel (Einsatz) – bitte dort ändern oder löschen.“ (bis 1.11.73 „(Einsatz mit dem Gerät)“).
+8. Der Abgleich des Postfachs eines Kontos (Cron, „beim Öffnen“) zieht vorher die Einsätze nach, die heute oder später enden -- wie beim Gerät; Nachziehen und
+   Speichern sperren dieselben Arbeitsvorbereitungen in aufsteigender Reihenfolge, gleichzeitig entsteht kein Termin doppelt.
+9. Plantafel „Personen“: ein Termin der Plantafel im Kalender einer Person erscheint dort nicht noch einmal neben dem Balken.
+10. K-8: eine Kranvermietung mit eingetragenem Bediener steht im Büro-Kalender zweimal, am Kran und bei der Person -- hingenommen.
+11. In der Änderungshistorie heißt das Feld „Einsätze im Kalender“.
+12. Benutzerverwaltung: im Formular unter „Einsätze im Kalender“ der Haken „Einsätze der Plantafel in dieses Postfach“ mit Hinweis; die Liste nennt „Einsätze im
+    Kalender“ unter dem Mitarbeiter.
+13. Regel 22: ein PUT ohne das Feld (oder mit null) lässt den Schalter, wie er ist.
+14. Migration `b7d4f2a8c6e3`: Spalte mit Vorgabe aus, der Bestand bleibt aus; der Rückweg entfernt die Termine der Plantafel in Kalendern von Konten (in Outlook
+    über Löschaufträge) und die Spalte.
+
+### Tests und Prüfung 1.11.74
+
+- Neu `tests/test_v863_einsatz_im_kalender_der_person.py` (24 Tests, Graph-Attrappe `tests/outlook_attrappe.py`): Vorgabe aus und nur der Admin; nur mit
+  Postfach und Mitarbeiter (422); je Mitarbeiter ein Konto (409, auch inaktiv); weggelassen bleibt (Regel 22); zwei Konten mit Schalter (über die Datenbank)
+  -> keins; der Einsatz steht im Kalender der Person und geht hinaus; ohne Schalter keiner; je Folge ihrer Tage ein Termin; Kranvermietung beim Kran und beim
+  Bediener (K-8, mit Uhrzeit); Ändern verschiebt den Termin, „fest“ -> „Gebucht“; Herausnehmen, Löschen und Storno; Schalter aus nimmt alle heraus (auch
+  vergangene), an zieht nur die künftigen nach; Deaktivieren und wieder aktiv; Postfach weg; Mitarbeiter gewechselt; Konto löschen (sperren nicht, fallen weg,
+  Löschauftrag); in Outlook geändert oder gelöscht -> der Abgleich stellt her; Büro-Kalender 409 mit dem neuen Text; die Tafel zeigt ihn nicht neben dem
+  Balken; der Abgleich des Kontos zieht nach; Migration `b7d4f2a8c6e3` auf einem Bestand hin und zurück (SQLite, PostgreSQL); die Seite sendet den Schalter;
+  gegen PostgreSQL: Nachziehen wartet auf ein gleichzeitiges Speichern, danach genau ein Termin (`_run()` aus v375).
+- Neu `scripts/klicktest_einsatz_im_kalender.py` (18 Prüfungen, Bilder hell und dunkel, 412 px): Haken neben seinem Text, ab Werk aus; ohne Postfach die
+  Meldung des Servers, nichts gespeichert; Tom an -> Liste, Server, genau ein Termin 09.–13.11.; Plantafel „Personen“ ohne Termin neben dem Balken; im Kalender
+  gespeichert -> der Satz der 409; aus -> Termin weg; keine JS-Fehler auf jeder Seite.
+- Angepasste Erwartungen: keine. Einen alten Text der 409 („Einsatz mit dem Gerät“) prüfte kein Test.
+- Vereinfacht vor dem Commit: `konto_abgleichen()` nahm zuerst auch die Einsätze der früheren Person des Kontos (`mitarbeiter_vorher`) -- überflüssig, ihre
+  Termine liegen schon in diesem Kalender und kommen über `_einsaetze_mit_terminen_des_kontos()` dazu; entfernt, v863 unverändert grün.
+
+### Gegenproben 1.11.74
+
+Je Festlegung `gegenprobe_11174.py` (außerhalb des Repos): Stelle mit Marker `GEGENPROBE` ausgehebelt, `test_v863` (und wo genannt der Klicktest, v436, v438)
+laufen lassen, Datei danach byte-gleich zurück (SHA-256 geprüft), am Ende kein Marker unter `app/` und `alembic/`.
+
+| Nr. | Festlegung | ausgehebelt | Ergebnis |
+|---|---|---|---|
+| 1 | 1 | Schalter ohne Postfach oder Mitarbeiter erlaubt | rot: `test_nur_mit_postfach_und_mitarbeiter`, Klicktest 14/18 |
+| 2a | 2 | zweites Konto desselben Mitarbeiters erlaubt | rot: `test_je_mitarbeiter_an_einem_konto` |
+| 2b | 2 | stehen zwei, nimmt das erste die Termine | rot: `test_zwei_konten_mit_schalter_keins` |
+| 3a | 3 | kein Termin im Kalender der Person | rot: 14 in v863, Klicktest 15/18 |
+| 3b | 3, 10 | nur Baustellen | rot: `test_kranvermietung_steht_beim_kran_und_beim_bediener` |
+| 3c | 3 | ein Termin über den ganzen Einsatz statt je Folge ihrer Tage | rot: `test_je_folge_ihrer_tage_ein_termin` |
+| 4 | 4 | der Abgleich lässt den Termin einer Person stehen | rot: 5 in v863 (Herausnehmen/Löschen/Storno, Schalter aus, Deaktivieren, Postfach weg, Mitarbeiter) |
+| 5a | 5 | Ändern am Konto gleicht nicht ab | rot: 4 in v863, Klicktest 15/18 |
+| 5b | 5 | Deaktivieren gleicht nicht ab | rot: `test_deaktivieren_und_wieder_aktiv` |
+| 5c | 5 | Schalter an nimmt auch vergangene Einsätze | rot: `test_schalter_aus_nimmt_alle_heraus_an_zieht_die_kuenftigen_nach` |
+| 5d | 5 | Schalter aus lässt vergangene Termine stehen | rot: 2 in v863 |
+| 6a | 6 | Termine der Plantafel sperren das Löschen | rot: `test_konto_loeschen_sperren_sie_nicht` |
+| 6b | 6 | Löschen ohne `konto_entfernen()` | rot: `test_konto_loeschen_sperren_sie_nicht` |
+| 7a | 7 | Büro-Kalender ändert den Termin einer Person | rot: `test_buero_kalender_aendert_ihn_nicht`, Klicktest 17/18 |
+| 7b | 7 | eine Änderung aus Outlook wird übernommen | rot: `test_in_outlook_geaendert_oder_geloescht_stellt_der_abgleich_her` |
+| 8a | 8 | der Abgleich eines Kontos zieht nicht nach (wie bis 1.11.73) | rot: `test_der_abgleich_des_kontos_zieht_nach` |
+| 8b | 8 | Nachziehen ohne die Sperre der Arbeitsvorbereitungen | rot: `test_postgresql_nachziehen_wartet_auf_das_speichern` („die zweite Aktion hat nicht auf die Sperre der ersten gewartet“) |
+| 9 | 9 | „Personen“ zeigt den Termin neben dem Balken | rot: `test_tafel_zeigt_ihn_nicht_neben_dem_balken`, Klicktest 17/18 („ganztägig AUF-2026-0001 · Am Wasserturm 4“ als Termin) |
+| 10 | 10 | -- | keine eigene Gegenprobe: hingenommen heißt nichts gebaut; dass beide Termine stehen, prüft `test_kranvermietung_…` (rot in 3b) |
+| 11 | 11 | kein Name in der Historie | rot: `test_v436::test_jedes_protokollierte_feld_hat_einen_namen`, `test_v438::test_namen_der_historie_sind_lesbar` |
+| 12a | 12 | die Seite sendet den Schalter nicht | rot: `test_seite_benutzer_sendet_den_schalter`, Klicktest 11/18 |
+| 12b | 12 | die Liste nennt den Schalter nicht | rot: Klicktest 17/18 |
+| 12c | 12 | Häkchen wie ein Textfeld | rot: Klicktest 15/18 |
+| 13 | 13 | weggelassen schaltet aus | rot: `test_weggelassen_bleibt` |
+| 14 | 14 | der Rückweg lässt die Termine der Personen stehen | rot: Migrationstest SQLite und PostgreSQL |
+
+### Nebenbefund 1.11.74 (nicht geändert)
+
+- Im Büro-Kalender zeigt ein Termin im Kalender eines Monteurskontos als Besitzer „Tom Monteur (nicht mehr verfügbar)“: die Auswahl der Besitzer nennt nur
+  Konten der Büro-Rollen (`_OWNER_ROLES`), ein anderer gespeicherter Besitzer bekommt den allgemeinen Vermerk (Regel 22). So schon seit 1.9.161 für jeden aus
+  Outlook geholten Termin eines Monteurs mit Postfach; mit W2 häufiger. Gesehen im Klicktest (Bild „kalender“).

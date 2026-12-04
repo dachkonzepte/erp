@@ -1529,11 +1529,11 @@ def _postfach_abgleichen(db: Session, postfach: Postfach, sperre: _Sperre, count
     diag = diagnostics_enabled()
 
     try:
-        if postfach.geraet is not None:
-            # seit 1.9.241: die Termine der Einsätze mit diesem Gerät nachziehen (ein Postfach, das erst nach der Planung kam; ein geänderter Auftrag)
-            from .kran_kalender import nachziehen  # lokal: app/kran_kalender.py liest die Plantafel
-            nachziehen(db, postfach.geraet)
-            db.commit()
+        # seit 1.9.241: die Termine der Einsätze mit diesem Gerät nachziehen (ein Postfach, das erst nach der Planung kam; ein geänderter Auftrag);
+        # seit 1.11.74 (W2) ebenso die Einsätze der Person eines Kontos (Schalter „Einsätze im Kalender“)
+        from .kran_kalender import nachziehen  # lokal: app/kran_kalender.py liest die Plantafel
+        nachziehen(db, postfach)
+        db.commit()
         if _liegt_woanders(db, postfach):
             state.delta_link = None  # seit 1.9.160: erst der ganze Kalender sagt, was davon hier liegt (eine umbenannte Adresse) und was wirklich woanders
             db.commit()

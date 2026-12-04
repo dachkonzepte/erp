@@ -3637,6 +3637,9 @@ class AppUser(Base):
     # Customer.email -- auch dort keine strikte E-Mail-Validierung). Seit 1.9.159 eindeutig und klein geschrieben
     # (app/outlook_calendar_sync.py::postfach_normal()): ein Postfach gehört einem Konto.
     outlook_mailbox: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True, index=True)
+    # Seit 1.11.74 (W2, K-6): an -- die Einsätze des verknüpften Mitarbeiters stehen im Kalender dieses Postfachs (app/kran_kalender.py, Besitzer das
+    # Konto). Nur mit Postfach und Mitarbeiter, je Mitarbeiter an höchstens einem Konto (app/routers/users.py). Vorgabe aus.
+    einsaetze_im_kalender: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
     # Zwei-Faktor-Authentifizierung (TOTP, seit 1.3.34, siehe CLAUDE.md
     # "Zwei-Faktor-Authentifizierung für Administratoren") -- verschlüsselt
@@ -5329,7 +5332,8 @@ class CalendarEvent(Base):
     resource_id: Mapped[int | None] = mapped_column(ForeignKey("operational_resources.id"), nullable=True, index=True)
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id"), nullable=True, index=True)
     quote_id: Mapped[int | None] = mapped_column(ForeignKey("quotes.id"), nullable=True, index=True)
-    # seit 1.9.241 (Stufe 6, R3b, Punkt 3): Termin eines Einsatzes im Kalender seines Geräts (app/kran_kalender.py) -- die Plantafel ist führend
+    # seit 1.9.241 (Stufe 6, R3b, Punkt 3): Termin eines Einsatzes im Kalender seines Geräts (app/kran_kalender.py) -- die Plantafel ist führend;
+    # seit 1.11.74 (W2) auch im Kalender einer Person (Besitzer ihr Konto, AppUser.einsaetze_im_kalender)
     planning_slot_id: Mapped[int | None] = mapped_column(ForeignKey("planning_slots.id", ondelete="SET NULL"), nullable=True, index=True)
     is_private: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # seit 1.11.67 (K-7): wie der Termin in Outlook zeigt -- nur an Terminen der Plantafel gesetzt („tentative“ bei vorläufig, „busy“ bei fest,

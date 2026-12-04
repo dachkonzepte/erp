@@ -1774,6 +1774,7 @@ class AppUserCreate(BaseModel):
     active: bool = True
     # Kalender-Modul, Stufe 2 (Outlook-Sync) -- siehe AppUser.outlook_mailbox, app/models.py.
     outlook_mailbox: str | None = Field(default=None, max_length=255)
+    einsaetze_im_kalender: bool = False  # seit 1.11.74 (W2): Einsätze der Plantafel im Kalender dieses Kontos
 
 
 class AppUserUpdate(BaseModel):
@@ -1784,6 +1785,9 @@ class AppUserUpdate(BaseModel):
     active: bool = True
     new_password: str | None = Field(default=None, min_length=8, max_length=200)
     outlook_mailbox: str | None = Field(default=None, max_length=255)
+    # seit 1.11.74 (W2): weggelassen oder null = unverändert (Regel 22 -- das Schema ist sonst ein volles Update; ein Aufrufer ohne das Feld schaltet
+    # nichts ab)
+    einsaetze_im_kalender: bool | None = None
 
 
 class AppUserOut(BaseModel):
@@ -1797,6 +1801,7 @@ class AppUserOut(BaseModel):
     last_login_at: datetime | None = None
     two_factor_configured: bool = False
     outlook_mailbox: str | None = None
+    einsaetze_im_kalender: bool = False  # seit 1.11.74 (W2)
     active_sessions: int = 0  # seit 1.8.103: geltende Sitzungen (Benutzerverwaltung, "Alle Sitzungen beenden")
     trusted_device_count: int = 0  # seit 1.8.106: geltende vertraute Geräte -- "Alle Sitzungen beenden" meldet sie mit ab
     # Seit 1.9.342: wo das Konto steht (app/konto_loeschen.py::verwendungen()); leer = nie verwendet -- nur dann bietet die Seite „Löschen“ an,

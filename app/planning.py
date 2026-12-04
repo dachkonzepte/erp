@@ -2067,8 +2067,10 @@ def personen_termine(db: Session, employee_ids: set[int], start: date, end: date
     von, bis = datetime.combine(start, time.min), datetime.combine(end, time.max)
     out = []
     for modell in (CalendarEvent, OutlookSeriesOccurrence):
-        for zeile in db.scalars(select(modell).where(modell.owner_user_id.in_(konten), modell.start_at <= bis, modell.end_at >= von)
-                                .order_by(modell.start_at, modell.id)):
+        abfrage = select(modell).where(modell.owner_user_id.in_(konten), modell.start_at <= bis, modell.end_at >= von)
+        if modell is CalendarEvent:  # seit 1.11.74 (W2): ein Termin der Plantafel im Kalender der Person ist der Balken selbst, kein zweiter Termin daneben
+            abfrage = abfrage.where(CalendarEvent.planning_slot_id.is_(None))
+        for zeile in db.scalars(abfrage.order_by(modell.start_at, modell.id)):
             erster, letzter = termin_tage(zeile)
             belegt = is_redacted_for_viewer({"is_private": zeile.is_private, "owner_user_id": zeile.owner_user_id}, betrachter_user_id)
             # seit 1.9.254 „belegt“: ein privater Termin für jemand anderen -- auf der Tafel kein Knopf in den Kalender

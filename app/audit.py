@@ -335,6 +335,7 @@ FIELD_LABELS = {
     "origin": "Herkunft",
     "other_cost": "Sonstige Kosten",
     "outlook_mailbox": "Outlook-Postfach",
+    "einsaetze_im_kalender": "Einsätze im Kalender",  # seit 1.11.74 (W2): Einsätze der Plantafel im Outlook-Kalender des Kontos
     "outro_text_2": "Schlusstext 2",
     "overhead_pct_override": "Gemeinkosten (abweichend)",
     "parent_id": "Übergeordneter Eintrag",

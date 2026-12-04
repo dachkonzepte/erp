@@ -22,7 +22,8 @@ from ..database import get_db
 from ..deps import require_admin
 from ..konto_loeschen import KontoVerwendet, konto_loeschen, verwendungen
 from ..models import AppUser, Employee
-from ..outlook_calendar_sync import PostfachVergeben, postfach_gewechselt, postfach_pruefen
+from ..kran_kalender import konto_abgleichen, senden
+from ..outlook_calendar_sync import PostfachVergeben, loeschauftraege_best_effort, postfach_gewechselt, postfach_normal, postfach_pruefen
 from ..schemas import AppUserCreate, AppUserOut, AppUserUpdate
 from ..telefonbuch import nach_namen
 from ..ids import Id
@@ -46,6 +47,23 @@ def _postfach(db: Session, adresse: str | None, *, konto_id: int | None = None) 
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
+OHNE_POSTFACH = "„Einsätze im Kalender“ braucht ein Outlook-Postfach und einen verknüpften Mitarbeiter."
+
+
+def _einsaetze_pruefen(db: Session, *, konto_id: int | None, schalter: bool, postfach: str | None, employee_id: int | None) -> None:
+    """Seit 1.11.74 (W2, K-6): der Schalter „Einsätze im Kalender“ nur mit Postfach und Mitarbeiter (422), je Mitarbeiter an höchstens einem Konto
+    (409, auch ein inaktives zählt -- würde es wieder aktiv, stünden die Einsätze sonst in zwei Kalendern). Mit den Werten nach dem Speichern, bevor
+    etwas am Konto geändert ist."""
+    if not schalter:
+        return
+    if not postfach or employee_id is None:
+        raise HTTPException(status_code=422, detail=OHNE_POSTFACH)
+    anderes = db.scalar(select(AppUser).where(AppUser.employee_id == employee_id, AppUser.einsaetze_im_kalender.is_(True), AppUser.id != konto_id)
+                        .order_by(AppUser.id))
+    if anderes is not None:
+        raise HTTPException(status_code=409, detail=f"Die Einsätze dieses Mitarbeiters stehen schon im Kalender des Kontos „{anderes.username}“ – dort zuerst ausschalten.")
+
+
 @router.post("/api/users", response_model=AppUserOut)
 def create_app_user(payload: AppUserCreate, db: Session = Depends(get_db, scope="function"),
                     _admin: AppUser = Depends(require_admin("Nur Administratoren dürfen ERP-Benutzer anlegen."))):
@@ -55,8 +73,15 @@ def create_app_user(payload: AppUserCreate, db: Session = Depends(get_db, scope=
         raise HTTPException(status_code=409, detail="Benutzername ist bereits vergeben.")
     if payload.employee_id is not None and db.get(Employee, payload.employee_id) is None:
         raise HTTPException(status_code=422, detail="Mitarbeiter wurde nicht gefunden.")
-    user = AppUser(username=payload.username.strip(), password_hash=hash_password(payload.password), display_name=payload.display_name.strip(), employee_id=payload.employee_id, role=payload.role, active=payload.active, outlook_mailbox=_postfach(db, payload.outlook_mailbox))
-    db.add(user); db.commit(); db.refresh(user)
+    postfach = _postfach(db, payload.outlook_mailbox)
+    _einsaetze_pruefen(db, konto_id=None, schalter=payload.einsaetze_im_kalender, postfach=postfach, employee_id=payload.employee_id)
+    user = AppUser(username=payload.username.strip(), password_hash=hash_password(payload.password), display_name=payload.display_name.strip(), employee_id=payload.employee_id, role=payload.role, active=payload.active, outlook_mailbox=postfach,
+                   einsaetze_im_kalender=payload.einsaetze_im_kalender)
+    db.add(user); db.flush()
+    zu_senden = konto_abgleichen(db, user) if user.einsaetze_im_kalender else []  # seit 1.11.74 (W2)
+    db.commit()
+    senden(db, zu_senden)  # nach dem Commit, best effort wie beim Speichern eines Einsatzes
+    db.refresh(user)
     return user
 
 
@@ -82,6 +107,10 @@ def update_app_user(user_id: Id, payload: AppUserUpdate, db: Session = Depends(g
 
     deaktiviert = user.active and not payload.active
     postfach = _postfach(db, payload.outlook_mailbox, konto_id=user.id)
+    schalter = user.einsaetze_im_kalender if payload.einsaetze_im_kalender is None else payload.einsaetze_im_kalender
+    _einsaetze_pruefen(db, konto_id=user.id, schalter=schalter, postfach=postfach, employee_id=payload.employee_id)
+    # seit 1.11.74 (W2): ändert sich, was die Einsätze im Kalender dieses Kontos bestimmt, gleicht der Speichern die Einsätze ab
+    vorher = (user.active, postfach_normal(user.outlook_mailbox), user.einsaetze_im_kalender, user.employee_id)
     user.username = username
     user.display_name = payload.display_name.strip()
     user.employee_id = payload.employee_id
@@ -89,12 +118,17 @@ def update_app_user(user_id: Id, payload: AppUserUpdate, db: Session = Depends(g
     user.active = payload.active
     postfach_gewechselt(db, konto_id=user.id, alt=user.outlook_mailbox, neu=postfach)
     user.outlook_mailbox = postfach
+    user.einsaetze_im_kalender = schalter
     if payload.new_password:
         user.password_hash = hash_password(payload.new_password)
     if payload.new_password or deaktiviert:
         # Seit 1.8.98: im selben Commit enden alle Sitzungen des Benutzers -- auch nach einem späteren Reaktivieren gilt keine alte.
         sitzungen.alle_beenden(db, user, request=request, response=response)
+    zu_senden = []
+    if vorher != (user.active, postfach_normal(user.outlook_mailbox), user.einsaetze_im_kalender, user.employee_id):
+        zu_senden = konto_abgleichen(db, user)
     db.commit()
+    senden(db, zu_senden)  # nach dem Commit, best effort wie beim Speichern eines Einsatzes
     if payload.new_password:
         # Erst das Passwort committen, dann alle vertrauten Geräte des BEARBEITETEN Kontos
         # (user, nicht current) widerrufen -- ohne diesen Fund bliebe die Lücke, dass ein
@@ -161,7 +195,9 @@ def deactivate_app_user(user_id: Id, db: Session = Depends(get_db, scope="functi
                 raise HTTPException(status_code=409, detail="Der letzte aktive Administrator kann nicht deaktiviert oder herabgestuft werden.")
         user.active = False
         sitzungen.alle_beenden(db, user)
+        zu_senden = konto_abgleichen(db, user)  # seit 1.11.74 (W2): ein inaktives Konto hat keine Einsätze im Kalender
         db.commit()
+        senden(db, zu_senden)  # nach dem Commit, best effort wie beim Speichern eines Einsatzes
         db.refresh(user)
     return AppUserOut.model_validate(user, from_attributes=True).model_copy(update={"verwendet_in": verwendungen(db, user.id)})
 
@@ -183,4 +219,5 @@ def delete_app_user(user_id: Id, db: Session = Depends(get_db, scope="function")
         konto_loeschen(db, user)
     except KontoVerwendet as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+    loeschauftraege_best_effort(db)  # seit 1.11.74: seine Termine der Plantafel auch aus Outlook
     return {"ok": True}

@@ -8,12 +8,16 @@ lehnte PostgreSQL das mit einem Fremdschlüssel ab, und die Seite zeigte 500 (be
 - Steht das Konto anderswo (BEREICHE), wird nicht gelöscht: 409 mit den Bereichen und dem Rat, das Konto zu deaktivieren.
 
 Jeder Fremdschlüssel auf app_users steht in genau einer der beiden Listen (Wächter tests/test_v740_e1_bis_e5_und_konto.py); ein neuer kommt dort hinein.
+
+Seit 1.11.74 (W2): Termine der Plantafel im Kalender des Kontos (calendar_events mit planning_slot_id) zählen nicht als „Kalendertermine“ -- sie gehören
+der Plantafel; beim Löschen fallen sie weg, in Outlook über Löschaufträge (app/kran_kalender.py::konto_entfernen()). NUR_OHNE nennt solche Ausnahmen.
 """
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .database import Base
+from .kran_kalender import konto_entfernen
 from .models import AppUser, UserDashboardWidget
 
 # Tabelle -> wie sie mit dem Konto geht
@@ -48,6 +52,10 @@ BEREICHE = {
 }
 
 
+# (Tabelle, Spalte) aus BEREICHE -> Spalte, die leer sein muss, damit eine Zeile zählt (seit 1.11.74: Termine der Plantafel sperren nicht)
+NUR_OHNE = {("calendar_events", "owner_user_id"): "planning_slot_id"}
+
+
 def fremdschluessel_auf_konten() -> list[tuple[str, str]]:
     """Jede Spalte mit Fremdschlüssel auf app_users.id als (Tabelle, Spalte)."""
     return sorted((t.name, c.name) for t in Base.metadata.tables.values() for c in t.columns
@@ -59,7 +67,10 @@ def verwendungen(db: Session, user_id: int) -> list[str]:
     bereiche: list[str] = []
     for (tabelle, spalte), bereich in BEREICHE.items():
         t = Base.metadata.tables[tabelle]
-        if db.scalar(select(func.count()).select_from(t).where(t.c[spalte] == user_id)) and bereich not in bereiche:
+        bedingung = t.c[spalte] == user_id
+        if (tabelle, spalte) in NUR_OHNE:
+            bedingung = bedingung & t.c[NUR_OHNE[(tabelle, spalte)]].is_(None)
+        if db.scalar(select(func.count()).select_from(t).where(bedingung)) and bereich not in bereiche:
             bereiche.append(bereich)
     return bereiche
 
@@ -77,5 +88,6 @@ def konto_loeschen(db: Session, user: AppUser) -> None:
             "Deaktiviere es stattdessen – dann kann es sich nicht mehr anmelden, und alles, was es angelegt hat, bleibt."
         )
     db.execute(delete(UserDashboardWidget).where(UserDashboardWidget.user_id == user.id))
+    konto_entfernen(db, user.id)  # seit 1.11.74: seine Termine der Plantafel, in Outlook über Löschaufträge (der Aufrufer arbeitet sie danach ab)
     db.delete(user)
     db.commit()

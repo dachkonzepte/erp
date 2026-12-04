@@ -140,7 +140,7 @@ def post_calendar_event(payload: CalendarEventCreate, db: Session = Depends(get_
     return _out(data, _role.id)
 
 
-PLANTAFEL_TERMIN = "Dieser Termin kommt aus der Plantafel (Einsatz mit dem Gerät) – bitte dort ändern oder löschen."
+PLANTAFEL_TERMIN = "Dieser Termin kommt aus der Plantafel (Einsatz) – bitte dort ändern oder löschen."  # bis 1.11.73 „(Einsatz mit dem Gerät)“
 
 
 def _nicht_aus_der_plantafel(event: CalendarEvent | None) -> None:
