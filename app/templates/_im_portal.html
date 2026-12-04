@@ -10,7 +10,10 @@
    und ruft danach imPortalAnDateien(behälter, nachher) -- der Baustein fragt je Quelle einmal den Stand und setzt Kennzeichen und „Im Portal zeigen“ hinein.
    imPortalFotos({quelle, fotos:[{id, vorschau}], nachher}) öffnet die Auswahl. Nur mit Modul und ab Büro – Auftrag (IM_PORTAL_DARF); sonst tut nichts etwas.
    Prüfen tut der Server (app/portal_freigaben.py); die Meldung steht im Dialog, die Eingabe bleibt. docs/archiv/webseite-und-kundenportal.md,
-   „Umsetzung 1.11.38“ und „Umsetzung 1.11.39“. #}
+   „Umsetzung 1.11.38“ und „Umsetzung 1.11.39“.
+   Seit 1.11.72 (P2g-14): bei einer Projektdatei das Feld „Auftrag im Portal“ -- imPortalOeffnen({…, auftraege, vorbelegt}) mit der Liste und der
+   Vorbelegung vom Server (GET /api/portal-freigaben/unterlagen); ohne Liste (jede andere Quelle) fehlt das Feld. imPortalWiederOeffnen() lädt beides vorher
+   („Wieder freigeben“ der Kundenakte). Gesendet wird auftrag_id nur mit gewähltem Auftrag; leer = „ohne bestimmten Auftrag“. #}
 {% include "_fehlertext.html" %}
 {% include "_speichern.html" %}
 {% include "_aktionen.html" %}
@@ -37,7 +40,7 @@
   /* seit 1.11.39: eigene Stile im Dialog -- er steht auch auf Seiten, die nur ihre eigenen Klassen gestalten (Einsatzbericht) */
   #imPortalDialog button{height:40px;padding:0 16px;border:0;border-radius:var(--ds-ecke-feld);background:var(--ds-aktion);color:var(--ds-auf-aktion);font-family:var(--ds-schrift-text);font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
   #imPortalDialog button.secondary{border:1px solid var(--ds-linie-stark);background:var(--ds-flaeche);color:var(--ds-stark)}
-  #imPortalDialog #imPortalTitelFeld{width:100%;min-height:40px;border:1px solid var(--ds-feld-rand);border-radius:var(--ds-ecke-feld);padding:8px 12px;font-family:var(--ds-schrift-text);font-size:14px;color:var(--ds-text);background:var(--ds-flaeche)}
+  #imPortalDialog #imPortalTitelFeld,#imPortalDialog #imPortalAuftragFeld{width:100%;min-height:40px;border:1px solid var(--ds-feld-rand);border-radius:var(--ds-ecke-feld);padding:8px 12px;font-family:var(--ds-schrift-text);font-size:14px;color:var(--ds-text);background:var(--ds-flaeche)}
 </style>
 <dialog id="imPortalDialog" aria-labelledby="imPortalTitel"><div class="ip">
   <div class="ip-kopf"><h3 id="imPortalTitel">Im Portal zeigen</h3><button type="button" class="secondary" data-klick="im-portal-zu" aria-label="Schließen">✕</button></div>
@@ -46,6 +49,8 @@
   <div class="ip-auswahl" id="imPortalAuswahl" hidden></div>
   <div class="ip-feld"><label for="imPortalTitelFeld">Titel im Portal</label><input id="imPortalTitelFeld" maxlength="120" autocomplete="off">
     <p class="ip-hinweis" id="imPortalTitelHinweis">Diesen Titel sieht der Kunde – nie den Dateinamen.</p></div>
+  <div class="ip-feld" id="imPortalAuftragBlock" hidden><label for="imPortalAuftragFeld">Auftrag im Portal</label><select id="imPortalAuftragFeld"></select>
+    <p class="ip-hinweis">Darunter sieht der Kunde die Datei im Portal. Ändern später nur über Zurücknehmen und neu freigeben.</p></div>
   <div class="notice warning" id="imPortalPdf" hidden>PDFs können Angaben enthalten, die nicht sichtbar sind (Verfasser, Kommentare, Fotos mit Ort) – im Zweifel als neues PDF speichern.</div>
   <div class="notice" id="imPortalAus" hidden>Das Kundenportal ist für diesen Kunden aus – er sieht die Unterlage erst, wenn es an ist.</div>
   <div class="ip-knoepfe"><span class="sml" id="imPortalStatus" role="status"></span><button type="button" class="secondary" data-klick="im-portal-zu">Abbrechen</button><button type="button" id="imPortalKnopf" data-klick="im-portal-freigeben">Im Portal zeigen</button></div>
@@ -54,6 +59,7 @@
 <script>
 const IM_PORTAL_DARF = "{{ 'ja' if im_portal_darf else 'nein' }}" === "ja";  // ungerendert (node-Tests) aus
 const IM_PORTAL_KEIN_FOTO = 'Bitte mindestens ein Foto ankreuzen.';
+const IM_PORTAL_OHNE_AUFTRAG = 'ohne bestimmten Auftrag';  // seit 1.11.72 (P2g-14), wie die Gruppe im Portal
 const IM_PORTAL_HOCHGELADEN = ['customer_documents', 'project_documents', 'property_documents', 'defect_files', 'order_acceptance_files'];
 const IM_PORTAL_CHIP = {sichtbar: ['chip-ok', 'Im Portal'], wird_vorbereitet: ['chip-info', 'Im Portal · wird vorbereitet'],
   gescheitert: ['chip-warn', 'Im Portal · Kopie gescheitert'], ruht: ['chip-neutral', 'Im Portal · ruht']};
@@ -66,7 +72,10 @@ function imPortalKnopfText() {
 }
 function imPortalGewaehlt() { return [...document.querySelectorAll('#imPortalAuswahl input:checked')].map(i => Number(i.dataset.id)); }
 function imPortalOeffnen(a) {
-  imPortalAuftrag = {kunde: Number(a.kunde), quelle: String(a.quelle), ids: (a.ids || []).map(Number), nachher: a.nachher || null, auswahl: !!a.auswahl};
+  imPortalAuftrag = {kunde: Number(a.kunde), quelle: String(a.quelle), ids: (a.ids || []).map(Number), nachher: a.nachher || null, auswahl: !!a.auswahl,
+    mitAuftrag: Array.isArray(a.auftraege)};
+  imPortalAuftragFuellen(a.auftraege, a.vorbelegt);
+  document.getElementById('imPortalKnopf').disabled = false;
   const mehrere = imPortalAuftrag.auswahl || imPortalAuftrag.ids.length > 1;
   document.getElementById('imPortalWas').textContent = a.was || '';
   const feld = document.getElementById('imPortalTitelFeld');
@@ -103,6 +112,21 @@ function imPortalOeffnen(a) {
   document.getElementById('imPortalDialog').showModal();
   feld.focus();
 }
+function imPortalAuftragFuellen(auftraege, vorbelegt) {  // seit 1.11.72: nur bei einer Liste vom Server (Projektdateien), sonst ausgeblendet
+  const block = document.getElementById('imPortalAuftragBlock'), feld = document.getElementById('imPortalAuftragFeld');
+  const liste = Array.isArray(auftraege) ? auftraege : null;
+  const ohne = document.createElement('option');
+  ohne.value = ''; ohne.textContent = IM_PORTAL_OHNE_AUFTRAG;
+  const optionen = (liste || []).map(o => {
+    const opt = document.createElement('option');
+    opt.value = String(Number(o.id)); opt.textContent = String(o.text || '');
+    opt.selected = vorbelegt != null && Number(o.id) === Number(vorbelegt);
+    return opt;
+  });
+  ohne.selected = !optionen.some(o => o.selected);
+  feld.replaceChildren(ohne, ...optionen);
+  block.hidden = !liste;
+}
 aktion('im-portal-zu', () => document.getElementById('imPortalDialog').close());
 async function imPortalFreigeben() {
   const s = document.getElementById('imPortalStatus'), titel = document.getElementById('imPortalTitelFeld').value.trim(), auftrag = imPortalAuftrag;
@@ -112,7 +136,8 @@ async function imPortalFreigeben() {
   if (!titel && ids.length === 1 && !auftrag.auswahl) { s.textContent = 'Bitte einen Titel angeben.'; return; }
   s.textContent = '';
   const url = '/api/customers/' + auftrag.kunde + '/portal/freigaben';
-  const body = JSON.stringify(Object.assign({quelle: auftrag.quelle, quelle_ids: ids}, titel ? {titel} : {}));
+  const gewaehlt = auftrag.mitAuftrag ? document.getElementById('imPortalAuftragFeld').value : '';  // seit 1.11.72: leer = ohne bestimmten Auftrag
+  const body = JSON.stringify(Object.assign({quelle: auftrag.quelle, quelle_ids: ids}, titel ? {titel} : {}, gewaehlt ? {auftrag_id: Number(gewaehlt)} : {}));
   try {
     await abschliessen('im-portal', () => api(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body}), {neuLaden: auftrag.nachher || (() => null)});
     document.getElementById('imPortalDialog').close();
@@ -164,8 +189,27 @@ aktion('im-portal-datei', b => {
   if (!info || !info.freigebbar) return;
   imPortalOeffnen({kunde: info.customer_id, quelle, ids: [info.quelle_id], titel: info.titel_vorschlag, was: b.dataset.ipWas,
     pdf: info.art === 'dokument' && IM_PORTAL_HOCHGELADEN.includes(quelle), vorschau: info.art === 'foto' && b.dataset.ipVorschau ? [b.dataset.ipVorschau] : [],
-    nachher: imPortalNachher.get(quelle) || null});
+    auftraege: info.auftraege, vorbelegt: info.vorbelegt, nachher: imPortalNachher.get(quelle) || null});
 });
+async function imPortalWiederOeffnen(a) {  // seit 1.11.72 (P2g-14): bei einer Projektdatei zuerst Liste und Vorbelegung der Aufträge vom Server
+  if (!IM_PORTAL_DARF) return;
+  if (a.quelle === 'project_documents' && !Array.isArray(a.auftraege)) {
+    const id = Number(a.ids[0]);
+    try {
+      await lesen('im-portal-' + a.quelle, () => api(imPortalAdresse(a.quelle, [id])), liste => {
+        liste.forEach(i => imPortalInfo.set(a.quelle + ':' + i.quelle_id, i));
+      });
+    } catch (e) {  // ohne Liste kein Freigeben -- sonst ginge die Datei still „ohne bestimmten Auftrag“ hinaus
+      imPortalOeffnen(Object.assign({}, a, {auftraege: [], vorbelegt: null}));
+      document.getElementById('imPortalKnopf').disabled = true;
+      document.getElementById('imPortalStatus').textContent = 'Die Aufträge ließen sich nicht laden: ' + e.message;
+      return;
+    }
+    const info = imPortalInfo.get(a.quelle + ':' + id);
+    a = Object.assign({}, a, {auftraege: info && Array.isArray(info.auftraege) ? info.auftraege : [], vorbelegt: info ? info.vorbelegt : null});
+  }
+  imPortalOeffnen(a);
+}
 async function imPortalFotos(a) {
   if (!IM_PORTAL_DARF || !a.fotos.length) return;
   const ids = a.fotos.map(f => Number(f.id));

@@ -8,6 +8,12 @@ mit Grund; ein Wächter verlangt, dass jede Zelle genau eins von beiden ist. Jed
 
 Gegenproben je Zweig von portal_quelle(): die Kette durch den Kunden der Freigabe selbst ersetzt -> die Zelle „fremder Kunde“ wird rot (Tabelle in
 docs/archiv/gegenproben-portal.md, „1.11.32“).
+
+Seit 1.11.72 (P2g-14, Bauplan Punkt 5): die Zeile „project_documents:auftrag“ (Projektdatei mit dem Auftrag der Freigabe, portal_freigaben.auftrag_id) und
+zwei Fälle: „auftrag_storniert“ für jede Zeile (der Auftrag im Projekt wird storniert -- die Unterlage bleibt sichtbar, unter derselben Gruppe; die Kette
+prüft den Status eines Auftrags nirgends) und „auftrag_fremd“ (die Freigabe nennt den Auftrag eines anderen Projekts -- sichtbar, aber ohne Auftrag als
+Gruppe; den Fall lässt das ERP nicht entstehen, 404 beim Freigeben, tests/test_v861_portal_freigabe_auftrag.py). Jede Zeile prüft dazu, dass die
+Gruppe (Spalte auftrag) vor und nach der Änderung gleich ist.
 """
 
 import uuid
@@ -31,10 +37,10 @@ from tests.quellangebot import quell_angebot
 from tests.test_v800_portal_funktionen import PG_URL, TESTROLLE, Welt
 
 FAELLE = ("positiv", "fremder_kunde", "objekt_anderer_kunde", "kundenwechsel", "mustervorgang", "projekt_archiv", "kunde_archiv", "zurueckgenommen",
-          "quelle_ungueltig", "kopie_nicht_bereit")
+          "quelle_ungueltig", "kopie_nicht_bereit", "auftrag_storniert", "auftrag_fremd")  # die letzten beiden seit 1.11.72
 ZEILEN = ("invoices", "reminders", "sent_documents:angebot", "sent_documents:auftrag", "sent_documents:vertrag", "service_reports",
           "checklist_versions:auftrag", "checklist_versions:objekt", "notice_letters", "service_report_photos", "customer_documents", "project_documents",
-          "property_documents", "defect_files", "order_acceptance_files")
+          "project_documents:auftrag", "property_documents", "defect_files", "order_acceptance_files")  # project_documents:auftrag seit 1.11.72
 OHNE_PROJEKT = "keine Kette über ein Projekt"
 ENTFAELLT = {
     ("customer_documents", "objekt_anderer_kunde"): "kein Objekt -- das Dokument hängt am Kunden",
@@ -45,13 +51,16 @@ ENTFAELLT = {
     ("checklist_versions:objekt", "mustervorgang"): OHNE_PROJEKT + " (Checkliste am Objekt)",
     ("checklist_versions:objekt", "projekt_archiv"): OHNE_PROJEKT + " (Checkliste am Objekt)",
 }
+# seit 1.11.72: einen Auftrag an der Freigabe gibt es nur bei Projektdateien (CHECK ck_portal_freigabe_auftrag, F2)
+ENTFAELLT.update({(z, "auftrag_fremd"): "kein Auftrag an der Freigabe -- nur Projektdateien (F2, CHECK)" for z in ZEILEN if z != "project_documents:auftrag"})
 # Was „Quelle ungültig“ je Zeile heißt
 UNGUELTIG = {
     "invoices": "Rechnung im Entwurf", "reminders": "Mahnung ersetzt", "sent_documents:angebot": "Zeile der Ablage gelöscht",
     "sent_documents:auftrag": "Zeile der Ablage gelöscht", "sent_documents:vertrag": "Zeile der Ablage gelöscht",
     "service_reports": "ohne feste Fassung", "checklist_versions:auftrag": "überholt (Unterschrift verworfen)",
     "checklist_versions:objekt": "überholt (Unterschrift verworfen)", "notice_letters": "überholt (Unterschrift verworfen)",
-    "service_report_photos": "gelöscht", "customer_documents": "gelöscht", "project_documents": "gelöscht", "property_documents": "Anfrage im Archiv",
+    "service_report_photos": "gelöscht", "customer_documents": "gelöscht", "project_documents": "gelöscht", "project_documents:auftrag": "gelöscht",
+    "property_documents": "Anfrage im Archiv",
     "defect_files": "Mangel verworfen", "order_acceptance_files": "Abnahme verworfen",
 }
 # Objekt eines anderen Kunden: über Projekt/Auftrag bleibt die Unterlage beim Kunden des Projekts sichtbar; am Objekt selbst gehört sie dem anderen
@@ -109,6 +118,9 @@ class Quelle:
     kette: tuple[str, str, int]          # (Tabelle, Spalte, ID): wo die Kette den Kunden nimmt -- für den Kundenwechsel
     projekt: int | None
     ungueltig: Callable[[], None] = field(repr=False)
+    auftrag_im_projekt: int | None = None   # seit 1.11.72: der Auftrag, den „auftrag_storniert“ storniert (jede Zeile hat einen im Projekt)
+    auftrag: int | None = None              # der Auftrag der Freigabe (nur project_documents:auftrag)
+    fremder_auftrag: int | None = None      # ein Auftrag eines anderen Projekts desselben Kunden (nur project_documents:auftrag)
 
 
 class Bau:
@@ -220,9 +232,12 @@ class Bau:
         elif zeile == "customer_documents":
             d = self.add(CustomerDocument(customer_id=kunde, category_id=self.kategorie, original_filename="plan.pdf", stored_filename=uuid.uuid4().hex))
             q = Quelle("customer_documents", d.id, ("customer_documents", "customer_id", d.id), None, self.loeschen("customer_documents", d.id))
-        elif zeile == "project_documents":
+        elif zeile.startswith("project_documents"):
             d = self.add(ProjectDocument(project_id=p.id, category_id=self.kategorie, original_filename="plan.pdf", stored_filename=uuid.uuid4().hex))
             q = Quelle("project_documents", d.id, ("projects", "customer_id", p.id), p.id, self.loeschen("project_documents", d.id))
+            if art == "auftrag":  # seit 1.11.72
+                q.auftrag = a.id
+                q.fremder_auftrag = self.auftrag(self.projekt(kunde, self.objekt(kunde))).id
         elif zeile == "property_documents":
             anfrage = self.add(WebAnfrage(nummer=f"W-{uuid.uuid4().hex[:8]}", fassung="dk-anfrage/1", umschlag="{}", umschlag_sha256="0" * 64))
             d = self.add(PropertyDocument(property_id=o.id, category_id=self.kategorie, original_filename="foto.jpg", stored_filename=uuid.uuid4().hex,
@@ -241,6 +256,7 @@ class Bau:
             q = Quelle("order_acceptance_files", f.id, ("orders", "customer_id", a.id), p.id, self.verwerfen("order_acceptances", ab.id))
         else:
             raise AssertionError(zeile)
+        q.auftrag_im_projekt = a.id
         self.db.commit()
         self.db.close()
         return q
@@ -259,15 +275,27 @@ def _kunde(w, name):
     return kid, wert
 
 
-def _freigabe(w, kunde, q: Quelle, *, bereit=True):
+def _freigabe(w, kunde, q: Quelle, *, bereit=True, auftrag="der Quelle"):
+    """Seit 1.11.72 mit auftrag_id: der Auftrag der Quelle (q.auftrag) oder ausdrücklich ein anderer."""
+    auftrag_id = q.auftrag if auftrag == "der Quelle" else auftrag
     return w.erp("INSERT INTO portal_freigaben (customer_id, art, quelle, quelle_id, titel, datum, freigegeben_am, freigegeben_von_name, kopie_name, "
-                 "kopie_typ, kopie_groesse, kopie_bereit_am) VALUES (:k, 'dokument', :q, :i, 'Unterlage', DATE '2026-11-20', now(), 'Büro', :n, :t, :g, :b) "
-                 "RETURNING id", k=kunde, q=q.quelle, i=q.id, n=(uuid.uuid4().hex + ".pdf") if bereit else None,
-                 t="application/pdf" if bereit else None, g=1234 if bereit else None, b=datetime.utcnow() if bereit else None)[0][0]
+                 "kopie_typ, kopie_groesse, kopie_bereit_am, auftrag_id) VALUES (:k, 'dokument', :q, :i, 'Unterlage', DATE '2026-11-20', now(), 'Büro', "
+                 ":n, :t, :g, :b, :a) RETURNING id", k=kunde, q=q.quelle, i=q.id, n=(uuid.uuid4().hex + ".pdf") if bereit else None,
+                 t="application/pdf" if bereit else None, g=1234 if bereit else None, b=datetime.utcnow() if bereit else None, a=auftrag_id)[0][0]
 
 
 def _liste(w, sitz):
     return [tuple(r) for r in w.als_portal("SELECT * FROM portal_unterlagen(:s)", s=pruefwerte.sitzung(sitz))]
+
+
+def _auftrag_in_der_liste(w, sitz, f):
+    """Seit 1.11.72: die Gruppe (Spalte auftrag) der Freigabe f in portal_unterlagen()."""
+    (zeile,) = [z for z in _liste(w, sitz) if z[2] == f]
+    return zeile[8]
+
+
+def _nummer(w, auftrag_id):
+    return w.erp("SELECT order_number FROM orders WHERE id = :i", i=auftrag_id)[0][0] if auftrag_id else None
 
 
 def _ids(w, sitz):
@@ -289,6 +317,19 @@ def test_matrix(welt, zeile, fall):
     if fall == "positiv":
         f = _freigabe(w, kunde, q)
         assert f in _ids(w, sitz) and f not in _ids(w, sitz2)
+        if q.auftrag:  # seit 1.11.72: die Projektdatei steht unter dem Auftrag der Freigabe
+            assert _auftrag_in_der_liste(w, sitz, f) == _nummer(w, q.auftrag)
+            assert [z[9] for z in _liste(w, sitz) if z[2] == f] == ["Dach"]  # der Betreff: Titel des Auftrags der Freigabe
+    elif fall == "auftrag_fremd":  # seit 1.11.72: ein Auftrag eines anderen Projekts ist keine Gruppe -- sichtbar ohne Auftrag
+        f = _freigabe(w, kunde, q, auftrag=q.fremder_auftrag)
+        assert f in _ids(w, sitz) and _auftrag_in_der_liste(w, sitz, f) is None
+    elif fall == "auftrag_storniert":  # seit 1.11.72: ein stornierter Auftrag lässt jede Unterlage stehen, unter derselben Gruppe
+        f = _freigabe(w, kunde, q)
+        assert f in _ids(w, sitz), "vor dem Storno nicht sichtbar"
+        vorher = _auftrag_in_der_liste(w, sitz, f)
+        w.erp("UPDATE orders SET status = 'storniert' WHERE id = :o", o=q.auftrag_im_projekt)
+        assert f in _ids(w, sitz), "nach dem Storno des Auftrags nicht mehr sichtbar"
+        assert _auftrag_in_der_liste(w, sitz, f) == vorher
     elif fall == "fremder_kunde":
         f = _freigabe(w, anderer, q)
         assert f not in _ids(w, sitz2), "fremde Freigabe sichtbar"

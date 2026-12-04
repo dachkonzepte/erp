@@ -5,6 +5,9 @@ tests/test_v822_portal_unterlagen_matrix.py (gleiche Zeilen, gleiche Fälle, gle
 Warum: das ERP nennt den Grund, warum eine Freigabe ruht, und prüft beim Freigeben, ob die Kette zum Kunden führt -- unter SQLite gibt es portal_quelle()
 nicht. Weichen beide ab, zeigte die Karte „sichtbar“, wo der Kunde nichts sieht (oder umgekehrt), oder das ERP gäbe frei, was das Portal nie zeigt.
 Dazu: jede Quelle aus FREIGABE_QUELLEN hat in kette() ihren Zweig; jede ruhende Freigabe trägt einen Grund.
+
+Seit 1.11.72 (P2g-14): in jeder sichtbaren Zelle nennt eintrag() (Reiter „Im Portal“ der Kundenakte) denselben Auftrag wie portal_unterlagen() -- auch
+mit dem Auftrag der Freigabe einer Projektdatei, nach dem Storno und mit dem Auftrag eines anderen Projekts (Fälle aus der Matrix).
 """
 
 import inspect
@@ -16,7 +19,7 @@ from sqlalchemy.orm import sessionmaker
 from app import portal_freigaben as pf
 from app.models import PortalFreigabe
 from app.portal import werte
-from tests.test_v822_portal_unterlagen_matrix import ZELLEN, Bau, _freigabe, _kunde, welt  # noqa: F401 -- welt ist die Fixture der Matrix
+from tests.test_v822_portal_unterlagen_matrix import ZELLEN, Bau, _auftrag_in_der_liste, _freigabe, _kunde, welt  # noqa: F401 -- welt: Fixture der Matrix
 
 
 def test_jede_quelle_hat_ihren_zweig_in_python():
@@ -45,17 +48,35 @@ def _vergleichen(w, q, f, kunde, wann):
     return z
 
 
+def _gruppe_gleich(w, sitz, f, wann):
+    """Seit 1.11.72: der Auftrag von eintrag() gleich der Spalte auftrag von portal_unterlagen()."""
+    s = sessionmaker(bind=w.engine)()
+    try:
+        python = pf.eintrag(s, s.get(PortalFreigabe, f))["auftrag"]
+    finally:
+        s.close()
+    assert python == _auftrag_in_der_liste(w, sitz, f), f"{wann}: Auftrag im ERP {python!r} gegen das Portal"
+
+
 @pytest.mark.parametrize("zeile, fall", ZELLEN, ids=[f"{z}-{f}" for z, f in ZELLEN])
 def test_python_gleich_sql(welt, zeile, fall):
     w = welt
     w.erp("DELETE FROM portal_bremsen")
-    kunde, _sitz = _kunde(w, "Kundin")
+    kunde, sitz = _kunde(w, "Kundin")
     anderer, _sitz2 = _kunde(w, "Fremd")
     q = Bau(w).bauen(zeile, kunde, anderer if fall == "objekt_anderer_kunde" else kunde)
-    f = _freigabe(w, anderer if fall == "fremder_kunde" else kunde, q, bereit=fall != "kopie_nicht_bereit")
+    f = _freigabe(w, anderer if fall == "fremder_kunde" else kunde, q, bereit=fall != "kopie_nicht_bereit",
+                  auftrag=q.fremder_auftrag if fall == "auftrag_fremd" else "der Quelle")
     vorher = _vergleichen(w, q, f, anderer if fall == "fremder_kunde" else kunde, "vorher")
-    if fall in ("positiv", "objekt_anderer_kunde", "kunde_archiv"):
-        pass
+    if fall in ("positiv", "objekt_anderer_kunde", "kunde_archiv", "auftrag_fremd"):
+        if vorher == "sichtbar":
+            _gruppe_gleich(w, sitz, f, "vorher")
+    elif fall == "auftrag_storniert":  # seit 1.11.72: bleibt sichtbar, dieselbe Gruppe in ERP und Portal
+        assert vorher == "sichtbar", zeile
+        _gruppe_gleich(w, sitz, f, "vorher")
+        w.erp("UPDATE orders SET status = 'storniert' WHERE id = :o", o=q.auftrag_im_projekt)
+        assert _vergleichen(w, q, f, kunde, "nach dem Storno") == "sichtbar"
+        _gruppe_gleich(w, sitz, f, "nach dem Storno")
     elif fall == "fremder_kunde":
         assert vorher == "ruht"
     elif fall == "kopie_nicht_bereit":

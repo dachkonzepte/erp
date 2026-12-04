@@ -18,6 +18,11 @@ Modul ist die Seite des ERP dazu:
   (freigeben(), neue Zeile, Änderungshistorie wie beim Freigeben) -- die zurückgenommene Zeile bleibt als Nachweis.
 - eindeutiger_titel(): seit 1.11.69 (P2g-12) tragen zwei Freigaben eines Kunden nie denselben Titel -- der Titel ist im Portal auch der Dateiname
   (app/portal/routen.py::dateiname()); zwei Fotos derselben Kategorie vom selben Tag hießen sonst beide „Bilder / Fotos vom 03.12.2026“.
+- Auftrag einer Projektdatei: seit 1.11.72 (P2g-14) wählt das Büro beim Freigeben einer Projektdatei den Auftrag, unter dem der Kunde sie sieht
+  (portal_freigaben.auftrag_id; auftraege_zur_wahl(): jeder nicht stornierte des Projekts, vorbelegt nur der einzige; leer = ohne bestimmten Auftrag).
+  Geprüft (_auftrag_der_datei(), Regel 25): Auftrag des Projekts der Datei, fremd wie unbekannt 404, storniert 409. Danach fest (Sperre im Modell);
+  ändern nur über Zurücknehmen und „Wieder freigeben“. Nur die Gruppe -- die Kette bleibt; eintrag() nennt denselben Auftrag wie das Portal
+  (_auftrag_der_freigabe(), nur wenn er zum Projekt der Datei gehört).
 
 Nichts hier zeigt dem Kunden etwas an -- das tun nur die Funktionen der Datenbank. Wer freigibt und zurücknimmt, steht in der Änderungshistorie
 (PortalFreigabe in app/audit.py, ohne die Felder der Kopie).
@@ -34,6 +39,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .auftragsstatus import LAEUFT, NAMEN as AUFTRAG_STATUS_TEXT, STORNIERT
 from .berlin_time import berlin_today, to_berlin, utc_jetzt
 from .models import (
     ChecklistAttachment, ChecklistTemplateVersion, ChecklistVersion, Checklist, Customer, CustomerDocument, Defect, DefectFile, DocumentCategory, Invoice,
@@ -71,6 +77,8 @@ MELDUNG_FREMD = "Unterlage nicht gefunden."
 MELDUNG_TYP = "Nur PDF und Bilder (JPEG, PNG, WebP, GIF) lassen sich freigeben – bitte vorher als PDF speichern."
 MELDUNG_GROESSE = "Größer als 25 MB – zu groß fürs Kundenportal."
 MELDUNG_SCHON = "Schon im Portal freigegeben."
+MELDUNG_AUFTRAG_STORNIERT = "Der Auftrag ist storniert – bitte einen anderen oder „ohne bestimmten Auftrag“ wählen."  # seit 1.11.72
+MELDUNG_AUFTRAG_QUELLE = "Einen Auftrag gibt es nur für Dateien eines Projekts."  # seit 1.11.72 (das Schema lehnt es schon ab)
 
 
 class UnterlageFehlt(Exception):
@@ -361,6 +369,31 @@ def pruefen(db: Session, kunde_id: int, quelle: str, quelle_id: int) -> Kette:
     return k
 
 
+def _auftrag_der_datei(db: Session, auftrag_id: int, datei_id: int) -> Order:
+    """Seit 1.11.72 (P2g-14, Regel 25): der gewählte Auftrag gehört zum Projekt der Projektdatei -- fremd wie unbekannt 404 (UnterlageFehlt); storniert
+    409 (FreigabeNicht). Abgeschlossen und pausiert sind wählbar (F3)."""
+    d = db.get(ProjectDocument, datei_id)
+    o = db.get(Order, auftrag_id)
+    if d is None or o is None or o.project_id != d.project_id:
+        raise UnterlageFehlt("Auftrag nicht gefunden.")
+    if o.status == STORNIERT:
+        raise FreigabeNicht(MELDUNG_AUFTRAG_STORNIERT)
+    return o
+
+
+def auftraege_zur_wahl(db: Session, project_id: int) -> list[Order]:
+    """Seit 1.11.72 (P2g-14): die Aufträge, unter denen eine Datei des Projekts im Portal stehen kann -- jeder außer stornierten, in der Reihenfolge
+    des Anlegens."""
+    return list(db.scalars(select(Order).where(Order.project_id == project_id, Order.status != STORNIERT).order_by(Order.id)))
+
+
+def auftrag_wahl_text(o: Order) -> str:
+    """„A-2026-0118 · Steildachsanierung“ (Betreff = Titel des Auftrags wie im Portal), mit dem Status in Klammern, wenn er nicht läuft."""
+    betreff = (o.title or "").strip()
+    text = f"{o.order_number} · {betreff}" if betreff else o.order_number
+    return text if o.status == LAEUFT else f"{text} ({AUFTRAG_STATUS_TEXT.get(o.status, o.status)})"
+
+
 @dataclass
 class Ergebnis:
     neu: list[int]
@@ -368,9 +401,12 @@ class Ergebnis:
 
 
 def freigeben(db: Session, kunde_id: int, quelle: str, quelle_ids: list[int], titel: str | None, *, user_id: int | None,
-              user_name: str | None) -> Ergebnis:
+              user_name: str | None, auftrag_id: int | None = None) -> Ergebnis:
     """Alles oder nichts: jede Unterlage wird geprüft, bevor eine Zeile entsteht. Schon für diesen Kunden freigegeben: zählt als „schon“ (nichts Neues);
-    ist keine neu, FreigabeNicht. Noch bei einem anderen Kunden freigegeben: FreigabeNicht mit dem Kunden. titel leer = je Unterlage der Vorschlag."""
+    ist keine neu, FreigabeNicht. Noch bei einem anderen Kunden freigegeben: FreigabeNicht mit dem Kunden. titel leer = je Unterlage der Vorschlag.
+    Seit 1.11.72: auftrag_id nur bei Projektdateien, für alle gewählten derselbe (geprüft je Datei, _auftrag_der_datei())."""
+    if auftrag_id is not None and quelle != "project_documents":
+        raise FreigabeNicht(MELDUNG_AUFTRAG_QUELLE)
     ids = list(dict.fromkeys(quelle_ids))
     if not ids or len(ids) > HOECHSTENS_JE_AUFRUF:
         raise FreigabeNicht(f"Eine bis {HOECHSTENS_JE_AUFRUF} Unterlagen auf einmal.")
@@ -378,6 +414,8 @@ def freigeben(db: Session, kunde_id: int, quelle: str, quelle_ids: list[int], ti
     schon = 0
     for qid in ids:
         k = pruefen(db, kunde_id, quelle, qid)
+        if auftrag_id is not None:
+            _auftrag_der_datei(db, auftrag_id, qid)
         b = _bestehend(db, quelle, qid)
         if b is not None:
             if b.customer_id != kunde_id:
@@ -392,7 +430,7 @@ def freigeben(db: Session, kunde_id: int, quelle: str, quelle_ids: list[int], ti
     zeilen = [PortalFreigabe(customer_id=kunde_id, art=k.art, quelle=quelle, quelle_id=qid,
                              titel=eindeutiger_titel(titel or k.titel or ART_TEXT[k.art], vergeben),
                              datum=k.datum or berlin_today(), regel=None, freigegeben_am=jetzt_, freigegeben_von_user_id=user_id,
-                             freigegeben_von_name=user_name or "System") for qid, k in neu]
+                             freigegeben_von_name=user_name or "System", auftrag_id=auftrag_id) for qid, k in neu]
     db.add_all(zeilen)
     try:
         db.commit()  # der Auslöser an portal_freigaben weckt den Postboten (app/portal/weckruf.py)
@@ -491,16 +529,27 @@ def _betreff(db: Session, auftrag: str | None) -> str | None:
     return db.scalar(select(Order.title).where(Order.order_number == auftrag).limit(1))
 
 
+def _auftrag_der_freigabe(db: Session, f: PortalFreigabe) -> str | None:
+    """Seit 1.11.72 (P2g-14): bei einer Projektdatei die Nummer des Auftrags der Freigabe -- nur, wenn er zum Projekt der Datei gehört (wie
+    portal_unterlagen() in app/portal/unterlagen.py)."""
+    if f.auftrag_id is None or f.quelle != "project_documents":
+        return None
+    d = db.get(ProjectDocument, f.quelle_id)
+    o = db.get(Order, f.auftrag_id)
+    return o.order_number if d is not None and o is not None and o.project_id == d.project_id else None
+
+
 def eintrag(db: Session, f: PortalFreigabe) -> dict:
     k = kette(db, f.quelle, f.quelle_id)
     z, grund = zustand(db, f, k)
     objekt = _adresse(db, k.objekt_id)
-    gruppe, gruppe_unter = gruppe_text(k.auftrag, _betreff(db, k.auftrag), objekt)
+    auftrag = k.auftrag or _auftrag_der_freigabe(db, f)  # seit 1.11.72: bei einer Projektdatei der Auftrag der Freigabe
+    gruppe, gruppe_unter = gruppe_text(auftrag, _betreff(db, auftrag), objekt)
     return {
         "id": f.id, "art": f.art, "art_text": ART_TEXT.get(f.art, f.art), "quelle": f.quelle, "quelle_id": f.quelle_id, "titel": f.titel, "datum": f.datum,
         "automatisch": f.regel is not None, "freigegeben_am": f.freigegeben_am, "freigegeben_von": f.freigegeben_von_name, "zustand": z,
         "zustand_text": ZUSTAND_TEXT[z], "grund": grund, "zurueckgenommen_am": f.zurueckgenommen_am, "zurueckgenommen_von": f.zurueckgenommen_von_name,
-        "auftrag": k.auftrag, "objekt": objekt, "gruppe": gruppe, "gruppe_unter": gruppe_unter,
+        "auftrag": auftrag, "objekt": objekt, "gruppe": gruppe, "gruppe_unter": gruppe_unter,
     }
 
 
@@ -560,7 +609,8 @@ def stand(db: Session, kunde: Customer, *, modul_an: bool = True) -> dict:
 
 def unterlagen(db: Session, quelle: str, quelle_ids: list[int]) -> list[dict]:
     """Für „Im Portal zeigen“ an einer Datei: je Unterlage der Kunde der Kette, ob sie sich freigeben lässt (sonst warum), der Vorschlag für den Titel
-    und eine bestehende Freigabe. Liest nur."""
+    und eine bestehende Freigabe. Liest nur. Seit 1.11.72 (P2g-14) bei einer Projektdatei die Aufträge zur Wahl (auftraege_zur_wahl()) und vorbelegt der
+    einzige -- sonst keiner (ohne bestimmten Auftrag); bei jeder anderen Quelle beides leer."""
     aus = []
     for qid in dict.fromkeys(quelle_ids):
         k = kette(db, quelle, qid) if quelle in werte.FREIGABE_QUELLEN else FEHLT
@@ -579,8 +629,15 @@ def unterlagen(db: Session, quelle: str, quelle_ids: list[int]) -> list[dict]:
             z, zgrund = zustand(db, b, k)
             bestehend = {"id": b.id, "customer_id": b.customer_id, "zustand": z, "zustand_text": ZUSTAND_TEXT[z], "grund": zgrund,
                          "anderer_kunde": b.customer_id != k.kunde}
+        auftraege = vorbelegt = None
+        if quelle == "project_documents" and k.kunde is not None:
+            d = db.get(ProjectDocument, qid)
+            liste = auftraege_zur_wahl(db, d.project_id)
+            auftraege = [{"id": o.id, "text": auftrag_wahl_text(o)} for o in liste]
+            vorbelegt = liste[0].id if len(liste) == 1 else None
         aus.append({"quelle_id": qid, "customer_id": k.kunde, "freigebbar": grund is None and (b is None), "grund": grund,
-                    "art": k.art if k.kunde is not None else None, "titel_vorschlag": k.titel or None, "bestehend": bestehend})
+                    "art": k.art if k.kunde is not None else None, "titel_vorschlag": k.titel or None, "bestehend": bestehend,
+                    "auftraege": auftraege, "vorbelegt": vorbelegt})
     return aus
 
 

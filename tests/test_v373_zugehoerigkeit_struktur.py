@@ -79,6 +79,8 @@ GEPRUEFT = {
     # Seit 1.11.36 (Stufe P2c): eine Unterlage nur, wenn ihre Kette heute zum Kunden im Pfad führt (fremd wie unbekannt 404); eine Freigabe nur des Kunden
     # im Pfad
     "POST /api/customers/{customer_id}/portal/freigaben quelle_ids": ("portal_freigaben.pruefen", "k.kunde != kunde_id"),
+    # seit 1.11.72 (P2g-14): der Auftrag einer Projektdatei gehört zum Projekt der Datei (fremd wie unbekannt 404)
+    "POST /api/customers/{customer_id}/portal/freigaben auftrag_id": ("portal_freigaben._auftrag_der_datei", "o.project_id != d.project_id"),
     "POST /api/customers/{customer_id}/portal/freigaben/{freigabe_id}/zuruecknehmen freigabe_id":
         ("portal_freigaben._freigabe_des_kunden", "f.customer_id != kunde_id"),
     "POST /api/customers/{customer_id}/portal/freigaben/{freigabe_id}/erneut freigabe_id":

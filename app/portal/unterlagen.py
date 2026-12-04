@@ -16,6 +16,11 @@ die drei Funktionen unten aufrufen (app/portal/rechte.py::FUNKTIONEN) und hat au
 - **Ausgabe** nur die Felder unten (Positivliste); die Gruppe ist Auftragsnummer und Adresse des Objekts (Entscheidung P2-10), nie der Projekttitel.
   Seit 1.11.43 dazu der Betreff: der Titel des Auftrags (Order.title -- was auf Angebot und Auftragsbestätigung gedruckt steht), leer ohne Text.
 
+Seit 1.11.72 (P2g-14): bei einer Projektdatei nennt portal_unterlagen() als Gruppe den Auftrag der Freigabe (portal_freigaben.auftrag_id) -- nur, wenn
+er zum Projekt der Datei gehört (zweite Sicherung neben der Prüfung beim Freigeben), sonst wie bisher ohne Auftrag. Der Auftrag ist nur die Gruppe, kein
+Teil der Kette: ein später stornierter Auftrag lässt die Datei stehen, unter seiner Gruppe -- wie jede andere Unterlage eines Auftrags (die Kette prüft den
+Status eines Auftrags nirgends). Migration e9c3b5a7d1f4.
+
 Seit 1.11.32 (Matrix je Quelle × Fall, tests/test_v822_portal_unterlagen_matrix.py): ein Brief ruht, sobald die Unterschrift dahinter verworfen ist (wie
 die Fassung einer Checkliste), ein Foto am Mangel, sobald der Mangel verworfen ist -- portal_quelle() neu in der Migration f2b7d4a9c1e3 (CREATE OR REPLACE).
 
@@ -162,9 +167,12 @@ _FUNKTIONEN = (
      "    RETURN;\n"
      "  END IF;\n"
      "  PERFORM portal_protokoll(v_zugang, v_sitzung, 'unterlagen', 'ok');\n"
-     "  RETURN QUERY SELECT 'ok'::text, NULL::integer, f.id, f.art::text, f.titel::text, f.datum, f.kopie_typ::text, f.kopie_groesse, q.auftrag,\n"
-     "           (SELECT nullif(btrim(ob.title), '') FROM orders ob WHERE ob.order_number = q.auftrag)::text, q.objekt\n"
+     "  RETURN QUERY SELECT 'ok'::text, NULL::integer, f.id, f.art::text, f.titel::text, f.datum, f.kopie_typ::text, f.kopie_groesse,\n"
+     "           coalesce(q.auftrag, fa.order_number::text),\n"
+     "           (SELECT nullif(btrim(ob.title), '') FROM orders ob WHERE ob.order_number = coalesce(q.auftrag, fa.order_number::text))::text, q.objekt\n"
      "    FROM portal_freigaben f CROSS JOIN LATERAL portal_quelle(f.quelle, f.quelle_id) q\n"
+     "    LEFT JOIN orders fa ON fa.id = f.auftrag_id AND f.quelle = 'project_documents'\n"
+     "      AND fa.project_id = (SELECT d.project_id FROM project_documents d WHERE d.id = f.quelle_id)\n"
      "    WHERE f.customer_id = v_kunde AND f.zurueckgenommen_am IS NULL AND f.kopie_bereit_am IS NOT NULL AND f.kopie_name IS NOT NULL\n"
      "      AND q.kunde = v_kunde\n"
      "    ORDER BY f.datum DESC, f.id DESC;\n"
@@ -236,7 +244,8 @@ _FUNKTIONEN = (
 )
 
 # Die Migrationen mit dem Text dieser Funktionen, älteste zuerst (seit 1.11.32): e5c8a1f3b9d2 legt alle an, jede weitere ersetzt einzelne
-MIGRATIONEN = ("e5c8a1f3b9d2", "f2b7d4a9c1e3", "f8b2d6a4c9e1")  # f8b2d6a4c9e1 seit 1.11.43: der Betreff
+MIGRATIONEN = ("e5c8a1f3b9d2", "f2b7d4a9c1e3", "f8b2d6a4c9e1", "e9c3b5a7d1f4")  # f8b2d6a4c9e1 seit 1.11.43: der Betreff; e9c3b5a7d1f4 seit 1.11.72:
+# der Auftrag einer Projektdatei aus der Freigabe
 
 # Name -> Argumente der Funktionen, die der Benutzer des Portals aufrufen darf (app/portal/rechte.py::FUNKTIONEN nimmt diese dazu)
 FUER_DAS_PORTAL = {name: argumente for name, argumente, _sql in _FUNKTIONEN}

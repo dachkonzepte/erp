@@ -5255,3 +5255,117 @@ Gegenproben (je Festlegung, Datei danach byte-genau zurück):
 | G5 | 3 | die Seite setzt die Klasse `warn` nicht | v860 (1) |
 | G6 | 3 | Zähler wieder fest `chip warn` im Markup | v860 (1) |
 | G7 | 4 | alter Satz „hier im Browser“ | v860 (1), v811 (1) |
+
+### Umsetzung 1.11.72 (P2g, Punkt 14): Projektdateien beim Freigeben einem Auftrag zuordnen
+
+Bauplan vom 03.12.2026 (im Archiv der Berichte, `bauplan_p2g14_214f6c00.txt`), bestätigt am 04.12.2026 mit F1 (Bestand wie die Vorbelegung zuordnen, Zahl
+melden), F2 (nur Projektdateien) und F3 (abgeschlossene wählbar, stornierte nicht).
+
+- **Spalte:** `portal_freigaben.auftrag_id` (leer erlaubt, Fremdschlüssel `fk_portal_freigaben_auftrag_id` auf `orders.id` ohne Kaskade -- Aufträge werden
+  nicht gelöscht), Prüfung `ck_portal_freigabe_auftrag` = `auftrag_id IS NULL OR quelle = 'project_documents'` (`app/models.py::PORTAL_FREIGABE_AUFTRAG`,
+  wörtlich in der Migration). Der Auftrag steht nach dem Freigeben fest: `_portal_freigabe_auftrag_fest()` (before_update) lehnt jede Änderung ab, auch auf
+  leer -- ändern nur über Zurücknehmen und „Wieder freigeben“. Der Archivschutz braucht keinen Eintrag (der Fremdschlüssel darf leer sein); die Rechte des
+  Portals bleiben (`dkportal` liest `portal_freigaben` nicht, nur über die Funktionen).
+- **Freigeben** (`app/portal_freigaben.py::freigeben(…, auftrag_id=)`, `POST /api/customers/{id}/portal/freigaben` mit `auftrag_id`): nur bei
+  `project_documents` -- an jeder anderen Quelle lehnt das Schema mit 422 ab („Einen Auftrag gibt es nur für Dateien eines Projekts.“), die Geschäftslogik ein
+  zweites Mal (409). Je Datei geprüft (`_auftrag_der_datei()`, Regel 25, Eintrag in `tests/test_v373`): der Auftrag gehört zum Projekt der Datei -- fremd
+  (auch ein anderes Projekt desselben Kunden) wie unbekannt 404 „Auftrag nicht gefunden.“; storniert 409 „Der Auftrag ist storniert – bitte einen anderen oder
+  „ohne bestimmten Auftrag“ wählen.“. Mehrere Dateien auf einmal: ein Auftrag für alle; scheitert eine, entsteht keine Freigabe.
+- **Liste und Vorbelegung vom Server** (`GET /api/portal-freigaben/unterlagen`, je Projektdatei `auftraege` [{id, text}] und `vorbelegt`): jeder nicht stornierte
+  Auftrag des Projekts in der Reihenfolge des Anlegens (`auftraege_zur_wahl()`), Text „<Nummer> · <Betreff>“, ohne Betreff nur die Nummer, mit „(pausiert)“ bzw.
+  „(abgeschlossen)“, wenn er nicht läuft (`auftrag_wahl_text()`); vorbelegt nur der einzige, sonst keiner (= „ohne bestimmten Auftrag“). Bei jeder anderen Quelle
+  beides leer.
+- **Dialog** (`_im_portal.html`): bei einer Liste vom Server das Feld „Auftrag im Portal“ (Auswahl: „ohne bestimmten Auftrag“ und die Aufträge) mit dem Hinweis
+  „Darunter sieht der Kunde die Datei im Portal. Ändern später nur über Zurücknehmen und neu freigeben.“, sonst ausgeblendet; gesendet wird `auftrag_id` nur mit
+  gewähltem Auftrag. Gilt in Akte → Dateien und Objekt → Dokumente (`imPortalAnDateien()`, die Liste kommt mit dem Stand der Datei) und bei „Wieder freigeben“ in
+  der Kundenakte (`imPortalWiederOeffnen()` lädt Liste und Vorbelegung vorher; lassen sie sich nicht laden, steht die Meldung im Dialog und der Knopf bleibt
+  gesperrt -- sonst ginge die Datei still ohne Auftrag hinaus). Vorbelegt ist dort die Vorbelegung von heute, nicht der Auftrag der zurückgenommenen Zeile.
+- **Portal** (`portal_unterlagen()`, neue Fassung per CREATE OR REPLACE in `e9c3b5a7d1f4`, `MIGRATIONEN` in `app/portal/unterlagen.py`): bei einer Projektdatei
+  Nummer und Betreff des Auftrags der Freigabe (`coalesce(q.auftrag, fa.order_number)`) -- nur, wenn er zum Projekt der Datei gehört (`LEFT JOIN orders fa …
+  AND fa.project_id = (SELECT d.project_id FROM project_documents d WHERE d.id = f.quelle_id)`), sonst wie bisher ohne Auftrag. Damit stehen Unterlagen und
+  Fotos aus Projektdateien unter „Auftrag <Nr> · <Betreff>“. Die Rückgabe der Funktion bleibt gleich. „Zuletzt“ der Übersicht nennt nur Titel und Datum,
+  keinen Auftrag -- dort ändert sich nichts (Abweichung 1).
+- **ERP** (`eintrag()`, Reiter „Im Portal“ der Kundenakte): dieselbe Regel (`_auftrag_der_freigabe()`), die Gruppen dort folgen dem Portal (`tests/test_v827`
+  vergleicht in jeder sichtbaren Zelle der Matrix). In der Änderungshistorie heißt die Spalte „Auftrag im Portal“ (`app/audit.py`, Wächter v436/v438 --
+  im ersten Lauf der Suite rot, weil der Name fehlte).
+- **Migration** `e9c3b5a7d1f4` (nach `a2c6e8f1d4b7`): Spalte, Fremdschlüssel und Prüfung (unter SQLite im Batch-Modus), dann F1 -- jede Freigabe einer
+  Projektdatei (auch zurückgenommene, die Kundenakte zeigt sie unter derselben Gruppe) bekommt den Auftrag, wenn ihr Projekt heute genau einen nicht stornierten
+  hat; sonst bleibt sie „ohne bestimmten Auftrag“. Ausgabe: „Freigaben von Projektdateien: N, davon einem Auftrag zugeordnet: Z, ohne bestimmten Auftrag: N−Z
+  (im Portal, nicht zurückgenommen: A, davon zugeordnet: B)“. Dann die neue Fassung von `portal_unterlagen()` (nur PostgreSQL). `downgrade()`: die Fassung von
+  vorher, dann Prüfung, Fremdschlüssel und Spalte weg (die Zuordnung geht verloren).
+
+**Antwort zur Frage des Betriebs -- wie zeigt das Portal die Unterlagen eines später stornierten Auftrags?** Die Kette (wer eine Unterlage sieht,
+`portal_quelle()` bzw. `kette()`) fragt den Status eines Auftrags an keiner Stelle. Wird ein Auftrag storniert, bleiben seine freigegebenen Unterlagen -- die
+Auftragsbestätigung, der Vertrag, Einsatzberichte, Protokolle, Fotos, Belege der Abnahme, Rechnungen samt Mahnungen -- im Portal sichtbar, unter derselben
+Gruppe „Auftrag <Nr> · <Betreff>“; es gibt dort keinen Hinweis „storniert“. Die automatischen Regeln nehmen nichts zurück (nur überholte Fassungen); eine
+Rechnung zeigt ihr Kennzeichen („storniert“ bzw. das Storno als eigene Zeile, falls freigegeben). Was verschwindet, sind die Termine: das Portal zeigt nur
+Einsätze von Aufträgen, die laufen oder pausiert sind. Die Projektdateien mit Auftrag verhalten sich genauso (Festlegung 10) -- geprüft für jede Quelle in der
+Matrix (Fall `auftrag_storniert`, 16 Zeilen: sichtbar vor und nach dem Storno, Gruppe gleich). Wer eine Unterlage nach einem Storno nicht mehr zeigen will,
+nimmt sie im Reiter „Im Portal“ zurück.
+
+#### Festlegungen 1.11.72 (Bitte bestätigen)
+
+1. `portal_freigaben.auftrag_id` (leer erlaubt, Fremdschlüssel auf `orders` ohne Kaskade) nur an Freigaben von Projektdateien (CHECK); an jeder anderen Quelle 422 (Schema), in der Geschäftslogik zusätzlich 409.
+2. Der Auftrag gehört zum Projekt der Datei; fremd (auch ein anderes Projekt desselben Kunden) wie unbekannt 404 „Auftrag nicht gefunden.“ (Regel 25).
+3. Stornierte Aufträge sind nicht wählbar (409 mit Grund); abgeschlossene und pausierte schon (F3).
+4. Mehrere Dateien auf einmal: ein Auftrag für alle, jede geprüft; scheitert eine, entsteht keine Freigabe.
+5. Der Auftrag einer Freigabe steht nach dem Freigeben fest (Sperre im Modell, auch auf leer); ändern nur über Zurücknehmen und „Wieder freigeben“.
+6. Zur Wahl jeder nicht stornierte Auftrag des Projekts in der Reihenfolge des Anlegens, „<Nr> · <Betreff>“ (ohne Betreff nur die Nummer) mit „(pausiert)“/„(abgeschlossen)“; vorbelegt nur der einzige, sonst „ohne bestimmten Auftrag“ -- auch ohne Auftrag steht das Feld (nur mit dieser Wahl).
+7. Das Feld „Auftrag im Portal“ steht nur bei Projektdateien (Akte → Dateien, Objekt → Dokumente, „Wieder freigeben“), mit dem Hinweis „Darunter sieht der Kunde die Datei im Portal. Ändern später nur über Zurücknehmen und neu freigeben.“; gesendet wird `auftrag_id` nur mit Wahl.
+8. „Wieder freigeben“ einer Projektdatei lädt Liste und Vorbelegung vorher vom Server (Vorbelegung von heute, nicht der alte Auftrag); scheitert das, Meldung im Dialog und kein Freigeben.
+9. Im Portal und im Reiter „Im Portal“ steht eine Projektdatei unter dem Auftrag ihrer Freigabe -- nur, wenn er zum Projekt der Datei gehört, sonst wie bisher ohne Auftrag.
+10. Der Auftrag ist nur die Gruppe, kein Teil der Kette: ein später stornierter Auftrag lässt die Datei sichtbar, unter derselben Gruppe -- wie jede andere Unterlage eines Auftrags (kein Hinweis „storniert“ im Portal).
+11. Die Migration ordnet bestehende Freigaben von Projektdateien -- auch zurückgenommene -- einmal dem einzigen nicht stornierten Auftrag ihres Projekts zu und nennt die Zahlen (F1).
+
+#### Abweichungen vom Bauplan
+
+1. Bauplan Punkt 4 nennt „Zuletzt“ der Übersicht: die Übersicht nennt dort nur Titel und Datum, keinen Auftrag -- nichts geändert (`portal_uebersicht()` bleibt).
+2. Bauplan Punkt 2: die Prüfung „nur Projektdateien“ zusätzlich in der Geschäftslogik (409) -- nicht nur im Schema (422).
+3. Bauplan Punkt 6, „Klicktest … Gruppe danach im Portal“: die Gruppe im Portal prüft die Matrix gegen PostgreSQL mit der echten Funktion und der Testrolle
+   (Spalten Auftrag und Betreff), im Klicktest nur die Gruppe in der Kundenakte -- der Klicktest des Portals (`klicktest_portal_bereiche`) zeichnet die Gruppe
+   aus denselben Spalten wie seit 1.11.46; eine Projektdatei dort hätte acht seiner Erwartungen verschoben.
+4. Bauplan Punkt 5: die Matrix bekommt den Fall „Auftrag später storniert“ für jede Zeile (16), nicht nur für Projektdateien -- er belegt die Antwort zur Frage
+   des Betriebs. Den Fall „fremder Auftrag (404)“ prüft `tests/test_v861` am Endpunkt; in der Matrix steht dafür „auftrag_fremd“ (der Auftrag eines anderen
+   Projekts an der Freigabe -- sichtbar ohne Auftrag), entfällt für alle anderen Zeilen.
+
+#### Tests und Prüfung 1.11.72
+
+Neu: `tests/test_v861_portal_freigabe_auftrag.py` (25: CHECK, Sperre, Freigeben mit Auftrag und Gruppe, ohne Auftrag, fremd und unbekannt 404, storniert 409,
+abgeschlossen und pausiert wählbar, 422 an zwei anderen Quellen samt zweiter Sicherung, mehrere Dateien, eine fremde Datei bricht alle ab, Vorbelegung bei 0, 1,
+2 Aufträgen, storniert und abgeschlossen, Text der Auswahl, andere Quellen ohne Auswahl, Gruppe nach dem Storno, Auftrag eines anderen Projekts keine Gruppe,
+Dialog, Migration auf einem Bestand unter SQLite und PostgreSQL samt CHECK und Fremdschlüssel). Matrix `tests/test_v822`: Zeile `project_documents:auftrag`
+(alle Fälle, im positiven Fall Auftrag und Betreff der Gruppe), Fälle `auftrag_storniert` (jede Zeile) und `auftrag_fremd` -- 143 auf 170 Zellen (dazu 22
+„entfällt“, bisher 7); `tests/test_v827`: dieselben Zellen, in jeder sichtbaren der Auftrag aus `eintrag()` gleich dem des Portals. `tests/test_v373`: Eintrag
+`… auftrag_id` in `GEPRUEFT`. Klicktest `klicktest_kundenportal_an_dateien` 34 -> 48 Prüfungen (Kundendatei ohne Feld; Akte: Feld vorbelegt, gespeichert;
+Objekt: zweites Projekt mit drei Aufträgen, zwei zur Wahl, nichts vorbelegt, der abgeschlossene gespeichert; Kundenakte: zurücknehmen, „Wieder freigeben“ mit
+dem Feld, „ohne bestimmten Auftrag“ gespeichert, die alte Zeile behält ihren).
+
+Angepasste Erwartungen:
+- `tests/test_v859_portal_wieder_freigeben.py::test_seite_knopf_nur_nach_dem_server`: alt „Wieder freigeben“ ruft `imPortalOeffnen({kunde:customerId,quelle:e.quelle,…`, neu `return imPortalWiederOeffnen({kunde:customerId,quelle:e.quelle,…` (lädt bei einer Projektdatei zuerst die Aufträge).
+- `tests/test_v822_portal_unterlagen_matrix.py::_freigabe`: alt ohne `auftrag_id`, neu mit dem Auftrag der Quelle (nur bei `project_documents:auftrag` gesetzt) -- nur der Aufbau.
+- `scripts/klicktest_kundenportal_an_dateien.py`: die Datei der Akte wird jetzt mit dem vorbelegten Auftrag freigegeben (bis 1.11.71 ohne) -- die bisherigen Prüfungen unverändert.
+
+Gegenproben (je Festlegung, Skript `gegenproben_11172.py`, gelaufen über v861, v822, v827, v859, v373; je Datei danach mit gleicher Prüfsumme zurück): 19,
+alle rot aus dem geprüften Grund.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| G1 | 1 | CHECK `ck_portal_freigabe_auftrag` aus dem Modell | v861 (1) |
+| G2 | 1 | Prüfung im Schema (422) aus | v861 (2) |
+| G3 | 2 | Vergleich mit dem Projekt der Datei weg | v861 (2), v373 (1) |
+| G4 | 3 | storniert nicht mehr abgelehnt | v861 (1) |
+| G5 | 4 | nur die erste Datei geprüft | v861 (1) |
+| G6 | 5 | Sperre des Auftrags aus | v861 (1) |
+| G7 | 6 | vorbelegt der erste statt nur der einzige | v861 (1) |
+| G8 | 6 | stornierte in der Liste | v861 (2) |
+| G9 | 6 | Status nicht im Text | v861 (1) |
+| G10 | 7 | Feld immer sichtbar | v861 (1) |
+| G11 | 7 | `auftrag_id` immer gesendet | v861 (1) |
+| G12 | 8 | „Wieder freigeben“ ohne Laden der Liste | v861 (1), v859 (1) |
+| G13 | 9 | Portal nimmt nur den Auftrag der Kette | v822 (1), v827 (4) |
+| G14 | 9 | Portal ohne Vergleich mit dem Projekt der Datei | v822 (1), v827 (1) |
+| G15 | 9 | ERP ohne Vergleich mit dem Projekt der Datei | v861 (1), v827 (1) |
+| G16 | 9 | ERP nimmt nur den Auftrag der Kette | v861 (2), v827 (4) |
+| G17 | 10 | Portal: stornierter Auftrag keine Gruppe mehr | v822 (1), v827 (1) |
+| G18 | 11 | Migration zählt stornierte mit | v861 (2: SQLite, PostgreSQL) |
+| G19 | 11 | Migration ordnet jeden ersten Auftrag zu | v861 (2: SQLite, PostgreSQL) |

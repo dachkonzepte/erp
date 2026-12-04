@@ -4,6 +4,19 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.72 – Kundenportal: Projektdateien beim Freigeben einem Auftrag zuordnen (P2g)
+
+Punkt 14 der Liste P2g, Bauplan bestätigt am 04.12.2026. Eine Projektdatei (Akte → Dateien, Objekt → Dokumente) stand im Portal bisher immer unter der
+Adresse mit „ohne bestimmten Auftrag“, auch wenn das Projekt nur einen Auftrag hat. Jetzt hat der Dialog „Im Portal zeigen“ bei Projektdateien das Feld
+„Auftrag im Portal“: zur Wahl jeder nicht stornierte Auftrag des Projekts („A-2026-0044 · Gaube“, mit „(abgeschlossen)“ bzw. „(pausiert)“), vorbelegt nur
+der einzige, sonst „ohne bestimmten Auftrag“ -- Liste und Vorbelegung kommen vom Server (`GET /api/portal-freigaben/unterlagen`), auch bei „Wieder
+freigeben“ in der Kundenakte. Gespeichert in der neuen Spalte `portal_freigaben.auftrag_id` (Migration `e9c3b5a7d1f4`, CHECK: nur an Projektdateien);
+geprüft nach Regel 25 (Auftrag des Projekts der Datei, fremd wie unbekannt 404, storniert 409, an anderen Quellen 422) und danach fest -- ändern nur über
+Zurücknehmen und „Wieder freigeben“. Im Portal (`portal_unterlagen()`, neue Fassung) und im Reiter „Im Portal“ der Kundenakte steht die Datei dann unter
+„Auftrag <Nr> · <Betreff>“; der Auftrag ist nur die Gruppe, nicht Teil der Kette: wird er später storniert, bleibt die Datei sichtbar, unter derselben
+Gruppe -- wie die Auftragsbestätigung und jede andere Unterlage eines Auftrags. Die Migration ordnet bestehende Freigaben von Projektdateien einmal wie die
+Vorbelegung zu und nennt die Zahlen (F1). Objekt- und Kundendateien bleiben ohne Auftrag (F2), abgeschlossene Aufträge sind wählbar, stornierte nicht (F3).
+
 ## 1.11.71 – Kundenportal: Webseite im neuen Tab, „offen“ erst ab „fällig seit“ in der Signalfarbe (P2g)
 
 Nebenbefunde N1, N3 und N4 aus dem Bericht zu P2g, entschieden vom Betrieb am 04.12.2026. Der Link zur Webseite in der Kontaktkarte der Übersicht

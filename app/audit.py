@@ -300,6 +300,7 @@ FIELD_LABELS = {
     "zurueckgenommen_von_name": "Zurückgenommen von", "zurueckgenommen_grund": "Grund der Rücknahme", "kopie_name": "Kopie (Name)",
     "kopie_typ": "Kopie (Typ)", "kopie_groesse": "Kopie (Größe)", "kopie_sha256": "Kopie (Prüfsumme)", "kopie_bereit_am": "Kopie bereit am",
     "kopie_fehler": "Kopie gescheitert", "kopie_vorschau": "Vorschau der Kopie",
+    "auftrag_id": "Auftrag im Portal",  # seit 1.11.72 (P2g-14): der Auftrag einer Projektdatei, wie das Feld im Dialog
     "job_title": "Berufsbezeichnung",
     "labor_rate_override": "Verrechnungssatz (abweichend)",
     "last_year": "Letztes Jahr",

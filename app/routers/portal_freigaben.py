@@ -60,11 +60,12 @@ def get_freigaben(customer_id: Id, db: Session = Depends(get_db, scope="function
 @router.post("/api/customers/{customer_id}/portal/freigaben", response_model=PortalFreigabenOut, dependencies=_nicht_im_archiv)
 def post_freigeben(customer_id: Id, eingabe: PortalFreigabeIn, db: Session = Depends(get_db, scope="function"), _role: AppUser = _role_dep):
     """Eine oder mehrere Unterlagen einer Quelle freigeben (abschließend): 404, wenn eine nicht zum Kunden führt; 409 mit Grund, wenn eine nicht gilt, kein
-    PDF oder Bild ist, zu groß ist oder noch bei einem anderen Kunden freigegeben ist -- dann entsteht keine."""
+    PDF oder Bild ist, zu groß ist oder noch bei einem anderen Kunden freigegeben ist -- dann entsteht keine. Seit 1.11.72 bei Projektdateien optional der
+    Auftrag (auftrag_id): einer des Projekts der Datei (sonst 404), nicht storniert (409)."""
     _modul(db)
     kunde = _kunde(db, customer_id)
     erg = _ausfuehren(lambda: pf.freigeben(db, kunde.id, eingabe.quelle, eingabe.quelle_ids, eingabe.titel, user_id=_role.id,
-                                           user_name=_role.display_name))
+                                           user_name=_role.display_name, auftrag_id=eingabe.auftrag_id))
     return {**_stand(db, kunde), "neu": erg.neu, "schon": erg.schon}
 
 

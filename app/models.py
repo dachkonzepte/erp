@@ -6819,13 +6819,20 @@ class PortalBremse(Base):
 
 
 
+# seit 1.11.72 (P2g-14): ein Auftrag nur an der Freigabe einer Projektdatei (wörtlich in der Migration e9c3b5a7d1f4)
+PORTAL_FREIGABE_AUFTRAG = "auftrag_id IS NULL OR quelle = 'project_documents'"
+
+
 class PortalFreigabe(Base):
     """Freigabe einer Unterlage fürs Kundenportal (seit 1.11.31, Stufe P2a; Bauplan P2, B4 und Nachtrag vom 26.11.2026): ohne Zeile ist nichts sichtbar.
     Der Kunde steht fest (customer_id); die Funktion der Datenbank zeigt die Freigabe nur, wenn die Kette ihrer Quelle heute noch zu ihm führt (sonst
     „ruht“ sie), sie nicht zurückgenommen ist und ihre Kopie bereit liegt (ab P2b, kopie_*). Quelle = Tabelle und ID ohne Fremdschlüssel (wie das
     Versandprotokoll): eine gelöschte Quelle lässt die Freigabe ruhen, statt das Löschen zu sperren. Nie gelöscht -- eine Rücknahme bleibt als Zeile
     (Nachweis, was der Kunde wann sehen konnte); höchstens eine nicht zurückgenommene je Quelle. Der Benutzer des Portals hat auf die Tabelle kein Recht
-    (app/portal/rechte.py), er liest über app/portal/unterlagen.py."""
+    (app/portal/rechte.py), er liest über app/portal/unterlagen.py.
+
+    Seit 1.11.72 (P2g-14): bei einer Projektdatei der Auftrag, unter dem der Kunde sie sieht (auftrag_id, leer = „ohne bestimmten Auftrag“) -- nur die
+    Gruppe im Portal, kein Teil der Kette; beim Freigeben gesetzt und danach fest (_portal_freigabe_auftrag_fest())."""
 
     __tablename__ = "portal_freigaben"
     __table_args__ = (
@@ -6833,6 +6840,7 @@ class PortalFreigabe(Base):
         CheckConstraint(portal_in("quelle", portal_werte.FREIGABE_QUELLEN), name="ck_portal_freigabe_quelle"),
         CheckConstraint(portal_in("kopie_typ", portal_werte.KOPIE_TYPEN, leer=True), name="ck_portal_freigabe_kopie_typ"),
         CheckConstraint(portal_in("kopie_fehler", portal_werte.KOPIE_FEHLER, leer=True), name="ck_portal_freigabe_kopie_fehler"),
+        CheckConstraint(PORTAL_FREIGABE_AUFTRAG, name="ck_portal_freigabe_auftrag"),  # seit 1.11.72: ein Auftrag nur an Projektdateien
         UniqueConstraint("kopie_name", name="uq_portal_freigabe_kopie"),
         UniqueConstraint("kopie_vorschau", name="uq_portal_freigabe_vorschau"),
         Index("uq_portal_freigabe_aktiv", "quelle", "quelle_id", unique=True,
@@ -6862,6 +6870,16 @@ class PortalFreigabe(Base):
     kopie_fehler: Mapped[str | None] = mapped_column(String(30), nullable=True)
     # seit 1.11.44 (P2e): bei einem Foto die Vorschau (längste Kante 400 px) im selben Ordner -- leer: keine (PDF, Vorschau gescheitert, noch nicht nachgeholt)
     kopie_vorschau: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # seit 1.11.72 (P2g-14): der Auftrag einer Projektdatei im Portal (leer = ohne bestimmten Auftrag); Aufträge werden nicht gelöscht
+    auftrag_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id", name="fk_portal_freigaben_auftrag_id"), nullable=True)
+
+
+# Seit 1.11.72 (P2g-14): der Auftrag einer Freigabe steht nach dem Freigeben fest -- ändern nur über Zurücknehmen und ein neues Freigeben
+# („Wieder freigeben“). Gesetzt wird er nur beim Anlegen (app/portal_freigaben.py::freigeben()).
+@event.listens_for(PortalFreigabe, "before_update")
+def _portal_freigabe_auftrag_fest(mapper, connection, target):
+    if inspect(target).attrs.auftrag_id.history.has_changes():
+        raise ArchiveImmutableError("Der Auftrag einer Freigabe steht fest – zurücknehmen und neu freigeben.")
 
 
 class PortalRechnung(Base):

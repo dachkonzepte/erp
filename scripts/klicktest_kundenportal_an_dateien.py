@@ -8,6 +8,9 @@
                     vorgewählt, ohne Kreuz eine Meldung, die mit dem ersten Kreuz verschwindet (seit 1.11.40), zwei angekreuzt -> „2 im Portal zeigen“ -> zwei
                     Freigaben; danach sind beide als „schon im Portal“ nicht mehr ankreuzbar; die Monteurin sieht den Knopf nicht
     Objekt (1.11.40) die Datei eines Projekts eines anderen Kunden auf diesem Objekt hat keinen Knopf (Bauplan A2.2, U2/U3)
+    Auftrag (1.11.72, P2g-14) das Feld „Auftrag im Portal“ nur bei Projektdateien: Akte mit einem Auftrag -> vorbelegt, gespeichert; Objekt mit einem
+                    zweiten Projekt (läuft, abgeschlossen, storniert) -> zwei zur Wahl ohne den stornierten, nichts vorbelegt, der abgeschlossene
+                    gewählt und gespeichert; Kundenakte: zurücknehmen und „Wieder freigeben“ mit dem Feld, „ohne bestimmten Auftrag“ gewählt
     Sonst           keine JS-Fehler
 
 Alles in der Wegwerf-SQLite dieses Laufs (Regel 16); kein Postbote -- „wird vorbereitet“ bleibt so. Stehende Uhr 27.11.2026 10:00.
@@ -133,9 +136,25 @@ def befuellen(db, k):
                                 stored_filename=uuid.uuid4().hex, content_type="application/pdf", file_size=10, document_date=date(2026, 11, 21))
     db.add(fremd_dok)
     db.flush()
+    # seit 1.11.72 (P2g-14): ein zweites Projekt desselben Kunden auf dem Objekt mit drei Aufträgen -- läuft, abgeschlossen, storniert
+    zweites = Project(project_number="P-2026-0044", name="Zweites Projekt", customer_id=c.id, property_id=o.id, status="anfrage",
+                      pipeline_column_id=default_pipeline_column_id(db))
+    db.add(zweites)
+    db.flush()
+    auftraege2 = []
+    for nr, titel, status in (("A-2026-0044", "Gaube", "laeuft"), ("A-2026-0045", "Kehle", "abgeschlossen"), ("A-2026-0046", "Altauftrag", "storniert")):
+        o2 = Order(order_number=nr, project_id=zweites.id, source_quote_id=quell_angebot(db, zweites.id, nr), quote_number_snapshot=f"Q-{nr}", title=titel,
+                   customer_name="Herr Max Muster", customer_id=c.id, status=status)
+        db.add(o2)
+        db.flush()
+        auftraege2.append(o2.id)
+    pd2 = ProjectDocument(project_id=zweites.id, category_id=kategorie.id, category=kategorie.label, original_filename="zweites.pdf",
+                          stored_filename=uuid.uuid4().hex, content_type="application/pdf", file_size=10, document_date=date(2026, 11, 23))
+    db.add(pd2)
+    db.flush()
     return {"auf": k.cookies(auf), "mon": k.cookies(mon), "kunde": c.id, "projekt": p.id, "auftrag": a.id, "objekt": o.id, "bericht": b.id, "dok": dok,
             "projektdok": pd.id, "objektdok": od.id, "fotos": [f.id for f in fotos], "db_url": os.environ["DATABASE_URL"], "beleg": echt.id,
-            "beleg_ohne": ohne.id, "fremd_dok": fremd_dok.id}
+            "beleg_ohne": ohne.id, "fremd_dok": fremd_dok.id, "projektdok2": pd2.id, "auftraege2": auftraege2}
 
 
 def _abfrage(seed, sql, *werte):
@@ -146,6 +165,11 @@ def _abfrage(seed, sql, *werte):
 
 
 PLATZ = "(q,i)=>document.querySelector(`[data-ip-quelle=\"${q}\"][data-ip-id=\"${i}\"]`)"
+# seit 1.11.72: das Feld „Auftrag im Portal“ -- [sichtbar, Texte der Optionen, gewählter Wert]
+AUFTRAG_FELD = ("(()=>{const b=document.getElementById('imPortalAuftragBlock'),f=document.getElementById('imPortalAuftragFeld');"
+                "return [!b.hidden,[...f.options].map(o=>o.textContent),f.value]})()")
+ZURUECK = ("[...document.querySelectorAll('#ipZurueck .ip-zeile')].map(z=>[z.querySelector('.ip-titel').textContent,"
+           "[...z.querySelectorAll('button')].map(b=>b.textContent)])")
 
 
 async def _platz(tab, quelle, i):
@@ -181,6 +205,7 @@ async def pruefen(tab, seed, p):
     await tab.js("document.querySelector('[data-klick=\"im-portal-zu\"]').click()")
     await tab.js(f"({PLATZ})('customer_documents',{seed['dok']['pdf']}).querySelector('button').click()")
     p.pruefe("PDF: Hinweis zu PDFs", await tab.js("document.getElementById('imPortalPdf').hidden"), False)
+    p.pruefe("Kundendatei: kein Feld „Auftrag im Portal“ (F2)", (await tab.js(AUFTRAG_FELD))[0], False)
     await tab.bild("dialog_pdf")
     await tab.js("document.querySelector('[data-klick=\"im-portal-zu\"]').click()")
     await _freigeben(tab, p, "Kundenakte PDF", "customer_documents", seed["dok"]["pdf"], titel=None)
@@ -193,7 +218,14 @@ async def pruefen(tab, seed, p):
                            f"!!({PLATZ})('project_documents',{seed['projektdok']})?.querySelector('button')")
     p.pruefe("Akte: Knopf an der Datei", ok, True)
     await tab.warte_auf_ruhe()
+    await tab.js(f"({PLATZ})('project_documents',{seed['projektdok']}).querySelector('button').click()")
+    p.pruefe("Akte: Feld „Auftrag im Portal“, vorbelegt mit dem einzigen Auftrag", await tab.js(AUFTRAG_FELD),
+             [True, ["ohne bestimmten Auftrag", "A-2026-0042 · Dach"], str(seed["auftrag"])])
+    await tab.bild("dialog_projektdatei_auftrag")
+    await tab.js("document.querySelector('[data-klick=\"im-portal-zu\"]').click()")
     await _freigeben(tab, p, "Akte Datei", "project_documents", seed["projektdok"])
+    p.pruefe("Akte: mit dem Auftrag gespeichert", _abfrage(seed, "SELECT auftrag_id FROM portal_freigaben WHERE quelle='project_documents' AND quelle_id=?",
+                                                              seed["projektdok"]), [(seed["auftrag"],)])
     ok = await tab.oeffnen(f"/projects/{seed['projekt']}?auftrag={seed['auftrag']}&a=1#abnahme",
                            f"!!({PLATZ})('order_acceptance_files',{seed['beleg']})?.querySelector('button')")
     p.pruefe("Akte: Knopf am Beleg der Abnahme", ok, True)
@@ -207,6 +239,48 @@ async def pruefen(tab, seed, p):
     p.pruefe("Objekt: die Datei des Projekts schon im Portal", await _platz(tab, "project_documents", seed["projektdok"]), ["Im Portal · wird vorbereitet", False])
     p.pruefe("Objekt: Datei eines Projekts eines anderen Kunden ohne Knopf", await _platz(tab, "project_documents", seed["fremd_dok"]), ["", False])
     await _freigeben(tab, p, "Objekt Datei", "property_documents", seed["objektdok"])
+    # seit 1.11.72: Datei des zweiten Projekts -- zwei Aufträge zur Wahl (der stornierte fehlt), nichts vorbelegt; der abgeschlossene gewählt
+    laeuft, abgeschlossen, _storniert = seed["auftraege2"]
+    await tab.js(f"({PLATZ})('project_documents',{seed['projektdok2']}).querySelector('button').click()")
+    p.pruefe("Objekt: zwei Aufträge zur Wahl, nichts vorbelegt", await tab.js(AUFTRAG_FELD),
+             [True, ["ohne bestimmten Auftrag", "A-2026-0044 · Gaube", "A-2026-0045 · Kehle (abgeschlossen)"], ""])
+    await tab.js(f"document.getElementById('imPortalAuftragFeld').value='{abgeschlossen}'")
+    await tab.bild("dialog_projektdatei_zwei_auftraege")
+    ok = await tab.warte_auf_neu_geladene_liste("document.getElementById('imPortalKnopf').click()")
+    p.pruefe("Objekt: zweite Projektdatei freigegeben", ok, True)
+    await tab.warte_auf_ruhe()
+    p.pruefe("Objekt: mit dem gewählten (abgeschlossenen) Auftrag gespeichert", _abfrage(
+        seed, "SELECT auftrag_id FROM portal_freigaben WHERE quelle='project_documents' AND quelle_id=?", seed["projektdok2"]), [(abgeschlossen,)])
+    p.pruefe("Objekt: Kennzeichen an der zweiten Projektdatei", await _platz(tab, "project_documents", seed["projektdok2"]),
+             ["Im Portal · wird vorbereitet", False])
+
+    # seit 1.11.72: zurücknehmen und „Wieder freigeben“ in der Kundenakte -- dasselbe Feld, die Liste kommt vorher vom Server
+    (titel,), = _abfrage(seed, "SELECT titel FROM portal_freigaben WHERE quelle='project_documents' AND quelle_id=?", seed["projektdok"])
+    ok = await tab.oeffnen(f"/customers/{seed['kunde']}?w=1#importal", "!!document.querySelector('#ipListe .ip-zeile')")
+    p.pruefe("Kundenakte: Reiter „Im Portal“", ok, True)
+    await tab.warte_auf_ruhe()
+    knoepfe = (f"[...document.querySelectorAll('#ipListe .ip-zeile')].filter(z=>z.querySelector('.ip-titel').textContent==={titel!r})[0]"
+               ".querySelectorAll('button')")
+    await tab.js(knoepfe + "[0].click()")
+    await tab.js("document.getElementById('ipZurueckGrund').value='falsche Zuordnung'")
+    p.pruefe("Kundenakte: zurückgenommen", await tab.warte_auf_neu_geladene_liste(
+        "document.querySelector('[data-klick=\"ip-zuruecknehmen\"]').click()", "#ipListe"), True)
+    await tab.warte_auf_ruhe()
+    await tab.js("document.getElementById('ipZurueckBlock').open=true")
+    p.pruefe("Kundenakte: „Wieder freigeben“ an der Projektdatei", [titel, ["Wieder freigeben"]] in await tab.js(ZURUECK), True)
+    await tab.js(f"[...document.querySelectorAll('#ipZurueck .ip-zeile')].find(z=>z.querySelector('.ip-titel').textContent==={titel!r})"
+                 ".querySelector('[data-klick=\"ip-wieder\"]').click()")
+    p.pruefe("Wieder freigeben: Dialog offen", await tab.warten("document.getElementById('imPortalDialog').open", 5), True)
+    await tab.warte_auf_ruhe()
+    p.pruefe("Wieder freigeben: Feld „Auftrag im Portal“, vorbelegt", await tab.js(AUFTRAG_FELD),
+             [True, ["ohne bestimmten Auftrag", "A-2026-0042 · Dach"], str(seed["auftrag"])])
+    await tab.js("document.getElementById('imPortalAuftragFeld').value=''")
+    await tab.bild("dialog_wieder_freigeben_auftrag")
+    p.pruefe("Wieder freigeben", await tab.warte_auf_neu_geladene_liste("document.getElementById('imPortalKnopf').click()", "#ipListe"), True)
+    await tab.warte_auf_ruhe()
+    p.pruefe("Wieder freigeben: neue Zeile ohne bestimmten Auftrag, die alte behält ihren", _abfrage(
+        seed, "SELECT auftrag_id, zurueckgenommen_am IS NULL FROM portal_freigaben WHERE quelle='project_documents' AND quelle_id=? ORDER BY id",
+        seed["projektdok"]), [(seed["auftrag"], 0), (None, 1)])
 
     ok = await tab.oeffnen(f"/service-reports/{seed['bericht']}#unterschrift", "!!document.querySelector('[data-klick=\"ip-fotos\"]')")
     p.pruefe("Bericht: „Fotos im Portal zeigen …“ fürs Büro", ok, True)

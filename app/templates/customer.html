@@ -662,10 +662,10 @@ aktion('ip-vorschlag',b=>{
   if(!v)return;
   imPortalOeffnen({kunde:customerId,quelle:v.quelle,ids:[v.quelle_id],titel:v.titel,was:v.art_text+(v.an?' – versendet an '+v.an:''),portalAus:!freigaben.portal_aktiv,nachher:freigabenUndPortalLaden});
 });
-aktion('ip-wieder',b=>{  // seit 1.11.70 (P2g-13)
+aktion('ip-wieder',b=>{  // seit 1.11.70 (P2g-13); seit 1.11.72 bei Projektdateien mit dem Feld „Auftrag im Portal“ (imPortalWiederOeffnen())
   const e=freigaben&&freigaben.eintraege.find(x=>x.id===Number(b.dataset.id));
   if(!e||!e.wieder_freigeben)return;
-  imPortalOeffnen({kunde:customerId,quelle:e.quelle,ids:[e.quelle_id],titel:e.titel,was:e.art_text+' – zurückgenommen am '+berlinZeitpunkt(e.zurueckgenommen_am,'datum'),
+  return imPortalWiederOeffnen({kunde:customerId,quelle:e.quelle,ids:[e.quelle_id],titel:e.titel,was:e.art_text+' – zurückgenommen am '+berlinZeitpunkt(e.zurueckgenommen_am,'datum'),
     pdf:e.art==='dokument'&&IM_PORTAL_HOCHGELADEN.includes(e.quelle),portalAus:!freigaben.portal_aktiv,nachher:freigabenUndPortalLaden});
 });
 async function freigabenUndPortalLaden(){await Promise.all([freigabenLaden(),portalLaden()])}

@@ -1327,6 +1327,14 @@ class PortalFreigabeIn(BaseModel):
     quelle: FREIGABE_QUELLE
     quelle_ids: list[Annotated[int, Field(ge=1, le=INT4_MAX)]] = Field(min_length=1, max_length=200)
     titel: PflichttextWennDa = Field(default=None, min_length=1, max_length=120)
+    # seit 1.11.72 (P2g-14): der Auftrag, unter dem der Kunde eine Projektdatei sieht -- leer = ohne bestimmten Auftrag; nur bei project_documents
+    auftrag_id: int | None = Field(default=None, ge=1, le=INT4_MAX)
+
+    @model_validator(mode="after")
+    def _auftrag_nur_an_projektdateien(self):
+        if self.auftrag_id is not None and self.quelle != "project_documents":
+            raise ValueError("Einen Auftrag gibt es nur für Dateien eines Projekts.")
+        return self
 
 
 class PortalFreigabeZuruecknehmenIn(BaseModel):
@@ -1397,6 +1405,12 @@ class PortalUnterlageBestehendOut(BaseModel):
     anderer_kunde: bool
 
 
+class PortalAuftragWahlOut(BaseModel):
+    """Seit 1.11.72 (P2g-14): ein Auftrag zur Wahl beim Freigeben einer Projektdatei."""
+    id: int
+    text: str
+
+
 class PortalUnterlageOut(BaseModel):
     """Für „Im Portal zeigen“ an einer Datei (app/portal_freigaben.py::unterlagen())."""
     quelle_id: int
@@ -1406,6 +1420,8 @@ class PortalUnterlageOut(BaseModel):
     art: str | None = None
     titel_vorschlag: str | None = None
     bestehend: PortalUnterlageBestehendOut | None = None
+    auftraege: list[PortalAuftragWahlOut] | None = None  # seit 1.11.72: nur bei Projektdateien
+    vorbelegt: int | None = None
 
 
 class WebanfragenStandOut(BaseModel):

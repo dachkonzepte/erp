@@ -159,5 +159,6 @@ def test_seite_knopf_nur_nach_dem_server():
     assert "e.wieder_freigeben&&!d.kunde_archiv?[ipKnopf('Wieder freigeben','ip-wieder',e.id)]:[]" in text
     assert "lässt sich nicht wieder freigeben: '+e.wieder_grund" in text
     rumpf = text[text.index("aktion('ip-wieder'"):text.index("async function freigabenUndPortalLaden(")]
-    assert "if(!e||!e.wieder_freigeben)return;" in rumpf and "imPortalOeffnen({kunde:customerId,quelle:e.quelle,ids:[e.quelle_id],titel:e.titel" in rumpf
+    assert "if(!e||!e.wieder_freigeben)return;" in rumpf and "return imPortalWiederOeffnen({kunde:customerId,quelle:e.quelle,ids:[e.quelle_id],titel:e.titel" in rumpf
+    # seit 1.11.72 (P2g-14) über imPortalWiederOeffnen(): bei einer Projektdatei zuerst die Aufträge zur Wahl vom Server
     assert "data-lesen" not in rumpf and "lesen:true" not in rumpf  # im Archiv blendet nurLesen() den Knopf aus
