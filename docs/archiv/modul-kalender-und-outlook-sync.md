@@ -3306,7 +3306,7 @@ Entscheidungen K-6 (alle Einsätze, Schalter je Konto, Standard aus) und K-8 (hi
    lässt einen Termin stehen; der nächste Abgleich desselben Postfachs nimmt ihn heraus (der Auftrag ist dann geschlossen, `soll()` leer).
 4. Der Text der 409 im Büro-Kalender ist geändert (bis 1.11.73 „(Einsatz mit dem Gerät)“) -- er gilt jetzt auch für Termine im Kalender einer Person.
 
-### Festlegungen 1.11.74 (Bitte bestätigen)
+### Festlegungen 1.11.74 (bestätigt am 04.12.2026)
 
 1. Schalter „Einsätze im Kalender“ je Konto (`AppUser.einsaetze_im_kalender`), ab Werk aus, setzen nur der Admin in der Benutzerverwaltung; nur mit Postfach und
    verknüpftem Mitarbeiter, sonst 422 „„Einsätze im Kalender“ braucht ein Outlook-Postfach und einen verknüpften Mitarbeiter.“
@@ -3390,3 +3390,16 @@ laufen lassen, Datei danach byte-gleich zurück (SHA-256 geprüft), am Ende kein
 - Im Büro-Kalender zeigt ein Termin im Kalender eines Monteurskontos als Besitzer „Tom Monteur (nicht mehr verfügbar)“: die Auswahl der Besitzer nennt nur
   Konten der Büro-Rollen (`_OWNER_ROLES`), ein anderer gespeicherter Besitzer bekommt den allgemeinen Vermerk (Regel 22). So schon seit 1.9.161 für jeden aus
   Outlook geholten Termin eines Monteurs mit Postfach; mit W2 häufiger. Gesehen im Klicktest (Bild „kalender“).
+
+### Antworten des Betriebs zu 1.11.74 (04.12.2026)
+
+- **Bestätigt:** Festlegungen 1.11.74-1 bis -14 und die Abweichungen 1 bis 4 (Stand 5e3d8021). Bericht und Bilder-ZIP (`bericht_11174_5e3d8021.txt`,
+  `einsatz_im_kalender_5e3d8021.zip`) im Archiv der Berichte.
+- **Hinweis des Betriebs:** 1.11.74-5 („auch vergangene“ beim Ausschalten) weicht von der Vorgabe ab („die künftigen“) -- einverstanden, aber so etwas gehört
+  künftig unter „Abweichungen“, nicht nur unter die Festlegungen. Nachgetragen als **Abweichung 5:** Schalter aus, Postfach weg, deaktiviert oder anderer
+  Mitarbeiter nimmt jeden Termin der Plantafel aus dem Kalender des Kontos, auch vergangene (vorgegeben: die künftigen). Grund: „Schalter aus“ heißt kein Einsatz
+  mehr in diesem Kalender; ein stehen gebliebener vergangener Termin folgte seinem Einsatz nicht mehr (der nächste Abgleich dieses Einsatzes nähme ihn ohnehin
+  heraus) und bliebe im Büro-Kalender gesperrt.
+- **Arbeitsliste** (Nebenbefund 1.11.74): ein Termin der Plantafel (Gerät oder Person) öffnet im Büro-Kalender nur lesend, ohne „Speichern“ und „Löschen“; beim
+  Besitzer „(Monteur)“ o. ä. statt „(nicht mehr verfügbar)“ (Archiv „Befund vor dem Echtbetrieb“, „Arbeitsliste“).
+- Eingespielt wird 1.11.74 nach 1.11.68 bis 1.11.73 und deren Rauchtest (`bildgrundlage/server_schritte_w2_5e3d8021.txt`).

@@ -4979,3 +4979,11 @@ Vom Betrieb am 04.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.7
 - **Kundenportal, Gruppe eines später stornierten Auftrags** (Bericht zu 1.11.72): die Unterlagen eines später stornierten Auftrags stehen im Portal weiter
   unter „Auftrag <Nr> · <Betreff>“, ohne Hinweis -- später entscheiden, ob „(storniert)“ an die Gruppe gehört (`portal_unterlagen()`, Text der Gruppe;
   Archiv „Webseite und Kundenportal“, „Umsetzung 1.11.72“, Antwort zu stornierten Aufträgen).
+
+Vom Betrieb am 04.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.74):
+
+- **Büro-Kalender, Termin der Plantafel nur lesend** (Nebenbefund 1.11.74): ein Termin der Plantafel -- im Kalender eines Geräts oder einer Person
+  (`CalendarEvent.planning_slot_id`) -- öffnet im Büro-Kalender heute den Dialog mit „Speichern“ und „Löschen“; beides lehnt der Server mit 409 ab
+  (`app/routers/calendar_events.py::_nicht_aus_der_plantafel()`). Gewünscht: nur lesend öffnen, ohne die beiden Knöpfe. Dazu beim Besitzer „(Monteur)“ o. ä.
+  statt „(nicht mehr verfügbar)“: die Auswahl der Besitzer nennt nur Konten der Büro-Rollen (`_OWNER_ROLES`), ein Monteurskonto bekommt den allgemeinen Vermerk
+  (so seit 1.9.161, mit W2 häufiger; Archiv „Kalender-Modul & Outlook-Synchronisation“, „Nebenbefund 1.11.74“).

@@ -5409,7 +5409,7 @@ Fehler so nicht sah. Ebenso standen dort Vorschau und Auswahl leer im Fluss (uns
   `!important` -- dasselbe Gewicht wie die Regeln mit `display`, die Reihenfolge entscheidet).
 - Keine Seite geändert, keine Migration, kein Server-Teil.
 
-#### Festlegungen 1.11.73 (Bitte bestätigen)
+#### Festlegungen 1.11.73 (bestätigt am 04.12.2026)
 
 1. Jede Klasse, die der Baustein „Im Portal zeigen“ vergibt -- im Dialog und an den Dateien --, hat ihre Regel im Baustein (Präfix `ip-`, im Dialog daneben nur `secondary`); keine Seite muss eine Klasse des Bausteins kennen.
 2. Der Hinweis zu PDFs (Warnfarbe) und der Hinweis „Portal aus“ stehen auf jeder Seite als Kasten wie bisher in Akte und Kundenakte.
@@ -5449,3 +5449,15 @@ rot aus dem geprüften Grund.
 | G6 | 5 | `#imPortalDialog [hidden]` weg | v862 (1), Klicktest (Feld an der Datei des Objekts sichtbar, Vorschau und Auswahl im Fluss) |
 | G7 | 5 | die Regel vor den Regeln mit `display` | v862 (1), Klicktest (wie G6) |
 | G8 | Klicktest | G6 und dazu die Messung von 1.11.72 (`!b.hidden`) | die Prüfung des Felds bleibt grün -- nur die neue Prüfung „verborgen“ rot |
+
+Abweichungen vom Auftrag (F1), im Bericht genannt: (1) gebaut ist mehr als „das Aussehen seines Hinweises“ -- alle Klassen des Bausteins, also auch Kennzeichen,
+Knopf und Meldung (derselbe Fehler an denselben Stellen, der Wächter prüfte sonst nur einen Teil); sichtbare Folge außerhalb der Objektseite: der Knopf „Im Portal
+zeigen“ an Mängeln und Belegen der Abnahme ist 32 statt 40 px hoch (1.11.73-4). (2) Die Behebung des Fehlers aus 1.11.72 (1.11.73-5) war nicht Teil von F1; sie
+gehört in denselben Baustein und wäre sonst mit eingespielt worden.
+
+### Antworten des Betriebs zu 1.11.73 (04.12.2026)
+
+- **Bestätigt:** Festlegungen 1.11.73-1 bis -5 und die beiden Abweichungen (Stand 7a76e47f), mit Dank für den Fund aus 1.11.72. Bericht und Bilder-ZIP
+  (`bericht_11173_7a76e47f.txt`, `im_portal_aussehen_7a76e47f.zip`) im Archiv der Berichte.
+- Eingespielt werden jetzt 1.11.68 bis 1.11.73 zusammen, mit Rauchtest (`bildgrundlage/server_schritte_p2g_7a76e47f.txt`, `bildgrundlage/p2f_rauchtest.txt`);
+  danach 1.11.74 (W2, Archiv „Kalender-Modul & Outlook-Synchronisation“).
