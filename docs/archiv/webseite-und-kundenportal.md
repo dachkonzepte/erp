@@ -5461,3 +5461,18 @@ gehört in denselben Baustein und wäre sonst mit eingespielt worden.
   (`bericht_11173_7a76e47f.txt`, `im_portal_aussehen_7a76e47f.zip`) im Archiv der Berichte.
 - Eingespielt werden jetzt 1.11.68 bis 1.11.73 zusammen, mit Rauchtest (`bildgrundlage/server_schritte_p2g_7a76e47f.txt`, `bildgrundlage/p2f_rauchtest.txt`);
   danach 1.11.74 (W2, Archiv „Kalender-Modul & Outlook-Synchronisation“).
+
+### Einspielen von P2g, 1.11.68 bis 1.11.73 (Betreiberangabe 04.12.2026)
+
+Eingespielt auf 7a76e47f mit den Server-Schritten `server_schritte_p2g_7a76e47f.txt` (seitdem im Archiv der Berichte, ebenso die Rauchtest-Liste
+`p2f_rauchtest.txt`, Stand 1.11.73). Alle Zahlen wie erwartet:
+
+- Schritt 1 (vorher, nur lesend): 4 | 4 | 3 -- vier Freigaben von Projektdateien, alle vier bekommen einen Auftrag, drei im Portal.
+- Migration `e9c3b5a7d1f4`: 4 von 4 einem Auftrag zugeordnet (3 im Portal).
+- Schritt 4 (nachher, nur lesend): `e9c3b5a7d1f4`; 4 | 4 | 3 | 3; 0 andere Quellen mit Auftrag; 1 (neue Fassung von `portal_unterlagen()`).
+- Schritt 3: Wartungsseite installiert, Prüfsummen gleich, `grep -c` zählt 2; die Sicherung danach gelöscht.
+
+Rauchtest in Edge und Safari auf dem iPhone ohne Befund: Feld „Auftrag im Portal“ vorbelegt (auch bei „Wieder freigeben“), der Bestand unter seinem Auftrag,
+„(2)“ bei gleichem Titel, Zähler und Kennzeichen grau bis „fällig seit“, Webseite und „Ansehen“ im neuen Tab (auch am iPhone), „Nicht mehr verfügbar“ lädt die
+Liste neu, „Sie sind abgemeldet“ statt JSON, 404 mit „Zur Startseite des Portals“, das Foto groß am iPhone hoch und quer ohne Anschnitt und ohne Fokusrahmen.
+P2g ist damit eingespielt; als Nächstes 1.11.74 (W2, Archiv „Kalender-Modul & Outlook-Synchronisation“).
