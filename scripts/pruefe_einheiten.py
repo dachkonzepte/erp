@@ -19,7 +19,8 @@ Befund.
 
 Seit 1.11.76 (N-3b) dazu die Empfängerdatei der Verschlüsselung (sicherung-empfaenger.txt -> /etc/dk-sicherung/empfaenger.txt). Solange im Repo keine zwei
 Empfänger stehen (empfaenger_bereit()), nennt die Meldung für backup.sh und die Empfängerdatei statt des Befehls „noch nicht“ -- backup.sh ab 1.11.76 bräche
-ohne Empfänger jede Nacht ab.
+ohne Empfänger jede Nacht ab. Seit 1.11.79 stehen beide im Repo (A und B des Betriebs); „noch nicht“ bleibt als Schutz, falls die Datei wieder ohne zwei
+Empfänger ist.
 
 Seit 1.11.77 (Frage N3b-1, Antwort des Betriebs vom 07.12.2026: Variante 2) dazu age (age_pruefen()): backup.sh ruft nur /usr/local/bin/age, die Fassung
 1.4.0 von der Release-Seite. Ihre SHA-256 steht im Repo in scripts/server/age.sha256 (zwei Zeilen im Format von sha256sum: die Datei von der Release-Seite,

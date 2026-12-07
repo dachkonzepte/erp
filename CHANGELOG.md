@@ -4,6 +4,15 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.79 – NAS-Sicherung: die Empfänger A und B im Repo (N-3b)
+
+Der Betrieb hat am 07.12.2026 die beiden Schlüsselpaare erzeugt (age 1.4.0 am Rechner, Post-Quanten) und eine Probe für beide mit Stick A und Stick B
+entschlüsselt. Ihre öffentlichen Schlüssel stehen jetzt in `scripts/server/sicherung-empfaenger.txt`, A vor B, vor jedem seine Kennung als Kommentar; der
+Kopf der Datei sagt, wie ein neuer Schlüssel hineinkommt und dass ältere Sicherungen dann weiter nur der alte öffnet. Damit nennt `pruefe_einheiten.py` für
+backup.sh und die Empfängerdatei den Befehl zum Übernehmen statt „noch nicht“ -- die Meldung bleibt als Schutz, falls die Datei wieder ohne zwei Empfänger
+ist. Ein neuer Test sichert mit genau dieser Datei (der Kopf jeder Datei nennt zweimal ML-KEM-768 + X25519); entschlüsseln kann ihn lokal niemand, das
+prüfen die Server-Schritte N-3b mit A und der Rechner mit B.
+
 ## 1.11.78 – NAS-Sicherung: update.sh prüft auch die Standard-ACL des Ordners der Sicherungen (N-3a, Nachtrag)
 
 Beim Einspielen von N-3a am 07.12.2026 fand der Betrieb an `/home/tobias/backups` eine Standard-ACL mit `default:other::r-x`: jede dort neu angelegte

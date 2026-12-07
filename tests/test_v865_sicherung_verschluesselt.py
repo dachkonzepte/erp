@@ -25,6 +25,8 @@ from tests import sicherung_welt as sw
 
 ROOT = sw.ROOT
 EMPFAENGER_REPO = sw.SERVER / "sicherung-empfaenger.txt"
+# Seit 1.11.79 stehen A und B des Betriebs im Repo; nur die Kommentare der Datei sind sie ohne Schlüssel (so stand sie bis 1.11.78 im Repo)
+NUR_KOMMENTARE = "".join(z + "\n" for z in EMPFAENGER_REPO.read_bytes().decode("utf-8").split("\n") if z.startswith("#"))
 
 _spec = importlib.util.spec_from_file_location("pruefe_einheiten_v865", ROOT / "scripts" / "pruefe_einheiten.py")
 pe = importlib.util.module_from_spec(_spec)
@@ -92,6 +94,20 @@ def test_rundreise_mit_a_und_b(tmp_path, schluessel):
     assert (welt / "log/age.txt").read_text().split() == ["-R", "-R", "-R", "-R"]
 
 
+@sw.mit_age
+def test_sicherung_mit_den_empfaengern_aus_dem_repo(tmp_path):
+    """Seit 1.11.79: mit der Empfängerdatei aus dem Repo (A und B des Betriebs) entsteht die Sicherung, im Kopf jeder Datei zwei Post-Quanten-
+    Empfänger. Entschlüsseln kann der Test nicht -- die privaten Schlüssel gibt es nur auf den Sticks (Probe am Server mit A, am Rechner mit B)."""
+    welt = sw.welt_bauen(tmp_path / "server", EMPFAENGER_REPO.read_bytes())
+    aus = sw.backup(welt)
+    assert aus.returncode == 0, aus.stderr.decode("utf-8", "replace")
+    st = _stempel(aus)
+    assert sw.abgelegt(welt) == [f"data_{st}.tar.gz.age", f"db_{st}.sql.gz.age", f"env_{st}.age"]
+    assert sw.liegen_geblieben(welt) == []
+    for name in sw.abgelegt(welt):
+        assert _kopf(welt / "home/tobias/backups" / name) == [b"mlkem768x25519", b"mlkem768x25519"], name
+
+
 # --- 2. ohne genau zwei gültige Empfänger entsteht nichts -----------------------------------------------------------------------------------------------
 
 def _faelle(s):
@@ -99,7 +115,7 @@ def _faelle(s):
     k, kb = s["klassisch"]["a"][1], s["klassisch"]["b"][1]
     return {
         "keine Datei": None,
-        "Datei aus dem Repo (noch ohne Schlüssel)": EMPFAENGER_REPO.read_bytes(),
+        "nur Kommentare (wie im Repo bis 1.11.78)": NUR_KOMMENTARE,
         "nur einer": _zeilen(a),
         "drei": _zeilen(a, b, c),
         "zweimal derselbe": _zeilen(a, a),
@@ -120,7 +136,7 @@ def _ssh_schluessel() -> str:
     return Ed25519PrivateKey.generate().public_key().public_bytes(Encoding.OpenSSH, PublicFormat.OpenSSH).decode("ascii")
 
 
-FALL_NAMEN = ["keine Datei", "Datei aus dem Repo (noch ohne Schlüssel)", "nur einer", "drei", "zweimal derselbe", "privater Schlüssel statt Empfänger",
+FALL_NAMEN = ["keine Datei", "nur Kommentare (wie im Repo bis 1.11.78)", "nur einer", "drei", "zweimal derselbe", "privater Schlüssel statt Empfänger",
               "Zeilenende CRLF", "Leerzeichen am Ende", "zwei klassische (X25519)", "Post-Quanten und klassisch gemischt", "kaputter Empfänger",
               "SSH-Schlüssel statt age1pq1"]
 
@@ -234,11 +250,13 @@ def test_kein_privater_schluessel_im_repo():
 def test_empfaengerdatei_im_repo():
     roh = EMPFAENGER_REPO.read_bytes()
     assert b"\r" not in roh and roh.endswith(b"\n") and not PRIVAT.search(roh)
-    zeilen = [z for z in roh.decode("utf-8").split("\n") if z.strip() and not z.startswith("#")]
-    # vor den Schlüsseln: keine Zeile (Platzhalter) -- danach genau zwei verschiedene „age1pq1…“ (seit 1.11.77 nur Post-Quanten), mit denen age verschlüsselt
-    assert zeilen == [] or (len(zeilen) == 2 == len(set(zeilen)) and all(re.fullmatch(r"age1pq1[0-9a-z]+", z) for z in zeilen))
-    assert pe.empfaenger_bereit() == (len(zeilen) == 2)
-    if zeilen and sw.AGE:
+    alle = roh.decode("utf-8").split("\n")
+    zeilen = [z for z in alle if z.strip() and not z.startswith("#")]
+    # seit 1.11.79 genau zwei verschiedene Post-Quanten-Schlüssel (A und B des Betriebs, je 1959 Zeichen), vor jedem seine Kennung als Kommentar
+    assert len(zeilen) == 2 == len(set(zeilen)) and all(re.fullmatch(r"age1pq1[0-9a-z]{1952}", z) for z in zeilen)
+    assert [alle[alle.index(z) - 1][:4] for z in zeilen] == ["# A ", "# B "]
+    assert pe.empfaenger_bereit()
+    if sw.AGE:
         assert subprocess.run([sw.AGE, "-R", str(EMPFAENGER_REPO)], input=b"probe", capture_output=True, timeout=60).returncode == 0
 
 
@@ -262,7 +280,8 @@ B_TEST = "age1pq1" + "p" * 60
 
 
 @pytest.mark.parametrize("empfaenger, bereit", [
-    (None, False),                                                         # wie im Repo: noch ohne Schlüssel
+    (None, True),                                                          # wie im Repo: A und B des Betriebs (seit 1.11.79)
+    (NUR_KOMMENTARE, False),                                               # ohne Schlüssel (so bis 1.11.78 im Repo)
     (_zeilen(A_TEST, B_TEST), True),
     (_zeilen(A_TEST), False),
     (_zeilen(A_TEST, A_TEST), False),

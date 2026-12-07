@@ -1097,3 +1097,81 @@ FAILED, kein ERROR), die Datei danach byte-gleich zurück (SHA-256 geprüft). Ni
 | 4 | 3 | Lesefehler nicht abgefangen | v867 `test_ordner_pruefen[PermissionError]` |
 | 7 | 4 | Zusammenfassung ohne die Standard-ACL | v867, v819 (10), v864 (1) -- 12 Tests |
 | – | 5 | – | keine Gegenprobe: Bauart (womit gelesen wird), keine Aussage über das Ergebnis |
+
+
+## Schlüssel A und B (Betreiberangabe 07.12.2026)
+
+- Erzeugt mit age 1.4.0 am Rechner (Prüfsumme gegen GitHub geprüft), Post-Quanten. Die öffentlichen Schlüssel liegen in
+  `C:\Users\User\age-v1.4.0\empfaenger-A.txt` (A, Büro) und `…\empfaenger-B.txt` (B, zu Hause): je eine Zeile `age1pq1…`, 1959 Zeichen, verschieden.
+- Probe am Rechner: eine Datei für beide verschlüsselt, mit Stick A und mit Stick B je „probe“ entschlüsselt.
+- **Abweichung des Betriebs von den Schritten am Rechner:** der Desktop ist nach OneDrive umgeleitet -- Empfänger und Probe liegen deshalb im Ordner von age
+  statt auf dem Desktop. (So landet nichts davon in OneDrive; der Schritt „B prüfen“ der Server-Schritte N-3b nimmt denselben Ordner.)
+- Auftrag: die beiden als Nachtrag in `scripts/server/sicherung-empfaenger.txt`, danach die Server-Schritte N-3b (age 1.4.0 nach `/usr/local/bin` mit
+  Prüfsumme, Empfängerdatei, Lauf von Hand, Probe-Wiederherstellung mit A nur im tmpfs).
+
+
+## Umsetzung 1.11.79 (N-3b, Teil 3: die Empfänger A und B im Repo)
+
+### Was gebaut ist
+
+- **`scripts/server/sicherung-empfaenger.txt`**: die beiden Zeilen aus den Dateien des Betriebs (nur die öffentlichen Schlüssel gelesen), A vor B, vor jedem
+  seine Kennung („# A -- verschlossen im Büro“, „# B -- außer Haus (beim Betreiber zu Hause)“); der Kopf nennt seit 1.11.79, wie ein neuer Schlüssel
+  hineinkommt. Vorher geprüft: je genau eine Zeile `age1pq1…` mit 1959 Zeichen und LF, verschieden; mit age 1.4.0 lokal für beide verschlüsselt -- zweimal
+  `mlkem768x25519` im Kopf.
+- **Wirkung in `pruefe_einheiten.py`**: `empfaenger_bereit()` ist wahr, die Meldung für backup.sh und die Empfängerdatei nennt den Befehl zum Übernehmen
+  statt „noch nicht“ (Code unverändert, nur der Kopfkommentar).
+- **Server-Schritte N-3b**: `bildgrundlage/server_schritte_n3b_<Commit von 1.11.79>.txt` (nach dem Einspielen im Archiv der Berichte) -- age 1.4.0 von der Release-Seite mit `sha256sum -c` nach `/usr/local/bin`, die Empfängerdatei,
+  backup.sh mit Sicherung und diff, ein Lauf von Hand, die Probe-Wiederherstellung mit A, dazu „B prüfen“ am Rechner nach der Abholung.
+- **Tests**: `tests/test_v865_sicherung_verschluesselt.py` (neu `test_sicherung_mit_den_empfaengern_aus_dem_repo`, angepasst siehe unten).
+
+### Abweichungen vom Auftrag
+
+1. Vor jedem Schlüssel steht seine Kennung als Kommentar (`# A …`, `# B …`) -- nicht verlangt; ein Test hält die Reihenfolge fest, und die Server-Schritte
+   zeigen damit, in welcher Zeile A steht (`age-keygen -y` aus dem Schlüssel A).
+2. In den Server-Schritten über „nur im tmpfs“ hinaus: der Schlüssel A wird verdeckt eingegeben (`read -s`, erscheint nicht im Terminal) und am Ende mit
+   `shred` gelöscht; auch die zurückgespielten Dateien aus erp-data liegen nur in `/dev/shm` (kein Klartext auf der Platte); ist Swap aktiv, erst Rückfrage
+   vor Schritt 6 (der Kernel kann Seiten des tmpfs auslagern).
+3. Zurückgespielt wird in eine eigene Wegwerf-Datenbank `dk_probe_n3b`, nicht in `spielwiese` (die Probe der Migrationen von update.sh bleibt unberührt);
+   verglichen werden je Tabelle die Zahl der Zeilen und die Revision von alembic mit dachkonzepte (lesend), dazu erp-data über Prüfsummen und die Ablage
+   gegen ihre Prüfsummen in der Datenbank -- ausgegeben werden nur Zahlen.
+
+### Festlegungen 1.11.79 (Bitte bestätigen)
+
+1. In `scripts/server/sicherung-empfaenger.txt` stehen genau die beiden öffentlichen Schlüssel des Betriebs vom 07.12.2026, A vor B, vor jedem seine Kennung
+   als Kommentar „# A …“ bzw. „# B …“; LF, jeder `age1pq1…` mit 1959 Zeichen.
+2. Ein neuer Schlüssel heißt: seine Zeile im Repo ersetzen, dann am Server mit dem Befehl aus `pruefe_einheiten.py` installieren; ältere Sicherungen öffnet
+   weiter nur der alte Schlüssel -- so im Kopf der Datei.
+3. Die Meldung „noch nicht“ für backup.sh und die Empfängerdatei bleibt als Schutz, falls die Datei im Repo wieder ohne zwei Empfänger ist.
+4. Probe-Wiederherstellung am Server: Schlüssel A nur in `/dev/shm` (Ordner 700, verdeckt eingegeben, danach `shred`), Daten nur in `/dev/shm` und in der
+   Wegwerf-Datenbank `dk_probe_n3b` (nie dachkonzepte, nie spielwiese), .env nur mit `cmp` verglichen, sonst nur Zahlen und Prüfsummen; B nur am Rechner.
+
+### Tests und Prüfung 1.11.79
+
+- Neu `test_sicherung_mit_den_empfaengern_aus_dem_repo`: backup.sh mit genau der Empfängerdatei aus dem Repo und dem echten age 1.4.0 -- rc 0, die drei
+  Dateien, kein Klartext, im Kopf jeder Datei zweimal `mlkem768x25519`. Entschlüsseln kann der Test nicht (die privaten Schlüssel gibt es nur auf den Sticks).
+- Angepasste Erwartungen (alt -> neu):
+  - v865 `test_empfaengerdatei_im_repo`: alt „keine Zeile oder zwei `age1pq1…`“, neu genau zwei mit je 1959 Zeichen, davor „# A “ bzw. „# B “,
+    `empfaenger_bereit()` wahr, age verschlüsselt für die Datei.
+  - v865 `test_noch_ohne_empfaenger_kein_befehl`: alt der Fall „wie im Repo“ nicht bereit (Meldung „noch nicht“), neu bereit (der Befehl); dazu der Fall „nur
+    Kommentare“ (so bis 1.11.78 im Repo) mit „noch nicht“.
+  - v865 `test_ohne_zwei_gueltige_empfaenger_entsteht_nichts`: der Fall „Datei aus dem Repo (noch ohne Schlüssel)“ heißt „nur Kommentare (wie im Repo bis
+    1.11.78)“ und nimmt nur die Kommentarzeilen der Datei (die Datei selbst ist jetzt gültig).
+  - v819 `test_datei_weicht_ab_mit_befehl[backup.sh]` und `[sicherung-empfaenger.txt]`: Test unverändert, er folgt der Datei -- alt „Übernehmen: noch nicht …“,
+    neu der Befehl (`cp …` bzw. `sudo install -D -m 644 …`).
+
+### Gegenproben 1.11.79
+
+Je Aussage `gegenproben_11179.py` (außerhalb des Repos): die Stelle geändert, die genannten Tests laufen lassen (erwartet FAILED, kein ERROR), die Datei danach
+byte-gleich zurück (SHA-256 geprüft). Geändert wurden nur `scripts/server/sicherung-empfaenger.txt` und `scripts/pruefe_einheiten.py`, nichts unter `app/`.
+
+5 Gegenproben, alle rot aus dem geprüften Grund.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1a | 1 | nur noch ein Empfänger (die Zeile von B fehlt) | v865 `test_empfaengerdatei_im_repo`, `test_sicherung_mit_den_empfaengern_aus_dem_repo`, `test_noch_ohne_empfaenger_kein_befehl[None-True]` |
+| 1b | 1 | Schlüssel A um ein Zeichen anders (Prüfsumme der Kodierung falsch, Form unverändert) | v865 `test_empfaengerdatei_im_repo`, `test_sicherung_mit_den_empfaengern_aus_dem_repo` (age lehnt ab) |
+| 1c | 1 | die Datei mit CRLF | v865 dieselben drei wie 1a |
+| 1d | 1 | Kennungen vertauscht (`# B` vor dem ersten Schlüssel) | v865 `test_empfaengerdatei_im_repo` |
+| 3 | 3 | „noch nicht“ ohne zwei Empfänger entfällt (`if False:`) | v865 `test_noch_ohne_empfaenger_kein_befehl` (7 Fälle ohne zwei gültige Empfänger) |
+| – | 2 | – | keine Gegenprobe: Arbeitsweise (wie ein neuer Schlüssel ins Repo kommt), steht im Kopf der Datei |
+| – | 4 | – | keine Gegenprobe: Server-Schritte, geprüft am Server (A passt, env gleich, Zählungen, Ablage) |
