@@ -269,4 +269,4 @@ def test_main_meldet_befund_mit_rueckgabe_1(tmp_path):
     assert zeilen[-1] == "Ordner: mindestens ein Befund an erp-data oder backups -- nichts geändert."
     zeilen.clear()
     assert pe.main(["--ziel", str(system), "--wurzel", str(wurzel)], ausgabe=zeilen.append, modus=_rechte(), darf=lambda p: True, **soll) == 0
-    assert zeilen[-1] == "Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750."
+    assert zeilen[-1] == "Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750, Standard-ACL ohne andere."

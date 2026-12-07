@@ -57,7 +57,8 @@ def _installiert(tmp_path: Path, *, ohne=(), anders=()) -> Path:
 
 DATEIEN = ["backup.sh", "dk_nas_abholung.py", "dk_sicherung_pruefen.py", "sshd-nasbackup.conf", "fail2ban-dachkonzepte.local", "fail2ban.local",
            "erp.service.d/umask.conf", "sicherung-empfaenger.txt"]
-ORDNER_GUT = "Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750."
+# seit 1.11.78 mit der Standard-ACL von backups
+ORDNER_GUT = "Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750, Standard-ACL ohne andere."
 AGE_GUT = "age: /usr/local/bin/age mit der Prüfsumme aus dem Repo (1.4.0)."                       # seit 1.11.77
 ALLES_GLEICH = ["Einheiten wie im Repo: " + ", ".join(EINHEITEN) + ".",
                 "Dateien wie im Repo: " + ", ".join(DATEIEN) + "; keine authorized_keys bei nasbackup.", AGE_GUT, ORDNER_GUT]

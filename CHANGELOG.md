@@ -4,6 +4,16 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.78 – NAS-Sicherung: update.sh prüft auch die Standard-ACL des Ordners der Sicherungen (N-3a, Nachtrag)
+
+Beim Einspielen von N-3a am 07.12.2026 fand der Betrieb an `/home/tobias/backups` eine Standard-ACL mit `default:other::r-x`: jede dort neu angelegte
+Datei bekommt ihre Rechte aus dieser Standard-ACL statt aus der umask, also auch Lesen für andere -- geschützt blieb sie nur durch die 0750 des Ordners
+selbst. Der Betrieb hat die Standard-ACL über die Server-Schritte hinaus berichtigt (`setfacl -d -m g::r-x,o::---,m::r-x`). Damit das so bleibt, liest
+`pruefe_einheiten.py` (in update.sh) jetzt auch die Standard-ACL von backups -- über das erweiterte Attribut `system.posix_acl_default` mit der
+Standardbibliothek, ohne `getfacl` -- und meldet Rechte für andere darin mit dem Befehl `setfacl -d -m o::--- /home/tobias/backups`, ein unbekanntes
+Format oder einen Lesefehler mit `getfacl -d` zum Ansehen, jeweils mit Rückgabe 1. Keine Standard-ACL ist kein Befund. Die Zusammenfassung der Ordner
+nennt die Standard-ACL mit.
+
 ## 1.11.77 – NAS-Sicherung: age 1.4.0 am Server mit Prüfsumme, nur Post-Quanten-Schlüssel (N-3b)
 
 Antwort des Betriebs vom 07.12.2026 auf die Frage N3b-1 (Variante 2): am Server kommt age 1.4.0 von der Release-Seite nach `/usr/local/bin`, die Schlüssel

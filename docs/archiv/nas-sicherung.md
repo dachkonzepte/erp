@@ -1007,3 +1007,93 @@ byte-gleich zurück (SHA-256 geprüft). Geändert wurden nur Dateien unter `scri
 | 5b | 5 | `age.sha256`: Prüfsumme der Datei von der Release-Seite um eine Ziffer anders | v866 `test_pruefsummen_datei` |
 | 6 | 6 | `.gitattributes` ohne die Regel für `age.sha256` | v866 `test_lf_ueber_gitattributes` |
 | – | 8 | – | keine Gegenprobe: Arbeitsweise (wie eine neue Fassung ins Repo kommt); die Prüfung selbst belegen 5a und 5b |
+
+
+## Einspielen von N-3a (Betreiberangabe 07.12.2026)
+
+N-3a (Stand 4c6f15f5 = 1.11.75; 1.11.76 noch nicht) am 07.12.2026 eingespielt mit `bildgrundlage/server_schritte_n3a_4c6f15f5.txt` (seitdem im Archiv der
+Berichte):
+
+- Schritt 0 wie erwartet: 482 Einträge in erp-data mit Rechten für andere, 0 Ordner ohne Schreibrecht, ACL von backups mit `nasbackup` r-x, UMask 0022 bei
+  den drei Einheiten, kein `erp.service.d`, `~/rechte-home.vor-n1b` mit 266 Zeilen.
+- update.sh mit genau den angekündigten Meldungen; Hash und die vier Prüfsummen gleich.
+- Einheiten und Ergänzung installiert: UMask 0027 bei allen drei, `/health` in Ordnung (1.11.75).
+- `chmod -R o-rwx` auf erp-data: rc=0, danach 0 Einträge mit Rechten für andere; die Ablage bleibt schreibgeschützt.
+- backups auf 750: `nasbackup` r-x, Maske r-x, andere ---; 125 von 125 Dateien für `nasbackup` lesbar; Abholung von Hand rc=0.
+- Probe: eine neue Datei 640, ein neuer Ordner 750; `pruefe_einheiten.py` ohne „!!!“, rc=0.
+- Aufgeräumt: `~/rechte-home.vor-n1b` und die drei Sicherungskopien von diesem Tag.
+
+**Abweichung des Betriebs von den Server-Schritten:** zusätzlich die Standard-ACL von backups gesetzt (`setfacl -d -m g::r-x,o::---,m::r-x`) -- vorher
+stand dort `default:other::r-x`. Eine Standard-ACL gilt für jede im Ordner neu angelegte Datei statt der umask: neue Sicherungen wären für andere lesbar
+gewesen, geschützt nur durch die 0750 des Ordners selbst. Die Server-Schritte N-3a hatten die Standard-ACL nicht betrachtet (Schritt 0 zeigte sie mit
+`getfacl -p`, die Schritte danach setzten nur den Modus). Auftrag dazu: in `pruefe_einheiten.py` mit prüfen und hier vermerken -- umgesetzt in 1.11.78.
+
+
+## Umsetzung 1.11.78 (N-3a, Nachtrag: Standard-ACL von backups)
+
+### Was gebaut ist
+
+- **`scripts/pruefe_einheiten.py`**: `ordner_pruefen()` liest nach dem Modus von `/home/tobias/backups` dessen Standard-ACL -- das erweiterte Attribut
+  `system.posix_acl_default` über `os.getxattr` (Standardbibliothek, ohne `getfacl`, folgt keiner Verknüpfung). `andere_in_standard_acl()` liest daraus die
+  Rechte für andere: Format des Kernels, Kopf 4 Bytes (Fassung 2, little-endian), je Eintrag 8 Bytes (Art, Rechte, ID), genau ein Eintrag der Art 0x20.
+  Meldungen (je eine Zeile, Rückgabe 1):
+  - Rechte für andere: „!!! /home/tobias/backups: die Standard-ACL gibt anderen r-x -- jede dort neu angelegte Datei bekäme diese Rechte; beheben:
+    setfacl -d -m o::--- /home/tobias/backups“;
+  - anderes Format: „!!! /home/tobias/backups: Standard-ACL in unbekanntem Format -- prüfen mit: getfacl -d /home/tobias/backups“;
+  - Lesefehler: „!!! /home/tobias/backups: Standard-ACL nicht lesbar (<Art des Fehlers>) -- prüfen mit: getfacl -d /home/tobias/backups“.
+  Keine Standard-ACL (`ENODATA`) oder kein ACL im Dateisystem (`ENOTSUP`, `EOPNOTSUPP`) ist kein Befund; fehlt backups, wird nichts gelesen (Meldung wie
+  bisher „fehlt“). Die Zusammenfassung heißt jetzt „Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750, Standard-ACL ohne
+  andere.“
+- **Tests**: neu `tests/test_v867_standard_acl.py` (22 Tests); angepasst `tests/test_v819_einheiten_vergleichen.py`, `tests/test_v864_rechte_erp_data.py`
+  (die Zusammenfassung).
+
+### Abweichungen vom Auftrag
+
+1. Geprüft wird nur der Eintrag für andere in der Standard-ACL, nicht Gruppe, Maske und der Eintrag für `nasbackup` -- verlangt war „keine Rechte für andere
+   auch in der Standard-ACL“. Ob `nasbackup` neue Sicherungen lesen kann, zeigt die Abholung selbst (Status der Abholung, Hinweis auf „Start“).
+2. Nur backups, nicht die Standard-ACL der Ordner in erp-data -- nicht verlangt; dort setzt kein Schritt eine ACL. Auf Wunsch eine weitere Prüfung.
+3. Wie die übrigen Befunde an den Ordnern erscheint auch dieser in update.sh unter „Einheiten weichen vom Repo ab“ (Punkt der Arbeitsliste, eigener Text).
+
+### Festlegungen 1.11.78 (Bitte bestätigen)
+
+1. `pruefe_einheiten.py` liest die Standard-ACL von `/home/tobias/backups` (nur dieses Ordners, ohne Verknüpfungen zu folgen); Rechte für andere darin --
+   jede Kombination außer `---` -- sind ein Befund mit dem Befehl `setfacl -d -m o::--- /home/tobias/backups`, Rückgabe 1, nichts geändert.
+2. Keine Standard-ACL (oder kein ACL im Dateisystem) ist kein Befund.
+3. Ein Inhalt, der nicht dem Format des Kernels entspricht (Fassung 2, Einträge zu 8 Bytes, genau ein Eintrag für andere), und ein Lesefehler sind je ein
+   Befund mit `getfacl -d /home/tobias/backups` zum Ansehen.
+4. Die Zusammenfassung der Ordner nennt die Standard-ACL: „…; backups 0750, Standard-ACL ohne andere.“
+5. Gelesen wird über `os.getxattr` (Standardbibliothek), kein Aufruf von `getfacl` -- wie die übrigen Prüfungen des Skripts ohne fremde Programme.
+
+### Tests und Prüfung 1.11.78
+
+- Neu `tests/test_v867_standard_acl.py` (22 Tests): das Format (11 Fälle: wie am Server vor und nach der Abweichung des Betriebs, ohne Maske, abgeschnitten,
+  andere Fassung, ohne und mit zwei Einträgen für andere, leer, kürzer als der Kopf); das Lesen (keine Standard-ACL und kein ACL im Dateisystem -> keine,
+  folgt keiner Verknüpfung, jeder andere Fehler geht weiter); `ordner_pruefen()` in 7 Fällen (liest nur backups, genau einmal, schreibt nichts); ohne backups
+  nichts gelesen; `main()` mit Befund (Rückgabe 1) und mit passender Standard-ACL (Zusammenfassung). Echte ACL gibt es unter Windows nicht -- gelesen wird an
+  einer Attrappe von `os.getxattr`, die Bytes im Format des Kernels liefert (aus den Ausgaben von `getfacl -d` am Server nachgebaut, ID von `nasbackup`
+  erfunden).
+- Angepasste Erwartungen (alt -> neu):
+  - v819 `ORDNER_GUT` (die letzte Zeile jedes Vergleichs der vollen Ausgabe): alt „Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups
+    0750.“, neu „… backups 0750, Standard-ACL ohne andere.“
+  - v864 `test_main_meldet_befund_mit_rueckgabe_1`: dieselbe Zeile alt -> neu wie bei v819.
+  - Nur der Aufbau: unter Windows liest das Skript keine Standard-ACL (`os.getxattr` fehlt), die übrigen Tests von v819 und v864 laufen unverändert.
+
+### Gegenproben 1.11.78
+
+Je Aussage `gegenproben_11178.py` (außerhalb des Repos): die Stelle in `scripts/pruefe_einheiten.py` geändert, die genannten Tests laufen lassen (erwartet
+FAILED, kein ERROR), die Datei danach byte-gleich zurück (SHA-256 geprüft). Nichts unter `app/`.
+
+9 Gegenproben, alle rot aus dem geprüften Grund.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | 1 | Rechte für andere in der Standard-ACL nicht gemeldet | v867 `test_ordner_pruefen` (3 Fälle), `test_main_mit_befund_und_zusammenfassung` |
+| 6 | 1 | `os.getxattr` folgt Verknüpfungen | v867 `test_lesen_ohne_standard_acl_oder_ohne_acl_im_dateisystem` |
+| 5 | 2 | keine Standard-ACL (`ENODATA`) als Fehler | v867 `test_lesen_ohne_standard_acl_oder_ohne_acl_im_dateisystem` |
+| 2a | 3 | Eintrag der Maske statt für andere gelesen | v867 `test_format` (4), `test_ordner_pruefen` (3), `test_main_mit_befund_und_zusammenfassung` |
+| 2b | 3 | Fassung des Formats nicht geprüft | v867 `test_format[andere Fassung]` |
+| 2c | 3 | zwei Einträge für andere zugelassen (der erste zählt) | v867 `test_format[zwei Einträge]` |
+| 3 | 3 | unbekanntes Format nicht gemeldet | v867 `test_ordner_pruefen[kaputt]` |
+| 4 | 3 | Lesefehler nicht abgefangen | v867 `test_ordner_pruefen[PermissionError]` |
+| 7 | 4 | Zusammenfassung ohne die Standard-ACL | v867, v819 (10), v864 (1) -- 12 Tests |
+| – | 5 | – | keine Gegenprobe: Bauart (womit gelesen wird), keine Aussage über das Ergebnis |

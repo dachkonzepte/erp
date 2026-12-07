@@ -12,7 +12,10 @@ nicht mehr geben soll.
 Seit 1.11.75 (N-3a, Vorgabe des Betriebs vom 04.12.2026) dazu die Rechte der beiden Ordner (ordner_pruefen()): jeder Ordner in erp-data, in den der
 aufrufende Benutzer (update.sh: tobias) nicht schreiben oder nicht hinein kann -- Schreibprobe über access(2), es wird nichts geschrieben (Anlass:
 project_files ohne u+w seit dem Umzug, 500 beim Hochladen am 03.12.2026); jeder Eintrag in erp-data mit Rechten für andere; backups nicht genau 0750 (die
-Gruppenbits sind dort die Maske der ACL von nasbackup). Nur unter Linux; als root ohne Aussage (root darf überall schreiben).
+Gruppenbits sind dort die Maske der ACL von nasbackup). Nur unter Linux; als root ohne Aussage (root darf überall schreiben). Seit 1.11.78 (Einspielen von
+N-3a, Betreiberangabe 07.12.2026) dazu die Standard-ACL von backups: ein Eintrag für andere darin hieße Rechte für andere an jeder dort neu angelegten Datei
+(sie gilt statt der umask). Gelesen über das erweiterte Attribut system.posix_acl_default (Standardbibliothek, ohne getfacl); keine Standard-ACL ist kein
+Befund.
 
 Seit 1.11.76 (N-3b) dazu die Empfängerdatei der Verschlüsselung (sicherung-empfaenger.txt -> /etc/dk-sicherung/empfaenger.txt). Solange im Repo keine zwei
 Empfänger stehen (empfaenger_bereit()), nennt die Meldung für backup.sh und die Empfängerdatei statt des Befehls „noch nicht“ -- backup.sh ab 1.11.76 bräche
@@ -31,6 +34,7 @@ weicht ab, oder ein Befund an den Ordnern. Nur Standardbibliothek, keine Datenba
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import os
 import re
@@ -71,6 +75,10 @@ NIE_DA = ("/home/nasbackup/.ssh/authorized_keys", "/home/nasbackup/.ssh/authoriz
 DATENORDNER = "/home/tobias/erp-data"
 SICHERUNGEN = "/home/tobias/backups"
 SICHERUNGEN_MODUS = 0o750
+# Seit 1.11.78: die Standard-ACL im Format des Kernels -- Kopf 4 Bytes (Fassung 2, little-endian), je Eintrag 8 Bytes (Art u16, Rechte u16, ID u32).
+STANDARD_ACL = "system.posix_acl_default"
+_ACL_FASSUNG = 2
+_ACL_ANDERE = 0x20
 HOECHSTENS = 20  # so viele Ordner nennt die Meldung, dann „… und N weitere“
 # Seit 1.11.77 (N3b-1): age 1.4.0 von der Release-Seite; die Prüfsummen im Repo (Format von sha256sum, ohne Kommentar -- sha256sum -c am Server).
 AGE = "/usr/local/bin/age"
@@ -142,6 +150,26 @@ def age_pruefen(wurzel: Path = Path("/"), ordner: Path = EINHEITEN, *, soll: tup
 
 def _modus(pfad: Path) -> int:
     return pfad.lstat().st_mode
+
+
+def andere_in_standard_acl(roh: bytes) -> int | None:
+    """Seit 1.11.78: die Rechte für andere (0–7) aus dem Inhalt von system.posix_acl_default; None, wenn er nicht dem Format entspricht."""
+    if len(roh) < 4 or (len(roh) - 4) % 8 or int.from_bytes(roh[:4], "little") != _ACL_FASSUNG:
+        return None
+    andere = [int.from_bytes(roh[i + 2:i + 4], "little") for i in range(4, len(roh), 8) if int.from_bytes(roh[i:i + 2], "little") == _ACL_ANDERE]
+    return andere[0] & 0o7 if len(andere) == 1 else None
+
+
+def _standard_acl(pfad: Path) -> bytes | None:
+    """Der Inhalt von system.posix_acl_default; None, wenn der Ordner keine Standard-ACL hat (oder das Dateisystem keine ACL kennt)."""
+    if not hasattr(os, "getxattr"):
+        return None
+    try:
+        return os.getxattr(pfad, STANDARD_ACL, follow_symlinks=False)
+    except OSError as fehler:
+        if fehler.errno in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP):
+            return None
+        raise
 
 
 def _darf(pfad: Path) -> bool:
@@ -220,12 +248,14 @@ def dateien_vergleichen(wurzel: Path = Path("/"), ordner: Path = EINHEITEN) -> l
     return zeilen
 
 
-def ordner_pruefen(wurzel: Path = Path("/"), *, modus=None, darf=None, gehen=os.walk) -> list[str] | None:
-    """Seit 1.11.75: die Zeilen der Meldung zu erp-data und backups; leer, wenn alles stimmt; None, wenn nicht geprüft (kein Linux). Ändert nichts."""
+def ordner_pruefen(wurzel: Path = Path("/"), *, modus=None, darf=None, gehen=os.walk, standard_acl=None) -> list[str] | None:
+    """Seit 1.11.75: die Zeilen der Meldung zu erp-data und backups; leer, wenn alles stimmt; None, wenn nicht geprüft (kein Linux). Ändert nichts.
+    modus, darf, gehen, standard_acl nur für Tests (sonst lstat, access, os.walk, system.posix_acl_default)."""
     if modus is None and darf is None and os.name != "posix":
         return None
     modus, schreibprobe = modus or _modus, darf is not None or not _als_root()
     darf = darf or _darf
+    standard_acl = standard_acl or _standard_acl
     zeilen: list[str] = []
     daten = _auf_dem_server(wurzel, DATENORDNER)
     if not daten.is_dir():
@@ -266,10 +296,22 @@ def ordner_pruefen(wurzel: Path = Path("/"), *, modus=None, darf=None, gehen=os.
         if stat.S_IMODE(m) != SICHERUNGEN_MODUS:
             zeilen.append(f"!!! {SICHERUNGEN} hat {stat.S_IMODE(m):04o} statt {SICHERUNGEN_MODUS:04o} -- beheben: chmod 750 {SICHERUNGEN}   "
                           "(die ACL für nasbackup bleibt wirksam, ihre Maske wird r-x; danach die Abholung prüfen)")
+        try:
+            roh = standard_acl(sicherungen)
+        except OSError as fehler:
+            zeilen.append(f"!!! {SICHERUNGEN}: Standard-ACL nicht lesbar ({type(fehler).__name__}) -- prüfen mit: getfacl -d {SICHERUNGEN}")
+        else:
+            andere = None if roh is None else andere_in_standard_acl(roh)
+            if roh is not None and andere is None:
+                zeilen.append(f"!!! {SICHERUNGEN}: Standard-ACL in unbekanntem Format -- prüfen mit: getfacl -d {SICHERUNGEN}")
+            elif andere:
+                rechte = "".join(z if andere & b else "-" for z, b in (("r", 4), ("w", 2), ("x", 1)))
+                zeilen.append(f"!!! {SICHERUNGEN}: die Standard-ACL gibt anderen {rechte} -- jede dort neu angelegte Datei bekäme diese Rechte; "
+                              f"beheben: setfacl -d -m o::--- {SICHERUNGEN}")
     return zeilen
 
 
-def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk, age_erwartet=None) -> int:
+def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk, standard_acl=None, age_erwartet=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--ziel", default=str(ZIEL), help="Ordner der installierten Einheiten (nur für Tests)")
     parser.add_argument("--wurzel", default="/", help="Wurzel für die übrigen Dateien (nur für Tests)")
@@ -279,7 +321,7 @@ def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk, age_
     datei_zeilen = dateien_vergleichen(Path(args.wurzel))
     soll = age_erwartet or age_soll()   # age_erwartet nur für Tests
     age_zeilen = age_pruefen(Path(args.wurzel), soll=soll)
-    ordner_zeilen = ordner_pruefen(Path(args.wurzel), modus=modus, darf=darf, gehen=gehen)
+    ordner_zeilen = ordner_pruefen(Path(args.wurzel), modus=modus, darf=darf, gehen=gehen, standard_acl=standard_acl)
     for zeile in zeilen + datei_zeilen + age_zeilen + (ordner_zeilen or []):
         ausgabe(zeile)
     if zeilen:
@@ -299,7 +341,7 @@ def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk, age_
     elif ordner_zeilen:
         ausgabe("Ordner: mindestens ein Befund an erp-data oder backups -- nichts geändert.")
     else:
-        ausgabe(f"Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups {SICHERUNGEN_MODUS:04o}.")
+        ausgabe(f"Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups {SICHERUNGEN_MODUS:04o}, Standard-ACL ohne andere.")
     return 1 if zeilen or datei_zeilen or age_zeilen or ordner_zeilen else 0
 
 
