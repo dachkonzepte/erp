@@ -70,6 +70,7 @@ a.link{color:var(--ds-link);font-weight:650;text-decoration:none}
 <div class="portal-stau hidden" id="portalPflicht" role="status"><span class="portal-stau-text" id="portalPflichtText"></span><a href="/settings#general">Unternehmensdaten öffnen</a></div>
 <div class="portal-stau hidden" id="portalStau" role="status"><span class="portal-stau-text" id="portalStauText"></span><a href="/versandprotokoll?typ=portal_code">Versandprotokoll öffnen</a><button type="button" class="secondary" id="portalStauErledigt" data-klick="portal-stau-erledigt" hidden>Erledigt</button><span class="portal-stau-meldung" id="portalStauMeldung"></span></div>
 <div class="portal-stau hidden" id="sicherungHinweis" role="status"><div class="portal-stau-text"><strong>NAS-Sicherung</strong><ul class="sicherung-liste" id="sicherungListe"></ul></div></div>
+<div class="portal-stau hidden" id="nasMeldungen" role="status"><div class="portal-stau-text"><strong>Meldungen des NAS ansehen</strong><div id="nasMeldungenText"></div></div><button type="button" class="secondary" data-klick="nas-meldungen-erledigt">Erledigt</button><span class="portal-stau-meldung" id="nasMeldungenMeldung"></span></div>
 <div class="widgets" id="widgets"></div>
 <div class="widget-card" style="margin-top:14px">
   <button class="secondary" onclick="toggleAddWidgetPanel()">+ Widget hinzufügen</button>
@@ -423,16 +424,30 @@ async function portalStauErledigen(){
 aktion('portal-stau-erledigt',portalStauErledigen);
 
 /* Seit 1.11.62 (NAS-Sicherung N-2): Warnungen der Sicherung -- nur für den Admin (die Schnittstelle antwortet nur ihm), Texte fertig vom Server,
-   je Grund eine Zeile über textContent. */
+   je Grund eine Zeile über textContent. Seit 1.11.81 (N-3c, NAS-7) in derselben Antwort der Hinweis „Meldungen des NAS ansehen“: ab Montag, bis ein Admin
+   „Erledigt“ klickt -- gesendet wird die Woche, die der Hinweis zeigt (eine andere als die laufende 409, dann zeigt er die neue). */
+let nasWoche=null;
 function sicherungZeigen(d){
   const gruende=(d&&d.gruende)||[];
   document.getElementById('sicherungListe').replaceChildren(...gruende.map(g=>{const li=document.createElement('li');li.textContent=g.text;return li}));
   document.getElementById('sicherungHinweis').classList.toggle('hidden',!gruende.length);
+  nasWoche=(d&&d.nas_woche)||null;
+  document.getElementById('nasMeldungenText').textContent=(d&&d.nas_text)||'';
+  document.getElementById('nasMeldungen').classList.toggle('hidden',!nasWoche);
 }
 async function sicherungHinweis(){
   if(authStatus.user.role!=='admin')return;
-  await lesen('sicherung',()=>api('/api/betrieb/sicherung').catch(()=>({eingerichtet:false,gruende:[]})),sicherungZeigen);
+  await lesen('sicherung',()=>api('/api/betrieb/sicherung').catch(()=>({eingerichtet:false,gruende:[],nas_woche:null,nas_text:null})),sicherungZeigen);
 }
+async function nasMeldungenErledigen(){
+  const meldung=document.getElementById('nasMeldungenMeldung');
+  meldung.textContent='';
+  const body=JSON.stringify({woche:nasWoche});
+  try{
+    await abschliessen('sicherung',()=>api('/api/betrieb/nas-meldungen/erledigt',{method:'POST',headers:{'Content-Type':'application/json'},body}),{anwenden:sicherungZeigen});
+  }catch(e){meldung.textContent=e.message;await sicherungHinweis()}
+}
+aktion('nas-meldungen-erledigt',nasMeldungenErledigen);
 
 async function init(){
   // Seit 1.8.97 über lesen() (_speichern.html): Anmeldestatus (eigener Bereich), Layout der Widgets samt Mitarbeitern im Bereich

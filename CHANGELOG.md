@@ -4,6 +4,17 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.81 – NAS-Sicherung: montags „Meldungen des NAS ansehen“ auf „Start“ (N-3c)
+
+Entscheidung des Betriebs vom 04.12.2026 zu NAS-7: keine App von UGREEN -- was nur das NAS sieht (Laufwerke, Speicher, die Aufgabe „Imagesicherung“, die
+Schnappschüsse), meldet UGOS nur in UGOS selbst. Deshalb zeigt „Start“ den Admins ab Montag (Europe/Berlin) den Hinweis „Meldungen des NAS ansehen“ mit
+einem festen Text, was in UGOS nachzusehen ist, und „Erledigt“. Der Hinweis bleibt die ganze Woche stehen, bis ein Admin „Erledigt“ klickt -- einmal für
+alle Admins, am nächsten Montag kommt er wieder. Er steht nur, wo die Überwachung der Sicherung eingerichtet ist (im Betrieb immer), und kommt in derselben
+Antwort wie die Warnungen der Sicherung (`GET /api/betrieb/sicherung`, nur Admin). „Erledigt“ (`POST /api/betrieb/nas-meldungen/erledigt`, abschließend)
+schickt die Woche, die der Hinweis zeigt; war die Seite noch von letzter Woche, antwortet der Server mit 409 und der Hinweis zeigt die neue Woche. Gespeichert
+werden nur Woche und Zeitpunkt (neue Tabelle `nas_meldungen_erledigt`, eine Zeile je Woche, Migration `c4a8e2f6b9d1`), wer erledigt hat, steht in der
+Änderungshistorie (`app/nas_meldungen.py`). Dazu die Schritte am NAS als „nur Klicks“ und die Stichpunkte für die Datenschutzerklärung (beim Bericht).
+
 ## 1.11.80 – NAS-Sicherung: die Frist der Sicherungen in backup.sh (N-3c)
 
 Entscheidungen des Betriebs vom 04.12.2026 zu NAS-4 und NAS-5 („F2 mit Imagesicherung“): der Server hält die Frist, das NAS spiegelt den Ordner der

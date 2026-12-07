@@ -6937,6 +6937,17 @@ class PortalSchaufenster(Base):
     stand_am: Mapped[datetime] = mapped_column(DateTime)
 
 
+class NasMeldungenErledigt(Base):
+    """Seit 1.11.81 (NAS-Sicherung N-3c, NAS-7): „Meldungen des NAS ansehen“ für eine Woche erledigt -- je Woche (ihr Montag) höchstens eine Zeile, für
+    alle Admins (app/nas_meldungen.py). Nur Woche und Zeitpunkt; wer, steht in der Änderungshistorie."""
+
+    __tablename__ = "nas_meldungen_erledigt"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    woche: Mapped[date] = mapped_column(Date, unique=True)
+    erledigt_am: Mapped[datetime] = mapped_column(DateTime)  # naives UTC (utc_jetzt())
+
+
 # Seit 1.10.23 (Antwort F10): ein Vorgang im Archiv ist nur lesbar -- der Archivschutz hängt sich an jeden Flush (vor das Änderungsprotokoll). Hier
 # eingebunden, damit jede Sitzung ihn hat, sobald die Modelle geladen sind (App, Tests, Skripte).
 from . import archivschutz  # noqa: E402,F401

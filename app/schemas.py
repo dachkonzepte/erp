@@ -1228,9 +1228,18 @@ class SicherungGrundOut(BaseModel):
 
 
 class SicherungOut(BaseModel):
-    """Seit 1.11.62: Warnungen der NAS-Sicherung für den Hinweis auf „Start“ (nur Admin) -- ob die Überwachung eingerichtet ist und die Gründe."""
+    """Seit 1.11.62: Warnungen der NAS-Sicherung für den Hinweis auf „Start“ (nur Admin) -- ob die Überwachung eingerichtet ist und die Gründe. Seit
+    1.11.81 (NAS-7) dazu der Hinweis „Meldungen des NAS ansehen“: die Woche (ihr Montag), solange sie nicht erledigt ist, und der Text -- sonst beides leer."""
     eingerichtet: bool
     gruende: list[SicherungGrundOut]
+    nas_woche: date | None
+    nas_text: str | None
+
+
+class NasMeldungenErledigtIn(BaseModel):
+    """Seit 1.11.81: „Erledigt“ für die Woche, die der Hinweis zeigte (ihr Montag) -- eine andere als die laufende 409."""
+    model_config = ConfigDict(extra="forbid")
+    woche: date
 
 
 class PortalPostboteOut(BaseModel):

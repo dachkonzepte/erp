@@ -50,7 +50,7 @@ KEIN_ZUGRIFF = frozenset({
     'inspection_template_items', 'inspection_templates', 'invoice_charges', 'invoice_deductions', 'invoice_default_starts', 'invoice_items',
     'invoices', 'kontaktvermerke', 'labor_rate_overhead_settings', 'labor_rate_settings', 'lohn_startwerte', 'lohnart_zuordnungen', 'lohndateien',
     'maintenance_contract_items', 'maintenance_contracts', 'maintenance_settings', 'maintenance_windows', 'material_calculation_overrides',
-    'material_groups', 'materials', 'mobile_settings', 'notice_letters', 'notice_reservations', 'number_sequences', 'operational_asset_documents',
+    'material_groups', 'materials', 'mobile_settings', 'nas_meldungen_erledigt', 'notice_letters', 'notice_reservations', 'number_sequences', 'operational_asset_documents',
     'operational_asset_inspections', 'operational_asset_settings', 'operational_assets', 'operational_resources', 'order_acceptance_files',
     'order_acceptance_roof_areas', 'order_acceptances', 'order_contract_basis_changes', 'order_contract_signatures', 'order_contract_versions',
     'order_contracts', 'order_customer_changes', 'order_item_calculation_snapshots', 'order_item_material_snapshots', 'order_items',

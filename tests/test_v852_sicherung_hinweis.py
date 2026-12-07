@@ -272,7 +272,10 @@ def test_schnittstelle(threaded_db_session, router_test_client, basis, monkeypat
     client = router_test_client(threaded_db_session, betrieb_router)
     antwort = client.get("/api/betrieb/sicherung")
     assert antwort.status_code == 200
-    assert antwort.json() == {"eingerichtet": True, "gruende": [{"art": "mail-adresse", "text": s.gruende_mit_mail(threaded_db_session, JETZT, basis)[1][0].text}]}
+    # seit 1.11.81 dazu der Hinweis „Meldungen des NAS ansehen“ (Mittwoch, 02.12.2026: die Woche ab Montag, 30.11.; test_v869)
+    from app.nas_meldungen import TEXT
+    assert antwort.json() == {"eingerichtet": True, "gruende": [{"art": "mail-adresse", "text": s.gruende_mit_mail(threaded_db_session, JETZT, basis)[1][0].text}],
+                              "nas_woche": "2026-11-30", "nas_text": TEXT}
 
 
 def test_startseite_zeigt_nur_dem_admin_und_nur_als_text():
@@ -323,7 +326,7 @@ def test_schnittstelle_nur_fuer_den_admin():
     """Jede Route des Routers nimmt die Abhängigkeit des Admins -- require_min_role(ROLE_ADMIN), keine andere Rolle."""
     text = (ROOT / "app" / "routers" / "betrieb.py").read_text(encoding="utf-8")
     assert "_admin_dep = Depends(require_min_role(ROLE_ADMIN))" in text
-    assert text.count("@router.") == text.count("_admin: AppUser = _admin_dep") == 1
+    assert text.count("@router.") == text.count("_admin: AppUser = _admin_dep") == 2   # seit 1.11.81 dazu „Erledigt“ des Hinweises zum NAS
 
 
 def test_mailtext_genau(db_session, basis, mailserver):

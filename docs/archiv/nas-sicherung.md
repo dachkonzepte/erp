@@ -1309,3 +1309,100 @@ Je Festlegung backup.sh geändert, der genannte Test FAILED (nicht ERROR), danac
 Zwei blieben beim ersten Lauf grün und wurden nachgezogen: 9 (der nachgestellte Link sah gefolgt weder wie eine Datei noch wie ein Ordner aus -- jetzt mit
 echtem Ziel) und 10 (die künftige Sicherung war zugleich Monatsstand -- jetzt zwei im selben Monat); danach dieselben Gegenproben rot, alle dreizehn noch
 einmal auf dem Endstand der Tests.
+
+
+## Umsetzung 1.11.81 (N-3c, Teil 2: Hinweis „Meldungen des NAS ansehen“, Schritte am NAS, Datenschutzerklärung)
+
+### Was gebaut ist
+
+- `app/nas_meldungen.py`: `faellig()` -- der Montag der laufenden Woche (Europe/Berlin, `berlin_today()`), solange für sie niemand „Erledigt“ geklickt hat,
+  sonst None; ohne Überwachung (`app/sicherung.py::ordner()` None, also in Entwicklung und Test ohne `DK_SICHERUNG_STATUS`) immer None. `stand()` für die
+  Antwort (`nas_woche`, `nas_text`). `erledigen()`: nur die laufende Woche (sonst `WocheVorbei`, 409), schon erledigt nichts; Zeile und Eintrag der
+  Änderungshistorie (Aktion „nachgesehen und erledigt“, Art „NAS-Meldungen“, Kennung = der Montag, Bezeichnung „Woche ab TT.MM.JJJJ“, Konto) in einem
+  SAVEPOINT -- klicken zwei Admins zugleich, scheitert der zweite an UNIQUE(woche) und es bleibt bei einem Eintrag.
+- Tabelle `nas_meldungen_erledigt` (id, woche UNIQUE, erledigt_am naives UTC), Migration `c4a8e2f6b9d1` (neu, leer; downgrade entfernt sie). Keine Spalte für
+  das Konto: wer erledigte, steht nur in der Änderungshistorie (kein Fremdschlüssel auf `app_users`, ein Konto bleibt löschbar wie bisher).
+- `GET /api/betrieb/sicherung` (nur Admin) nennt zusätzlich `nas_woche` und `nas_text`; neu `POST /api/betrieb/nas-meldungen/erledigt` (nur Admin, Eingabe
+  `{woche}`, `extra="forbid"`), Antwort der neue Stand wie das GET.
+- `dashboard.html`: eigener Hinweis `#nasMeldungen` unter dem der Sicherung, Titel „Meldungen des NAS ansehen“, Text vom Server über textContent, „Erledigt“
+  über `abschliessen('sicherung', …)` (in `ABSCHLIESSEND` von test_v399), bei Fehler die Meldung im Hinweis und neu lesen. Gefragt wird nur als Admin (wie
+  die Warnungen).
+- Die Tabelle steht in `KEIN_ZUGRIFF` des Kundenportals (test_v799).
+
+### Schritte am NAS und Datenschutzerklärung (beim Bericht, nach der Bestätigung im Archiv der Berichte)
+
+- `bildgrundlage/ugos_schritte_n3c_<Hash>.txt` -- nur Klicks, vom Betrieb vorher zu prüfen: A Benachrichtigungen, neuer Ordner „erp-sicherung“ (Papierkorb
+  aus), „Snapshot-App“ täglich 07:00, 30 Tage, nur für diesen Ordner; B neue Aufgabe „Imagesicherung“ aus /home/tobias/backups/ (mit der Freigabe der
+  Ordnerauswahl am Server), täglich 05:30; C der beobachtete Lauf (Journal des Wächters, Zahl der Dateien), danach die alte Aufgabe löschen, Daten behalten;
+  D (NAS-9, frühestens nach der Abholung am 14.12.2026) der alte Ordner samt Papierkorb.
+- `bildgrundlage/server_schritte_n3c_<Hash>.txt` -- erst nach N-3b, Schritt 8 und 9: update.sh, backup.sh mit Sicherung und diff, ein Lauf von Hand,
+  „Start“, der Klartext am Server (Frage N3c-1), die Freigabe der Ordnerauswahl, der beobachtete Lauf, der nächste Morgen.
+- `bildgrundlage/datenschutz_sicherung_<Datum>.md` -- Stichpunkte für den Webseiten-Chat: was gesichert wird, verschlüsselt mit zwei Schlüsseln offline beim
+  Betrieb, Server bei IONOS und eigenes NAS im Büro, täglich 30 Tage, monatlich 12 Monate, Schnappschüsse 30 Tage, längstens 13 Monate, gelöscht wird auch
+  aus den Sicherungen spätestens nach 13 Monaten; offen: der Umgang mit gelöschten Daten nach einem Zurückspielen.
+
+### Frage N3c-1 (Bitte entscheiden)
+
+Der Klartext am Server (Sicherungen von vor dem 07.12.2026, 16:06 UTC) läuft nach NAS-9 „von selbst nach 15 Tagen“ aus, also bis zum 23.12.2026. Richtet
+der Betrieb die Imagesicherung vorher ein, holt sie ihn in den neuen Ordner, und die Schnappschüsse hielten ihn danach noch 30 Tage. Vorschlag (Server-Schritt
+5): den Klartext am Server vor UGOS B von Hand löschen -- am NAS liegt er unverändert im alten Ordner, bis NAS-9 erfüllt ist. Alternative: UGOS B erst nach
+dem 23.12.2026.
+
+### Abweichungen vom Bauplan und von den Antworten
+
+1. „montags“ (NAS-7) ist als „ab Montag, bis erledigt“ gebaut: wer am Montag nicht auf „Start“ schaut, sieht den Hinweis am Dienstag noch.
+2. NAS-9 sah vor, dass der Klartext am Server von selbst ausläuft; die Server-Schritte schlagen vor, ihn vor der Imagesicherung von Hand zu löschen (Frage
+   N3c-1).
+3. Die UGOS-Schritte nennen den Papierkorb des neuen Ordners „aus“ -- der Bauplan N-3 hatte für F2 einen Papierkorb von 7 Tagen erwogen; mit den
+   Schnappschüssen ist er überflüssig, und er verlängerte die Frist der Datenschutzerklärung.
+
+### Festlegungen 1.11.81 (Bitte bestätigen)
+
+1. Der Hinweis steht ab Montag 00:00 Uhr (Europe/Berlin) die ganze Woche, bis ein Admin „Erledigt“ klickt.
+2. Die Woche beginnt nach Berliner Zeit (Montag 00:30 Uhr in Berlin ist schon die neue Woche, auch wenn es in UTC noch Sonntag ist).
+3. Einmal je Woche für alle Admins: eine Zeile je Woche (UNIQUE), ein Eintrag in der Historie -- auch, wenn zwei zugleich klicken.
+4. „Erledigt“ schickt die Woche, die der Hinweis zeigt; eine andere als die laufende 409 mit „Diese Woche ist vorbei …“, der Hinweis zeigt dann die neue.
+5. Wer und wann: nur in der Änderungshistorie (Aktion „nachgesehen und erledigt“, Art „NAS-Meldungen“, Woche); die Tabelle hält nur Woche und Zeitpunkt.
+6. Nur, wo die Überwachung der Sicherung eingerichtet ist; sonst kein Hinweis und „Erledigt“ 409.
+7. Nur für Admins: Schnittstelle (GET und POST) und Seite.
+8. Der Text kommt fest vom Server und steht als Text auf der Seite (kein Markup, kein Inhalt aus UGOS).
+9. „Erledigt“ ist eine abschließende Aktion (`abschliessen()`), im Bereich der Warnungen der Sicherung.
+10. Migration `c4a8e2f6b9d1`: neue, leere Tabelle; downgrade entfernt sie.
+11. Schritte am NAS: Ordner „erp-sicherung“, Papierkorb aus, Schnappschüsse täglich 07:00, 30 Tage, nur dieser Ordner; Imagesicherung täglich 05:30, die alte
+    Aufgabe gleich nach dem beobachteten Lauf gelöscht (Daten behalten), der alte Ordner erst mit NAS-9.
+12. Datenschutzerklärung: längste Frist 13 Monate (12 Monate am Server + 30 Tage Schnappschüsse), so in den Stichpunkten.
+
+### Gegenproben 1.11.81
+
+Je Festlegung eine Änderung unter `app/` bzw. an der Migration (Marker `GEGENPROBE`), die genannten Tests FAILED (kein ERROR), danach jede Datei
+byte-genau zurück (SHA-256 verglichen).
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | ab Montag die ganze Woche | Hinweis nur am Montag selbst | `test_ab_montag_die_ganze_woche_bis_erledigt` |
+| 2 | Woche nach Berliner Zeit | Woche aus dem Datum in UTC | `test_montag_nach_berliner_zeit` |
+| 3 | eine Zeile je Woche | UNIQUE an `woche` entfernt | `test_zugleich_nur_ein_eintrag`, `test_tabelle_eine_zeile_je_woche` |
+| 4 | nur die laufende Woche | jede Woche angenommen | `test_andere_woche_abgelehnt`, `test_schnittstelle` |
+| 5 | wer und wann in der Historie | kein Eintrag | `test_einmal_fuer_alle_mit_eintrag_in_der_historie`, `test_schnittstelle` |
+| 6 | nur mit Überwachung | Prüfung auf `ordner()` entfernt | `test_ohne_ueberwachung_kein_hinweis`, `test_schnittstelle_ohne_ueberwachung` |
+| 7 | nur Admin | „Erledigt“ ab Büro – Finanzen | `test_schnittstelle_nur_fuer_den_admin[buero_finanzen]` |
+| 8 | Text als Text | `innerHTML` statt `textContent` | `test_startseite` |
+| 9 | abschließend | `speichern()` statt `abschliessen()` | `test_startseite`, `test_v399` (dashboard.html) |
+| 10 | downgrade entfernt die Tabelle | downgrade ohne `drop_table` | `test_migration_sqlite` |
+| 11, 12 | Schritte am NAS, Datenschutzerklärung | keine Gegenprobe möglich: Anleitung und Stichpunkte, kein Code liest sie | – |
+
+### Tests und Prüfung 1.11.81
+
+- Neu `tests/test_v869_nas_meldungen.py`: Woche, ohne Überwachung, die ganze Woche bis erledigt, Montag nach Berliner Zeit (Uhr um Mitternacht), andere
+  Woche abgelehnt, einmal für alle mit Historie, zwei zugleich (UNIQUE), Tabelle, Text, Schnittstelle (GET, POST, 409, 422, zweiter Klick, Konto in der
+  Historie), nur Admin (drei Rollen), ohne Überwachung, die Startseite, die Migration unter SQLite und (opt-in) PostgreSQL.
+- Neu `scripts/klicktest_nas_meldungen.py` (27 Prüfungen): Montag 07.12.2026 (stehende Uhr), Hinweis mit Text, „Erledigt“, neu geladen weg, Historie;
+  Samstag kein Hinweis; nächster Montag wieder da; Seite von letzter Woche -> Meldung, neue Woche, erledigen; 412 px dunkel ohne Überlauf; Büro – Finanzen
+  ohne Hinweis und ohne Anfrage.
+- Angepasste Erwartungen: `tests/test_v852_sicherung_hinweis.py::test_schnittstelle` -- alt: Antwort genau `{eingerichtet, gruende}`; neu: dazu
+  `nas_woche` „2026-11-30“ und `nas_text` (der 02.12.2026 ist ein Mittwoch). `test_schnittstelle_nur_fuer_den_admin` -- alt: eine Route mit der Abhängigkeit
+  des Admins; neu: zwei. `tests/test_v399_abschliessen.py` -- `ABSCHLIESSEND` um `nasMeldungenErledigen` ergänzt; `tests/test_v799_portal_rechte.py` --
+  `KEIN_ZUGRIFF` um `nas_meldungen_erledigt` ergänzt (Aufbau, kein Soll geändert).
+- Fund im ersten Lauf der vollen Suite (vor dem Commit): `tests/test_v732_lohndatei_vermerk_postgresql.py::test_jede_aktion_passt_in_ihre_spalte` rot --
+  die Aktion stand als Konstante `AKTION` im Aufruf von `record_audit_entry()`, der Wächter prüft nur wörtliche Texte gegen die Länge von
+  `audit_logs.action`. Behoben: die Aktion steht wörtlich im Aufruf (24 Zeichen), die Konstante ist entfernt; Gegenprobe 5 danach erneut rot.
