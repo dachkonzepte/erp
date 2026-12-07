@@ -18,13 +18,20 @@ Seit 1.11.76 (N-3b) dazu die Empfängerdatei der Verschlüsselung (sicherung-emp
 Empfänger stehen (empfaenger_bereit()), nennt die Meldung für backup.sh und die Empfängerdatei statt des Befehls „noch nicht“ -- backup.sh ab 1.11.76 bräche
 ohne Empfänger jede Nacht ab.
 
-Rückgabe 0: alles wie im Repo. 1: mindestens eine Abweichung, eine fehlende oder nicht lesbare Datei, eine authorized_keys bei nasbackup oder ein Befund
-an den Ordnern. Nur Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
+Seit 1.11.77 (Frage N3b-1, Antwort des Betriebs vom 07.12.2026: Variante 2) dazu age (age_pruefen()): backup.sh ruft nur /usr/local/bin/age, die Fassung
+1.4.0 von der Release-Seite. Ihre SHA-256 steht im Repo in scripts/server/age.sha256 (zwei Zeilen im Format von sha256sum: die Datei von der Release-Seite,
+wie GitHub sie angibt, und age/age daraus -- die Einrichtung prüft beide mit sha256sum -c); verglichen wird die installierte Datei mit der Zeile age/age.
+Fehlt sie oder weicht sie ab, eine Meldung ohne Befehl (Einrichtung in den Server-Schritten). Die Empfänger gelten seit 1.11.77 nur als Post-Quanten-
+Schlüssel (age1pq1…), wie backup.sh sie verlangt.
+
+Rückgabe 0: alles wie im Repo. 1: mindestens eine Abweichung, eine fehlende oder nicht lesbare Datei, eine authorized_keys bei nasbackup, age fehlt oder
+weicht ab, oder ein Befund an den Ordnern. Nur Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import stat
@@ -65,16 +72,72 @@ DATENORDNER = "/home/tobias/erp-data"
 SICHERUNGEN = "/home/tobias/backups"
 SICHERUNGEN_MODUS = 0o750
 HOECHSTENS = 20  # so viele Ordner nennt die Meldung, dann „… und N weitere“
+# Seit 1.11.77 (N3b-1): age 1.4.0 von der Release-Seite; die Prüfsummen im Repo (Format von sha256sum, ohne Kommentar -- sha256sum -c am Server).
+AGE = "/usr/local/bin/age"
+AGE_PRUEFSUMMEN = "age.sha256"
+AGE_IN_DER_DATEI = "age/age"
+_PRUEFSUMMEN_ZEILE = re.compile(r"([0-9a-f]{64})  (\S+)")
+_RELEASE_DATEI = re.compile(r"age-v([0-9]+\.[0-9]+\.[0-9]+)-linux-amd64\.tar\.gz")
 
 
 def empfaenger_bereit(ordner: Path = EINHEITEN) -> bool:
-    """Seit 1.11.76: stehen in der Empfängerdatei des Repos genau zwei verschiedene Zeilen „age1…“ (wie backup.sh sie verlangt)?"""
+    """Seit 1.11.76: stehen in der Empfängerdatei des Repos genau zwei verschiedene Zeilen „age1pq1…“ (wie backup.sh sie verlangt; seit 1.11.77 nur
+    Post-Quanten-Schlüssel)?"""
     try:
         text = (ordner / EMPFAENGER).read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return False
     zeilen = [z for z in text.split("\n") if z.strip() and not z.startswith("#")]
-    return len(zeilen) == 2 and len(set(zeilen)) == 2 and all(re.fullmatch(r"age1[0-9a-z]+", z) for z in zeilen)
+    return len(zeilen) == 2 and len(set(zeilen)) == 2 and all(re.fullmatch(r"age1pq1[0-9a-z]+", z) for z in zeilen)
+
+
+def age_soll(ordner: Path = EINHEITEN) -> tuple[str, str] | None:
+    """Seit 1.11.77: (Fassung, SHA-256 von age/age) aus scripts/server/age.sha256 -- genau zwei Zeilen „<64 Hex>  <Name>“, eine für die Datei von der
+    Release-Seite (age-v<Fassung>-linux-amd64.tar.gz), eine für age/age; sonst None."""
+    try:
+        zeilen = (ordner / AGE_PRUEFSUMMEN).read_bytes().decode("ascii").split("\n")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if zeilen[-1:] != [""] or len(zeilen) != 3:
+        return None
+    treffer = [_PRUEFSUMMEN_ZEILE.fullmatch(z) for z in zeilen[:2]]
+    if not all(treffer):
+        return None
+    namen = {m.group(2): m.group(1) for m in treffer}
+    release = [_RELEASE_DATEI.fullmatch(n) for n in namen if n != AGE_IN_DER_DATEI]
+    if AGE_IN_DER_DATEI not in namen or len(release) != 1 or release[0] is None:
+        return None
+    return release[0].group(1), namen[AGE_IN_DER_DATEI]
+
+
+def _sha256(pfad: Path) -> str:
+    summe = hashlib.sha256()
+    with open(pfad, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            summe.update(block)
+    return summe.hexdigest()
+
+
+def age_pruefen(wurzel: Path = Path("/"), ordner: Path = EINHEITEN, *, soll: tuple[str, str] | None = None) -> list[str]:
+    """Seit 1.11.77: die Zeilen der Meldung zu /usr/local/bin/age; leer, wenn die Datei die Prüfsumme aus dem Repo hat. Ändert nichts.
+    soll nur für Tests (Fassung, Prüfsumme) -- sonst aus scripts/server/age.sha256."""
+    soll = soll or age_soll(ordner)
+    if soll is None:
+        return [f"!!! scripts/server/{AGE_PRUEFSUMMEN} fehlt oder hat nicht genau die zwei Zeilen von sha256sum -- age nicht geprüft."]
+    fassung, summe = soll
+    pfad = _auf_dem_server(wurzel, AGE)
+    if not pfad.exists():
+        return [f"!!! age {fassung} ist nicht installiert ({AGE} fehlt) -- Einrichtung in den Server-Schritten."]
+    try:
+        ist = _sha256(pfad)
+    except OSError as fehler:
+        return [f"!!! {AGE} nicht lesbar ({type(fehler).__name__})."]
+    if ist != summe:
+        return [f"!!! {AGE} hat nicht die Prüfsumme aus dem Repo -- nicht die geprüfte Datei von der Release-Seite (age {fassung}).",
+                f"    Ist:  {ist}",
+                f"    Soll: {summe}   (scripts/server/{AGE_PRUEFSUMMEN}, Zeile {AGE_IN_DER_DATEI})",
+                "    Neu einrichten wie in den Server-Schritten (Datei von der Release-Seite, sha256sum -c, install)."]
+    return []
 
 
 def _modus(pfad: Path) -> int:
@@ -206,7 +269,7 @@ def ordner_pruefen(wurzel: Path = Path("/"), *, modus=None, darf=None, gehen=os.
     return zeilen
 
 
-def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk) -> int:
+def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk, age_erwartet=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--ziel", default=str(ZIEL), help="Ordner der installierten Einheiten (nur für Tests)")
     parser.add_argument("--wurzel", default="/", help="Wurzel für die übrigen Dateien (nur für Tests)")
@@ -214,8 +277,10 @@ def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk) -> i
     namen = [d.name for d in einheiten()]
     zeilen = vergleichen(Path(args.ziel))
     datei_zeilen = dateien_vergleichen(Path(args.wurzel))
+    soll = age_erwartet or age_soll()   # age_erwartet nur für Tests
+    age_zeilen = age_pruefen(Path(args.wurzel), soll=soll)
     ordner_zeilen = ordner_pruefen(Path(args.wurzel), modus=modus, darf=darf, gehen=gehen)
-    for zeile in zeilen + datei_zeilen + (ordner_zeilen or []):
+    for zeile in zeilen + datei_zeilen + age_zeilen + (ordner_zeilen or []):
         ausgabe(zeile)
     if zeilen:
         ausgabe(f"Einheiten: {len(namen)} im Repo, mindestens eine weicht ab -- nichts installiert.")
@@ -225,13 +290,17 @@ def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk) -> i
         ausgabe(f"Dateien: {len(DATEIEN)} im Repo, mindestens eine weicht ab oder eine authorized_keys ist da -- nichts installiert.")
     else:
         ausgabe(f"Dateien wie im Repo: {', '.join(name for name, _, _ in DATEIEN)}; keine authorized_keys bei nasbackup.")
+    if age_zeilen:
+        ausgabe("age: fehlt, weicht ab oder nicht geprüft -- nichts installiert.")
+    else:
+        ausgabe(f"age: {AGE} mit der Prüfsumme aus dem Repo ({soll[0]}).")
     if ordner_zeilen is None:
         ausgabe("Ordner: nicht geprüft (nur unter Linux).")
     elif ordner_zeilen:
         ausgabe("Ordner: mindestens ein Befund an erp-data oder backups -- nichts geändert.")
     else:
         ausgabe(f"Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups {SICHERUNGEN_MODUS:04o}.")
-    return 1 if zeilen or datei_zeilen or ordner_zeilen else 0
+    return 1 if zeilen or datei_zeilen or age_zeilen or ordner_zeilen else 0
 
 
 if __name__ == "__main__":

@@ -4987,3 +4987,9 @@ Vom Betrieb am 04.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.7
   (`app/routers/calendar_events.py::_nicht_aus_der_plantafel()`). Gewünscht: nur lesend öffnen, ohne die beiden Knöpfe. Dazu beim Besitzer „(Monteur)“ o. ä.
   statt „(nicht mehr verfügbar)“: die Auswahl der Besitzer nennt nur Konten der Büro-Rollen (`_OWNER_ROLES`), ein Monteurskonto bekommt den allgemeinen Vermerk
   (so seit 1.9.161, mit W2 häufiger; Archiv „Kalender-Modul & Outlook-Synchronisation“, „Nebenbefund 1.11.74“).
+
+Vom Betrieb am 07.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.75 und 1.11.76):
+
+- **update.sh, eigener Text für den Befund an den Ordnern** (Bericht zu 1.11.75): die Meldungen von `pruefe_einheiten.py` zu erp-data und backups
+  (`ordner_pruefen()`) erscheinen in update.sh unter der Überschrift „Einheiten weichen vom Repo ab“ -- sie brauchen einen eigenen Text. update.sh liegt nur
+  auf dem Server (die Überschrift steht dort); seit 1.11.77 gilt dasselbe für die Meldung zu age (`age_pruefen()`). Archiv „NAS-Sicherung“, „Umsetzung 1.11.75“.

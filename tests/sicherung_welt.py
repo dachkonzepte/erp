@@ -5,6 +5,7 @@ backup.sh läuft in der Bash von Git für Windows als Kindprozess -- mit nachgeb
 
 age: ERP_TEST_AGE (Pfad zu age bzw. age.exe), sonst unter Windows %LOCALAPPDATA%\\age-portable\\v1.4.0\\entpackt\\age\\age.exe (von der Release-Seite,
 SHA-256 gegen die Angabe von GitHub geprüft, nicht im Repo), sonst age im Suchpfad. age-keygen liegt daneben. Ohne age überspringen die Tests mit Grund.
+Seit 1.11.77 ruft backup.sh age nur als /usr/local/bin/age -- die Kopie zeigt mit AGE auf die Hülle in bin/.
 """
 
 from __future__ import annotations
@@ -59,7 +60,7 @@ mit_age = pytest.mark.skipif(BASH is None or AGE is None, reason="keine Bash ode
 
 FESTE_PFADE = ["ZIEL=/home/tobias/backups\n", "TMP=/home/tobias/backups-unfertig\n", "-C /home/tobias erp-data",
                "STATUS=/var/lib/dk-sicherung/sicherung/status.json\n", "EMPFAENGER=/etc/dk-sicherung/empfaenger.txt\n",
-               "ENV_DATEI=/home/tobias/erp/.env\n", "export PATH=/usr/local/bin:/usr/bin:/bin\n"]
+               "ENV_DATEI=/home/tobias/erp/.env\n", "export PATH=/usr/local/bin:/usr/bin:/bin\n", "AGE=/usr/local/bin/age\n"]
 ENV_INHALT = b"ERP_ENV=production\nERP_SECRET_KEY=erfunden-nur-fuer-den-test\nDATABASE_URL=postgresql+psycopg://erp:erfunden@localhost/dachkonzepte\n"
 
 
@@ -80,12 +81,14 @@ exit 0
 '''
 FAKE_SETFACL = '#!/bin/sh\necho "$@" >> "$DK_TEST_LOG/setfacl.txt"\n'
 # Hülle um das echte age: zählt die Aufrufe; DK_TEST_NUR_EINER verschlüsselt Dateien nur für diesen einen Empfänger, DK_TEST_KLARTEXT kopiert sie
-# unverschlüsselt -- beides muss die Prüfung des Kopfs abfangen.
+# unverschlüsselt, DK_TEST_KLASSISCH („<Empfänger> <Empfänger>“, seit 1.11.77) verschlüsselt sie für zwei klassische Schlüssel -- alles muss die Prüfung
+# des Kopfs abfangen.
 AGE_HUELLE = r'''#!/bin/sh
 echo "$1" >> "$DK_TEST_LOG/age.txt"
 if [ "$1" = "-R" ] && [ "$3" = "-o" ]; then
     if [ -n "$DK_TEST_KLARTEXT" ]; then cat "$5" > "$4"; exit 0; fi
     if [ -n "$DK_TEST_NUR_EINER" ]; then shift 2; exec "{age}" -r "$DK_TEST_NUR_EINER" "$@"; fi
+    if [ -n "$DK_TEST_KLASSISCH" ]; then shift 2; exec "{age}" -r "${DK_TEST_KLASSISCH%% *}" -r "${DK_TEST_KLASSISCH##* }" "$@"; fi
 fi
 exec "{age}" "$@"
 '''
@@ -124,7 +127,8 @@ def welt_bauen(basis: Path, empfaenger: str | bytes | None) -> Path:
             .replace("STATUS=/var/lib/dk-sicherung/sicherung/status.json\n", f"STATUS={b}/var/lib/dk-sicherung/sicherung/status.json\n")
             .replace("EMPFAENGER=/etc/dk-sicherung/empfaenger.txt\n", f"EMPFAENGER={b}/etc/dk-sicherung/empfaenger.txt\n")
             .replace("ENV_DATEI=/home/tobias/erp/.env\n", f"ENV_DATEI={b}/home/tobias/erp/.env\n")
-            .replace("export PATH=/usr/local/bin:/usr/bin:/bin\n", "# Suchpfad: der des Tests\n"))
+            .replace("export PATH=/usr/local/bin:/usr/bin:/bin\n", "# Suchpfad: der des Tests\n")
+            .replace("AGE=/usr/local/bin/age\n", f"AGE={b}/bin/age\n"))
     (basis / "backup.sh").write_bytes(text.encode("utf-8"))
     (basis / "bin" / "pg_dump").write_bytes(FAKE_PG_DUMP.encode())
     (basis / "bin" / "setfacl").write_bytes(FAKE_SETFACL.encode())

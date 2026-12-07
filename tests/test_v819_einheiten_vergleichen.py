@@ -11,10 +11,15 @@ in update.sh ein, nur vor genau einer Zeile FERTIG (Server-Schritt S11).
                  erp.service.d/umask.conf (N-3a)
     Ordner       seit 1.11.75: die dritte Zusammenfassung „Ordner: …“; in-process mit eingespeisten Rechten (GUT), als Kindprozess die echten (unter
                  Windows „nicht geprüft“) -- die Prüfung selbst in tests/test_v864_rechte_erp_data.py
+    age          seit 1.11.77: die Zusammenfassung „age: …“ vor „Ordner: …“; die Wurzel trägt eine Attrappe von /usr/local/bin/age, in-process mit
+                 ihrer Prüfsumme (GUT), als Kindprozess aus einer Kopie des Repos, deren age.sha256 sie nennt -- die Prüfung selbst in
+                 tests/test_v866_age_pruefsumme.py
 """
 
+import hashlib
 import importlib.util
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -53,15 +58,20 @@ def _installiert(tmp_path: Path, *, ohne=(), anders=()) -> Path:
 DATEIEN = ["backup.sh", "dk_nas_abholung.py", "dk_sicherung_pruefen.py", "sshd-nasbackup.conf", "fail2ban-dachkonzepte.local", "fail2ban.local",
            "erp.service.d/umask.conf", "sicherung-empfaenger.txt"]
 ORDNER_GUT = "Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750."
+AGE_GUT = "age: /usr/local/bin/age mit der Prüfsumme aus dem Repo (1.4.0)."                       # seit 1.11.77
 ALLES_GLEICH = ["Einheiten wie im Repo: " + ", ".join(EINHEITEN) + ".",
-                "Dateien wie im Repo: " + ", ".join(DATEIEN) + "; keine authorized_keys bei nasbackup.", ORDNER_GUT]
+                "Dateien wie im Repo: " + ", ".join(DATEIEN) + "; keine authorized_keys bei nasbackup.", AGE_GUT, ORDNER_GUT]
+# seit 1.11.77: an Stelle von age (7 MB, nicht im Repo) eine Attrappe, in-process mit ihrer Prüfsumme als Soll
+AGE_ATTRAPPE = b"#!/bin/sh\n# Attrappe von age fuer die Tests\n"
+AGE_ERWARTET = ("1.4.0", hashlib.sha256(AGE_ATTRAPPE).hexdigest())
 
 
 def _modus_gut(pfad: Path) -> int:
     return stat.S_IFDIR | 0o750 if pfad.is_dir() else stat.S_IFREG | 0o640
 
 
-GUT = {"modus": _modus_gut, "darf": lambda pfad: True}   # seit 1.11.75: Rechte wie nach N-3a, unabhängig vom Betriebssystem der Tests
+GUT = {"modus": _modus_gut, "darf": lambda pfad: True,   # seit 1.11.75: Rechte wie nach N-3a, unabhängig vom Betriebssystem der Tests
+       "age_erwartet": AGE_ERWARTET}                       # seit 1.11.77: die Prüfsumme der Attrappe
 
 
 def _wurzel(tmp_path: Path, *, ohne=(), anders=(), schluessel=()) -> Path:
@@ -83,6 +93,10 @@ def _wurzel(tmp_path: Path, *, ohne=(), anders=(), schluessel=()) -> Path:
         ordner.mkdir(parents=True, exist_ok=True)
         os.chmod(ordner, 0o750)
     os.chmod(pe._auf_dem_server(wurzel, pe.DATENORDNER), 0o750)
+    if "age" not in ohne:                                             # seit 1.11.77
+        age = pe._auf_dem_server(wurzel, pe.AGE)
+        age.parent.mkdir(parents=True, exist_ok=True)
+        age.write_bytes(AGE_ATTRAPPE)
     return wurzel
 
 
@@ -114,7 +128,7 @@ def test_abweichung_und_fehlende_mit_befehl_nichts_installiert(tmp_path):
             "&& sudo systemctl restart erp-portal.service") in zeilen
     assert f"!!! erp-webanfragen.timer ist nicht installiert ({(ziel / 'erp-webanfragen.timer').as_posix()} fehlt)" in text
     assert "erp-portalpost.service" not in text and "erp-webanfragen.service" not in text  # gleich -- nicht gemeldet
-    assert zeilen[-3:] == [f"Einheiten: {len(EINHEITEN)} im Repo, mindestens eine weicht ab -- nichts installiert.", *ALLES_GLEICH[1:]]
+    assert zeilen[-4:] == [f"Einheiten: {len(EINHEITEN)} im Repo, mindestens eine weicht ab -- nichts installiert.", *ALLES_GLEICH[1:]]
     assert _stand(ziel) == vorher  # nichts installiert, nichts geschrieben
 
 
@@ -127,20 +141,42 @@ def test_dienst_mit_timer_ohne_neustart(tmp_path):
     assert "restart" not in uebernehmen
 
 
+def _repo_mit_attrappe(tmp_path: Path) -> Path:
+    """Seit 1.11.77: scripts/pruefe_einheiten.py und scripts/server/ als Kopie, age.sha256 mit der Prüfsumme der Attrappe statt age/age (sonst
+    byte-gleich) -- als Kindprozess lässt sich das Soll nicht einspeisen, das Skript findet das Repo über seinen eigenen Pfad."""
+    repo = tmp_path / "repo"
+    shutil.copytree(pe.EINHEITEN, repo / "scripts" / "server")
+    shutil.copy2(ROOT / "scripts" / "pruefe_einheiten.py", repo / "scripts" / "pruefe_einheiten.py")
+    pruefsummen = repo / "scripts" / "server" / pe.AGE_PRUEFSUMMEN
+    alt = pruefsummen.read_bytes().replace(b"\r\n", b"\n")
+    neu = b"".join((AGE_ERWARTET[1].encode() + b"  age/age\n") if z.endswith(b"  age/age") else z + b"\n" for z in alt.splitlines())
+    assert neu != alt and neu.count(b"\n") == 2
+    pruefsummen.write_bytes(neu)
+    return repo
+
+
 def test_als_kindprozess_wie_update_sh(tmp_path):
     ziel = _installiert(tmp_path, anders=("erp-portalpost.service",))
     wurzel = _wurzel(tmp_path)
-    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "pruefe_einheiten.py"), "--ziel", str(ziel), "--wurzel", str(wurzel)], cwd=str(tmp_path),
+    skript = _repo_mit_attrappe(tmp_path) / "scripts" / "pruefe_einheiten.py"
+    r = subprocess.run([sys.executable, str(skript), "--ziel", str(ziel), "--wurzel", str(wurzel)], cwd=str(tmp_path),
                        capture_output=True,
                        text=True, encoding="utf-8", errors="replace", timeout=60, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
     assert r.returncode == 1 and "!!! erp-portalpost.service weicht vom Repo ab" in r.stdout and r.stderr == "", r
     (tmp_path / "zwei").mkdir()
     gleich = _installiert(tmp_path / "zwei")
-    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "pruefe_einheiten.py"), "--ziel", str(gleich), "--wurzel", str(wurzel)], cwd=str(tmp_path),
+    r = subprocess.run([sys.executable, str(skript), "--ziel", str(gleich), "--wurzel", str(wurzel)], cwd=str(tmp_path),
                        capture_output=True,
                        text=True, encoding="utf-8", errors="replace", timeout=60, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
     ordner = ORDNER_GUT if os.name == "posix" else "Ordner: nicht geprüft (nur unter Linux)."   # als Kindprozess die echten Rechte
-    assert r.returncode == 0 and r.stdout == "\n".join([*ALLES_GLEICH[:2], ordner]) + "\n" and r.stderr == "", r
+    assert r.returncode == 0 and r.stdout == "\n".join([*ALLES_GLEICH[:3], ordner]) + "\n" and r.stderr == "", r
+    # dasselbe ohne age: Meldung, Rückgabe 1 (wie update.sh es vor der Einrichtung zeigt)
+    pe._auf_dem_server(wurzel, pe.AGE).unlink()
+    r = subprocess.run([sys.executable, str(skript), "--ziel", str(gleich), "--wurzel", str(wurzel)], cwd=str(tmp_path), capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", timeout=60, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+    assert r.returncode == 1 and r.stdout == "\n".join([
+        "!!! age 1.4.0 ist nicht installiert (/usr/local/bin/age fehlt) -- Einrichtung in den Server-Schritten.", *ALLES_GLEICH[:2],
+        "age: fehlt, weicht ab oder nicht geprüft -- nichts installiert.", ordner]) + "\n", r
 
 
 UPDATE = (b"#!/bin/bash\nset -e\ncd /home/tobias/erp\nPHASE=\"Neustart\"\necho \"=== Neustart ===\"\n"
@@ -222,7 +258,8 @@ def test_datei_weicht_ab_mit_befehl(tmp_path, name, befehl):
     ort = dict(d[:2] for d in pe.DATEIEN)[name]
     assert zeilen == [f"!!! {name} weicht vom Repo ab -- installiert ist eine andere Fassung.", f"    Ansehen:    diff -u {ort} {quelle}",
                       f"    Übernehmen: {befehl.format(quelle=quelle)}", ALLES_GLEICH[0],
-                      f"Dateien: {len(DATEIEN)} im Repo, mindestens eine weicht ab oder eine authorized_keys ist da -- nichts installiert.", ORDNER_GUT]
+                      f"Dateien: {len(DATEIEN)} im Repo, mindestens eine weicht ab oder eine authorized_keys ist da -- nichts installiert.", AGE_GUT,
+                      ORDNER_GUT]
     assert _stand_tief(wurzel) == vorher
 
 

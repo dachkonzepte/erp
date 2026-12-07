@@ -16,9 +16,12 @@
 # ERP_SECRET_KEY -- ohne ihn wären TOTP-Geheimnisse, SMTP-Passwort und das Geheimnis für Microsoft 365 nach einer Wiederherstellung unlesbar). Klartext nur
 # während des Laufs in backups-unfertig (umask 077), am Ende und bei jedem Abbruch gelöscht. Ohne genau zwei gültige, verschiedene Empfänger bricht die
 # Sicherung ab, bevor etwas entsteht; nach dem Verschlüsseln trägt jeder Kopf genau zwei Empfänger. .env wird nie gelesen, nur verschlüsselt.
+# Seit 1.11.77 (Frage N3b-1, Antwort des Betriebs vom 07.12.2026: Variante 2): age nur als /usr/local/bin/age -- die Fassung 1.4.0 von der Release-Seite,
+# deren Prüfsumme update.sh vergleicht (pruefe_einheiten.py, scripts/server/age.sha256); nur Post-Quanten-Empfänger (age1pq1…), jeder Kopf nur mit
+# ML-KEM-768 + X25519. Das Paket aus Ubuntu (1.2.1) kennt diese Schlüssel nicht und wird nie gerufen.
 set -euo pipefail
 umask 077
-# fester Suchpfad: crontab kennt nur /usr/bin:/bin -- age liegt je nach Einrichtung in /usr/local/bin (Release) oder /usr/bin (Paket)
+# fester Suchpfad: crontab kennt nur /usr/bin:/bin
 export PATH=/usr/local/bin:/usr/bin:/bin
 
 STAMP=$(date +%Y%m%d-%H%M%S)
@@ -28,6 +31,7 @@ TMP=/home/tobias/backups-unfertig
 STATUS=/var/lib/dk-sicherung/sicherung/status.json
 EMPFAENGER=/etc/dk-sicherung/empfaenger.txt
 ENV_DATEI=/home/tobias/erp/.env
+AGE=/usr/local/bin/age
 if [ "${1:-}" = "--zeitplan" ]; then ART=zeitplan; else ART=hand; fi
 
 # Status: letzte Sicherung (Art, Beginn, Ende, Rückgabe, Stempel), die letzte gelungene und die letzte gelungene aus dem Zeitplan -- die beiden aus dem alten
@@ -69,9 +73,9 @@ os.chmod(neu, 0o644)
 os.replace(neu, pfad)
 PY
 }
-# Empfänger: genau zwei verschiedene Zeilen „age1…“ (Kommentare mit „#“ und leere Zeilen zählen nicht; kein CR, kein Leerzeichen), und age verschlüsselt
-# für beide zusammen -- das prüft auch, ob die installierte Fassung von age die Art der Schlüssel kennt (Post-Quanten-Schlüssel erst ab age 1.3). Die Form
-# prüft Python auf den rohen Bytes, dieselbe Regel wie pruefe_einheiten.py::empfaenger_bereit() (grep behandelt ein CR je nach System anders).
+# Empfänger: genau zwei verschiedene Zeilen „age1pq1…“ (Post-Quanten, seit 1.11.77; Kommentare mit „#“ und leere Zeilen zählen nicht; kein CR, kein
+# Leerzeichen), $AGE ist da, und age verschlüsselt für beide zusammen. Die Form prüft Python auf den rohen Bytes, dieselbe Regel wie
+# pruefe_einheiten.py::empfaenger_bereit() (grep behandelt ein CR je nach System anders).
 empfaenger_pruefen() {
     if [ ! -f "$EMPFAENGER" ]; then
         echo "FEHLER: Empfänger der Verschlüsselung fehlen ($EMPFAENGER) -- Sicherung $STAMP nicht angelegt" >&2
@@ -81,34 +85,38 @@ empfaenger_pruefen() {
 import re, sys
 with open(sys.argv[1], "rb") as f:
     zeilen = [z for z in f.read().split(b"\n") if z.strip() and not z.startswith(b"#")]
-sys.exit(0 if len(zeilen) == 2 and len(set(zeilen)) == 2 and all(re.fullmatch(rb"age1[0-9a-z]+", z) for z in zeilen) else 1)
+sys.exit(0 if len(zeilen) == 2 and len(set(zeilen)) == 2 and all(re.fullmatch(rb"age1pq1[0-9a-z]+", z) for z in zeilen) else 1)
 PY
     then
-        echo "FEHLER: $EMPFAENGER braucht genau zwei verschiedene Empfänger (age1…) -- Sicherung $STAMP nicht angelegt" >&2
+        echo "FEHLER: $EMPFAENGER braucht genau zwei verschiedene Post-Quanten-Empfänger (age1pq1…) -- Sicherung $STAMP nicht angelegt" >&2
         return 1
     fi
-    if ! printf 'probe' | age -R "$EMPFAENGER" > /dev/null; then
+    if [ ! -x "$AGE" ]; then
+        echo "FEHLER: $AGE fehlt (age 1.4.0 von der Release-Seite) -- Sicherung $STAMP nicht angelegt" >&2
+        return 1
+    fi
+    if ! printf 'probe' | "$AGE" -R "$EMPFAENGER" > /dev/null; then
         echo "FEHLER: age verschlüsselt nicht für die Empfänger aus $EMPFAENGER -- Sicherung $STAMP nicht angelegt" >&2
         return 1
     fi
 }
 
-# Nach dem Verschlüsseln: jede Datei beginnt mit dem Kopf von age und nennt genau zwei Empfänger (X25519 oder ML-KEM-768 + X25519).
+# Nach dem Verschlüsseln: jede Datei beginnt mit dem Kopf von age und nennt genau zwei Empfänger, beide ML-KEM-768 + X25519 (seit 1.11.77).
 kopf_pruefen() {
     python3 -I - "$@" <<'PY'
 import sys
 for pfad in sys.argv[1:]:
     with open(pfad, "rb") as f:
         zeilen = f.read(65536).split(b"\n")
-    empfaenger, ende = 0, False
+    typen, ende = [], False
     for z in zeilen[1:]:
         if z.startswith(b"--- "):
             ende = True
             break
-        if z.startswith(b"-> X25519 ") or z.startswith(b"-> mlkem768x25519 "):
-            empfaenger += 1
-    if zeilen[0] != b"age-encryption.org/v1" or not ende or empfaenger != 2:
-        sys.stderr.buffer.write(f"FEHLER: {pfad} ist nicht für genau zwei Empfänger verschlüsselt\n".encode("utf-8"))
+        if z.startswith(b"-> "):
+            typen.append(z.split(b" ")[1])
+    if zeilen[0] != b"age-encryption.org/v1" or not ende or typen != [b"mlkem768x25519", b"mlkem768x25519"]:
+        sys.stderr.buffer.write(f"FEHLER: {pfad} ist nicht für genau zwei Post-Quanten-Empfänger verschlüsselt\n".encode("utf-8"))
         sys.exit(1)
 PY
 }
@@ -144,10 +152,10 @@ gzip -t "$TMP/data_$STAMP.tar.gz"
 
 # 3. Verschlüsseln für beide Empfänger, den Klartext gleich danach löschen; dazu .env (nur verschlüsselt), dann die Köpfe prüfen
 for datei in "db_$STAMP.sql.gz" "data_$STAMP.tar.gz"; do
-    age -R "$EMPFAENGER" -o "$TMP/$datei.age" "$TMP/$datei"
+    "$AGE" -R "$EMPFAENGER" -o "$TMP/$datei.age" "$TMP/$datei"
     rm -f -- "$TMP/$datei"
 done
-age -R "$EMPFAENGER" -o "$TMP/env_$STAMP.age" "$ENV_DATEI"
+"$AGE" -R "$EMPFAENGER" -o "$TMP/env_$STAMP.age" "$ENV_DATEI"
 kopf_pruefen "$TMP/db_$STAMP.sql.gz.age" "$TMP/data_$STAMP.tar.gz.age" "$TMP/env_$STAMP.age"
 
 # 4. Lesezugriff für die NAS setzen, erst dann in den Abholordner

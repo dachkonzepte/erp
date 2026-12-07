@@ -4,6 +4,19 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.77 – NAS-Sicherung: age 1.4.0 am Server mit Prüfsumme, nur Post-Quanten-Schlüssel (N-3b)
+
+Antwort des Betriebs vom 07.12.2026 auf die Frage N3b-1 (Variante 2): am Server kommt age 1.4.0 von der Release-Seite nach `/usr/local/bin`, die Schlüssel
+sind Post-Quanten-Schlüssel, und update.sh vergleicht die Prüfsumme. Die Prüfsummen stehen in `scripts/server/age.sha256` -- die Datei von der Release-Seite,
+wie GitHub sie angibt, und `age/age` daraus, im Format von `sha256sum`, damit die Einrichtung am Server beide mit derselben Datei prüft. `pruefe_einheiten.py`
+vergleicht `/usr/local/bin/age` mit der zweiten Zeile und meldet „nicht installiert“ bzw. Ist und Soll, mit Rückgabe 1 und einer eigenen Zusammenfassung
+„age: …“; einen Befehl zum Übernehmen nennt es dafür nicht, die Einrichtung hat mehrere Schritte.
+
+backup.sh ruft age nur noch als `/usr/local/bin/age` -- genau die Datei, deren Prüfsumme update.sh vergleicht; fehlt sie, entsteht keine Sicherung. Empfänger
+gelten nur noch als Post-Quanten-Schlüssel (`age1pq1…`), auch in `pruefe_einheiten.py`, und der Kopf jeder Datei muss zweimal ML-KEM-768 + X25519 nennen: zwei
+klassische Schlüssel brechen ab wie ein kaputter. Die Tests nehmen klassische Schlüssel nur noch als Fall, der abgelehnt wird; ein neuer Test prüft
+`age.sha256` gegen die heruntergeladene Datei von der Release-Seite.
+
 ## 1.11.76 – NAS-Sicherung: Sicherung verschlüsselt mit age für zwei Schlüssel (N-3b)
 
 Auftrag vom 04.12.2026 (NAS-6: age mit zwei Schlüsselpaaren, A verschlossen im Büro, B außer Haus): `scripts/server/backup.sh` legt keine Sicherung mehr

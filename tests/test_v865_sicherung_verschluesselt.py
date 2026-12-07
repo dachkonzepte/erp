@@ -2,9 +2,11 @@
 Empfänger (A im Büro, B außer Haus).
 
 backup.sh läuft wie in test_v851 als Kindprozess in der Bash von Git, mit nachgebautem pg_dump und setfacl, aber dem ECHTEN age (tests/sicherung_welt.py):
-jede Datei wird mit A und mit B entschlüsselt und mit dem Original verglichen -- mit Post-Quanten-Schlüsseln (Vorgabe von age ab 1.4.0) und mit klassischen
-X25519-Schlüsseln (age-keygen -pq=false; die Fassung 1.2.1 aus Ubuntu kennt nur diese). Dazu: ohne genau zwei gültige Empfänger entsteht nichts, kein
-Klartext bleibt liegen, der Kopf jeder Datei nennt genau zwei Empfänger, nie ein privater Schlüssel im Repo, pruefe_einheiten.py nennt die Empfängerdatei.
+jede Datei wird mit A und mit B entschlüsselt und mit dem Original verglichen -- mit Post-Quanten-Schlüsseln (Vorgabe von age ab 1.4.0). Dazu: ohne genau
+zwei gültige Empfänger entsteht nichts, kein Klartext bleibt liegen, der Kopf jeder Datei nennt genau zwei Empfänger, nie ein privater Schlüssel im Repo,
+pruefe_einheiten.py nennt die Empfängerdatei.
+Seit 1.11.77 (N3b-1, Variante 2): nur Post-Quanten-Empfänger -- zwei klassische X25519-Schlüssel (age-keygen -pq=false) sind ein Fall „nichts entsteht“,
+ein Kopf mit X25519 bricht ab; age nur über "$AGE" (tests/test_v866_age_pruefsumme.py für die Prüfsumme).
 """
 
 from __future__ import annotations
@@ -56,9 +58,8 @@ def _kopf(datei: Path) -> list[bytes]:
 # --- 1. Rundreise mit A und mit B -------------------------------------------------------------------------------------------------------------------
 
 @sw.mit_age
-@pytest.mark.parametrize("art, typ", [("pq", b"mlkem768x25519"), ("klassisch", b"X25519")])
-def test_rundreise_mit_a_und_b(tmp_path, schluessel, art, typ):
-    paare = schluessel[art]
+def test_rundreise_mit_a_und_b(tmp_path, schluessel):
+    paare, typ = schluessel["pq"], b"mlkem768x25519"           # seit 1.11.77 nur Post-Quanten (zwei klassische: siehe Teil 2)
     welt = sw.welt_bauen(tmp_path / "server", _zeilen(paare["a"][1], paare["b"][1]))
     aus = sw.backup(welt)
     assert aus.returncode == 0, aus.stderr.decode("utf-8", "replace")
@@ -95,7 +96,7 @@ def test_rundreise_mit_a_und_b(tmp_path, schluessel, art, typ):
 
 def _faelle(s):
     a, b, c = s["pq"]["a"][1], s["pq"]["b"][1], s["pq"]["c"][1]
-    k = s["klassisch"]["a"][1]
+    k, kb = s["klassisch"]["a"][1], s["klassisch"]["b"][1]
     return {
         "keine Datei": None,
         "Datei aus dem Repo (noch ohne Schlüssel)": EMPFAENGER_REPO.read_bytes(),
@@ -105,11 +106,11 @@ def _faelle(s):
         "privater Schlüssel statt Empfänger": _zeilen(a) + (s["pq"]["b"][0].read_text().splitlines()[-1] + "\n"),
         "Zeilenende CRLF": _zeilen(a, b).replace("\n", "\r\n"),
         "Leerzeichen am Ende": _zeilen(a, b + " "),
+        "zwei klassische (X25519)": _zeilen(k, kb),                    # seit 1.11.77: age nähme sie, backup.sh nicht
         "Post-Quanten und klassisch gemischt": _zeilen(a, k),
-        "kaputter Empfänger": _zeilen(a, "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"),
-        # mit einem klassischen Partner nähme age den SSH-Schlüssel an (mit einem Post-Quanten-Schlüssel lehnt age die Mischung selbst ab) -- nur A und B
-        # aus age-keygen gelten
-        "SSH-Schlüssel statt age1": _zeilen(k, _ssh_schluessel()),
+        "kaputter Empfänger": _zeilen(a, "age1pq1" + "q" * 60),
+        # zwei SSH-Schlüssel nähme age an (neben einem Post-Quanten-Schlüssel lehnt age die Mischung selbst ab) -- nur A und B aus age-keygen gelten
+        "SSH-Schlüssel statt age1pq1": _zeilen(_ssh_schluessel(), _ssh_schluessel()),
     }
 
 
@@ -120,7 +121,8 @@ def _ssh_schluessel() -> str:
 
 
 FALL_NAMEN = ["keine Datei", "Datei aus dem Repo (noch ohne Schlüssel)", "nur einer", "drei", "zweimal derselbe", "privater Schlüssel statt Empfänger",
-              "Zeilenende CRLF", "Leerzeichen am Ende", "Post-Quanten und klassisch gemischt", "kaputter Empfänger", "SSH-Schlüssel statt age1"]
+              "Zeilenende CRLF", "Leerzeichen am Ende", "zwei klassische (X25519)", "Post-Quanten und klassisch gemischt", "kaputter Empfänger",
+              "SSH-Schlüssel statt age1pq1"]
 
 
 @sw.mit_age
@@ -164,12 +166,14 @@ def test_abbruch_nach_dem_auszug_laesst_keinen_klartext(tmp_path, schluessel):
 
 
 @sw.mit_age
-@pytest.mark.parametrize("schalter", ["DK_TEST_NUR_EINER", "DK_TEST_KLARTEXT"])
+@pytest.mark.parametrize("schalter", ["DK_TEST_NUR_EINER", "DK_TEST_KLARTEXT", "DK_TEST_KLASSISCH"])
 def test_kopf_mit_einem_empfaenger_oder_klartext_bricht_ab(tmp_path, schluessel, schalter):
     welt = sw.welt_bauen(tmp_path / "server", _zeilen(schluessel["pq"]["a"][1], schluessel["pq"]["b"][1]))
-    aus = sw.backup(welt, **{schalter: schluessel["pq"]["a"][1]})
+    wert = (f'{schluessel["klassisch"]["a"][1]} {schluessel["klassisch"]["b"][1]}' if schalter == "DK_TEST_KLASSISCH"   # seit 1.11.77: X25519 im Kopf
+            else schluessel["pq"]["a"][1])
+    aus = sw.backup(welt, **{schalter: wert})
     fehler = aus.stderr.decode("utf-8", "replace")
-    assert aus.returncode == 1 and "ist nicht für genau zwei Empfänger verschlüsselt" in fehler, fehler
+    assert aus.returncode == 1 and "ist nicht für genau zwei Post-Quanten-Empfänger verschlüsselt" in fehler, fehler
     assert sw.abgelegt(welt) == [] and sw.liegen_geblieben(welt) == []
     assert not (welt / "log/setfacl.txt").exists()                                # nichts freigegeben
 
@@ -186,9 +190,10 @@ def _code() -> str:
 def test_aufbau():
     code = _code()
     for pflicht in ("export PATH=/usr/local/bin:/usr/bin:/bin\n", "EMPFAENGER=/etc/dk-sicherung/empfaenger.txt\n", "ENV_DATEI=/home/tobias/erp/.env\n",
+                    "AGE=/usr/local/bin/age\n", '    if [ ! -x "$AGE" ]; then\n', "    if ! printf 'probe' | \"$AGE\" -R \"$EMPFAENGER\" > /dev/null; then\n",
                     "umask 077\n", 'gzip -n "$TMP/db_$STAMP.sql"\n', 'gzip -t "$TMP/db_$STAMP.sql.gz"\n',
-                    'age -R "$EMPFAENGER" -o "$TMP/$datei.age" "$TMP/$datei"\n', '    rm -f -- "$TMP/$datei"\n',
-                    'age -R "$EMPFAENGER" -o "$TMP/env_$STAMP.age" "$ENV_DATEI"\n',
+                    '"$AGE" -R "$EMPFAENGER" -o "$TMP/$datei.age" "$TMP/$datei"\n', '    rm -f -- "$TMP/$datei"\n',
+                    '"$AGE" -R "$EMPFAENGER" -o "$TMP/env_$STAMP.age" "$ENV_DATEI"\n',
                     'kopf_pruefen "$TMP/db_$STAMP.sql.gz.age" "$TMP/data_$STAMP.tar.gz.age" "$TMP/env_$STAMP.age"\n',
                     'mv "$TMP/db_$STAMP.sql.gz.age" "$TMP/data_$STAMP.tar.gz.age" "$TMP/env_$STAMP.age" "$ZIEL/"\n'):
         assert code.count(pflicht) == 1, pflicht
@@ -205,7 +210,10 @@ def test_aufbau():
                        for w in zeile.split()), zeile
     # .env wird nie gelesen (kein source, kein „.“) und nicht nach dem Verschlüsseln gelöscht
     assert not re.search(r"(^|[;&|]\s*|\s)(source|\.)\s+\S*(ENV_DATEI|\.env)", code, re.M)
-    assert 'rm -f -- "$ENV_DATEI"' not in code and "-d" not in re.findall(r"\bage\s+(-\w)", code)
+    assert 'rm -f -- "$ENV_DATEI"' not in code and "-d" not in re.findall(r'"\$AGE"\s+(-\w)', code)
+    # seit 1.11.77: age nur über "$AGE" (= /usr/local/bin/age, die Prüfsumme vergleicht update.sh) -- kein Aufruf über den Suchpfad
+    assert not re.search(r"(^|[|;&]|\bthen|\bdo)\s*age\s", code, re.M)
+    assert len(re.findall(r'"\$AGE" -R "\$EMPFAENGER"', code)) == 3
 
 
 # --- 5. Empfängerdatei im Repo, keine privaten Schlüssel, pruefe_einheiten ----------------------------------------------------------------------------
@@ -227,8 +235,8 @@ def test_empfaengerdatei_im_repo():
     roh = EMPFAENGER_REPO.read_bytes()
     assert b"\r" not in roh and roh.endswith(b"\n") and not PRIVAT.search(roh)
     zeilen = [z for z in roh.decode("utf-8").split("\n") if z.strip() and not z.startswith("#")]
-    # vor den Schlüsseln: keine Zeile (Platzhalter) -- danach genau zwei verschiedene „age1…“, mit denen age verschlüsselt
-    assert zeilen == [] or (len(zeilen) == 2 == len(set(zeilen)) and all(re.fullmatch(r"age1[0-9a-z]+", z) for z in zeilen))
+    # vor den Schlüsseln: keine Zeile (Platzhalter) -- danach genau zwei verschiedene „age1pq1…“ (seit 1.11.77 nur Post-Quanten), mit denen age verschlüsselt
+    assert zeilen == [] or (len(zeilen) == 2 == len(set(zeilen)) and all(re.fullmatch(r"age1pq1[0-9a-z]+", z) for z in zeilen))
     assert pe.empfaenger_bereit() == (len(zeilen) == 2)
     if zeilen and sw.AGE:
         assert subprocess.run([sw.AGE, "-R", str(EMPFAENGER_REPO)], input=b"probe", capture_output=True, timeout=60).returncode == 0
@@ -249,8 +257,8 @@ def _repo_kopie(ziel: Path, empfaenger: str | None) -> Path:
     return ziel
 
 
-A_TEST = "age1" + "q" * 58
-B_TEST = "age1" + "p" * 58
+A_TEST = "age1pq1" + "q" * 60
+B_TEST = "age1pq1" + "p" * 60
 
 
 @pytest.mark.parametrize("empfaenger, bereit", [
@@ -258,7 +266,8 @@ B_TEST = "age1" + "p" * 58
     (_zeilen(A_TEST, B_TEST), True),
     (_zeilen(A_TEST), False),
     (_zeilen(A_TEST, A_TEST), False),
-    (_zeilen(A_TEST, B_TEST, "age1" + "z" * 58), False),
+    (_zeilen(A_TEST, B_TEST, "age1pq1" + "z" * 60), False),
+    (_zeilen("age1" + "q" * 58, "age1" + "p" * 58), False),                # seit 1.11.77: zwei klassische zählen nicht
     (_zeilen(A_TEST, B_TEST).replace("\n", "\r\n"), False),
     (_zeilen(A_TEST, "AGE-SECRET-KEY-1" + "Q" * 58), False),
 ])

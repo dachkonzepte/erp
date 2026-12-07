@@ -753,7 +753,7 @@ Datei danach byte-gleich zurück (SHA-256 geprüft), am Ende kein Marker unter `
   für backup.sh und die Empfängerdatei statt des Befehls „Übernehmen: noch nicht -- im Repo stehen noch keine zwei Empfänger …“.
 - **Tests** über `tests/sicherung_welt.py` (aus test_v851 herausgezogen) mit dem echten age (siehe CLAUDE.md, „age in Tests“).
 
-### Frage N3b-1: welche Fassung von age am Server (offen, vor dem Erzeugen der Schlüssel)
+### Frage N3b-1: welche Fassung von age am Server (entschieden am 07.12.2026: Variante 2, siehe unten)
 
 Neu seit dem Bauplan: auf der Release-Seite ist seit 01.12.2026 **age 1.4.0** die aktuelle Fassung -- `age-keygen` erzeugt dort ab Werk Post-Quanten-Schlüssel
 (ML-KEM-768 + X25519, Empfänger `age1pq1…` rund 2.000 Zeichen, geheime Zeile `AGE-SECRET-KEY-PQ-1…` rund 75 Zeichen); jede Verwendung eines klassischen
@@ -867,6 +867,8 @@ Schlüssel A oder B (Datei vom Stick); am Server nur in den Arbeitsspeicher (`um
 - Umgebung: `age -d -i /dev/shm/dk-schluessel/k.txt -o <Ziel>/.env env_$S.age && chmod 600 <Ziel>/.env`
 
 Die vollständige Probe-Wiederherstellung (Wegwerf-Datenbank, Vergleich von Revision, Zeilen je Tabelle und Ablage) kommt mit den Server-Schritten N-3b.
+Seit 1.11.77: `age` ist am Server `/usr/local/bin/age` (1.4.0, im Suchpfad vor `/usr/bin`) -- das Paket aus Ubuntu (1.2.1) öffnet die
+Post-Quanten-Schlüssel nicht. Außerhalb des Servers age 1.4.0 oder neuer.
 
 
 ## Ergänzung des Betriebs zu NAS-5 und NAS-7 (Blick in UGOS, 04.12.2026)
@@ -895,3 +897,113 @@ Erste Prüfung der Optionen (Quelltext rsync 3.5.2, `options.c`, `server_options
 sendet der Server, das NAS empfängt und löscht in seinem Ziel -- beim Wächter kommt dafür voraussichtlich keine Option an, er bräuchte dann keine Erweiterung.
 Eine andere neue Option ist möglich (etwa `--ignore-errors`, die rsync unabhängig von der Richtung mitschickt); der Wächter lehnt jede unbekannte ab und
 schreibt sie ins Journal. Belegt wird das in N-3c mit einem beobachteten Lauf der neuen Aufgabe, bevor am Wächter etwas geändert wird.
+
+
+## Antworten des Betriebs vom 07.12.2026 (Bestätigung 1.11.75 und 1.11.76, Frage N3b-1)
+
+- 1.11.75 und 1.11.76 bestätigt: die Festlegungen 1.11.75-1 bis -9 und 1.11.76-1 bis -10 sowie die Abweichungen. Bericht und Bauplan N-3 liegen seither im
+  Archiv der Berichte (`bericht_11175_11176_9e6d24b5.txt`, `bauplan_n3_3110a83e.txt`).
+- **N3b-1: Variante 2.** age 1.4.0 von der Release-Seite mit Prüfsumme nach `/usr/local/bin`, Post-Quanten-Schlüssel; update.sh vergleicht die Prüfsumme.
+- Auf die Arbeitsliste (Archiv „Befund vor dem Echtbetrieb“, „Arbeitsliste“): der Befund an den Ordnern erscheint in update.sh unter „Einheiten weichen vom
+  Repo ab“ -- eigener Text.
+- N-3a wird am 07.12.2026 mit 4c6f15f5 eingespielt (1.11.76 noch nicht). Die Schlüssel erzeugt der Betrieb danach; die beiden Empfänger kommen dann.
+
+
+## Umsetzung 1.11.77 (N-3b, Teil 2: age am Server mit Prüfsumme, nur Post-Quanten-Schlüssel)
+
+### Was gebaut ist
+
+- **`scripts/server/age.sha256`** (neu): zwei Zeilen im Format von `sha256sum` -- die Datei von der Release-Seite `age-v1.4.0-linux-amd64.tar.gz`
+  (`63d2f666…650867cd`, wie die Schnittstelle von GitHub sie für die Release v1.4.0 im Feld „digest“ angibt, abgerufen am 07.12.2026) und `age/age` daraus
+  (`6626cb0c…17f5707af`, gerechnet an der so geprüften Datei). Ohne Kommentar: am Server prüft `sha256sum -c /home/tobias/erp/scripts/server/age.sha256`
+  im Ordner der heruntergeladenen und entpackten Datei beide Zeilen (vorgeführt hier mit `sha256sum` aus Git: beide „OK“). `.gitattributes` hält die Datei bei LF.
+- **`scripts/pruefe_einheiten.py`**: `age_soll()` liest Fassung (aus dem Namen der Datei von der Release-Seite) und Prüfsumme von `age/age`; `age_pruefen()`
+  vergleicht `/usr/local/bin/age` damit -- fehlt die Datei: „!!! age 1.4.0 ist nicht installiert (/usr/local/bin/age fehlt) -- Einrichtung in den
+  Server-Schritten.“; weicht sie ab: Ist, Soll und „Neu einrichten wie in den Server-Schritten (Datei von der Release-Seite, sha256sum -c, install).“; nicht
+  lesbar oder `age.sha256` nicht wie erwartet: je eine Zeile. Kein Befehl zum Übernehmen (die Einrichtung hat mehrere Schritte). Zusammenfassung zwischen
+  „Dateien“ und „Ordner“: „age: /usr/local/bin/age mit der Prüfsumme aus dem Repo (1.4.0).“ bzw. „age: fehlt, weicht ab oder nicht geprüft -- nichts
+  installiert.“; Rückgabe 1 bei jeder Meldung. `empfaenger_bereit()` zählt nur noch `age1pq1…`.
+- **`scripts/server/backup.sh`**: `AGE=/usr/local/bin/age`, jeder Aufruf über `"$AGE"` (der feste Suchpfad bleibt für die übrigen Programme); fehlt die Datei,
+  bricht die Sicherung vor dem Auszug ab („FEHLER: /usr/local/bin/age fehlt (age 1.4.0 von der Release-Seite) -- Sicherung <Stempel> nicht angelegt“).
+  Empfänger nur `age1pq1…`; der Kopf jeder Datei genau zweimal `mlkem768x25519`, sonst „… ist nicht für genau zwei Post-Quanten-Empfänger verschlüsselt“.
+- **Tests**: neu `tests/test_v866_age_pruefsumme.py`; angepasst `tests/test_v865_sicherung_verschluesselt.py`, `tests/test_v819_einheiten_vergleichen.py`,
+  `tests/test_v864_rechte_erp_data.py`, `tests/sicherung_welt.py` (AGE zeigt auf die Hülle in bin/, neuer Schalter `DK_TEST_KLASSISCH`: verschlüsselt für zwei
+  klassische Schlüssel).
+- Außerhalb des Repos: die Schritte am Rechner (`bildgrundlage/schritte_schluessel_windows_n3b.txt`) nur noch mit Post-Quanten-Schlüsseln (ohne `-pq=false`;
+  ein Schlüssel, der nicht mit `age1pq1` beginnt, heißt abbrechen).
+
+### Abweichungen vom Auftrag
+
+1. Neu, nicht ausdrücklich verlangt: backup.sh und `pruefe_einheiten.py` nehmen nur Post-Quanten-Empfänger (`age1pq1…`), und der Kopf jeder Datei muss zweimal
+   ML-KEM-768 + X25519 nennen -- folgt aus „Post-Quanten-Schlüssel“; ein versehentlich klassischer Schlüssel (`-pq=false`, ein älteres age-keygen) fiele sonst
+   nicht auf, age 1.4.0 verschlüsselt für zwei klassische Schlüssel ohne Fehler.
+2. Neu, nicht ausdrücklich verlangt: backup.sh ruft age nur als `/usr/local/bin/age` statt über den Suchpfad -- so verschlüsselt genau die Datei, deren
+   Prüfsumme update.sh vergleicht (bis 1.11.76 war der Suchpfad für beide Varianten offen).
+3. Die Prüfsummen stehen in einer Datei des Repos (`scripts/server/age.sha256`, beide: die Datei von der Release-Seite und `age/age`), nicht im Skript --
+   dieselbe Datei prüft die Einrichtung am Server mit `sha256sum -c`.
+4. Bei einer Abweichung von age nennt die Meldung keinen Befehl zum Übernehmen (anders als bei den Dateien des Repos), nur die Server-Schritte.
+5. Wie der Befund an den Ordnern erscheint auch die Meldung zu age in update.sh unter „Einheiten weichen vom Repo ab“ -- update.sh liegt nur auf dem Server;
+   der eigene Text kommt mit dem Punkt der Arbeitsliste.
+
+### Festlegungen 1.11.77 (Bitte bestätigen)
+
+1. backup.sh ruft age nur als `/usr/local/bin/age` (`AGE=`), nie über den Suchpfad; fehlt die Datei, bricht die Sicherung vor dem Auszug ab, Status rc 1.
+2. Empfänger sind nur Post-Quanten-Schlüssel: genau zwei verschiedene Zeilen `age1pq1…`, in backup.sh und in `pruefe_einheiten.py::empfaenger_bereit()`;
+   zwei klassische X25519-Schlüssel gelten wie ein kaputter.
+3. Nach dem Verschlüsseln nennt der Kopf jeder Datei genau zwei Empfänger, beide `mlkem768x25519`; jede andere Zeile „-> …“ bricht ab.
+4. `pruefe_einheiten.py` (in update.sh) vergleicht die SHA-256 von `/usr/local/bin/age` mit der Zeile `age/age` aus `scripts/server/age.sha256`; fehlt die
+   Datei, weicht sie ab oder ist sie nicht lesbar: Meldung ohne Befehl, Rückgabe 1, nichts geändert.
+5. `scripts/server/age.sha256` hat genau zwei Zeilen im Format von `sha256sum`, ohne Kommentar: die Datei von der Release-Seite mit der Prüfsumme, die
+   GitHub angibt, und `age/age` daraus; sonst meldet `pruefe_einheiten.py` „age nicht geprüft“.
+6. `.gitattributes` hält `scripts/server/age.sha256` bei LF.
+7. Die Zusammenfassung „age: …“ steht zwischen „Dateien“ und „Ordner“; stimmt die Prüfsumme, nennt sie die Fassung.
+8. Eine neue Fassung von age heißt: neue `age.sha256` im Repo (beide Zeilen, die erste gegen die Angabe von GitHub), dann die Einrichtung am Server -- bis
+   dahin meldet update.sh die Abweichung.
+
+### Tests und Prüfung 1.11.77
+
+- Neu `tests/test_v866_age_pruefsumme.py` (21 Tests): die Datei (Form, LF, erste Zeile wie die Angabe von GitHub, `age_soll()`); `.gitattributes` über
+  `git check-attr` (auch für die Empfängerdatei); gegen die heruntergeladene Datei von der Release-Seite (`ERP_TEST_AGE_RELEASE`, sonst
+  `%LOCALAPPDATA%\age-portable\v1.4.0\linux-amd64\` -- hier vorhanden, SHA-256 gegen die Angabe von GitHub geprüft, nicht im Repo; ohne sie übersprungen):
+  beide Zeilen stimmen, die echte Datei besteht `age_pruefen()`; Vergleich gleich, fehlt, weicht ab, nicht lesbar (nichts geschrieben); `age.sha256` in 12
+  Fassungen (2 gültig, 10 nicht); backup.sh ruft den geprüften Ort; ohne age entsteht nichts (kein Aufruf von pg_dump, Status rc 1).
+- Angepasste Erwartungen (alt -> neu):
+  - v865 `test_rundreise_mit_a_und_b`: alt je eine Rundreise mit Post-Quanten- und mit klassischen Schlüsseln, neu nur Post-Quanten (zwei klassische sind ein
+    Fall in `test_ohne_zwei_gueltige_empfaenger_entsteht_nichts`).
+  - v865 `test_ohne_zwei_gueltige_empfaenger_entsteht_nichts`: alt 11 Fälle, neu 12 (dazu „zwei klassische (X25519)“); „SSH-Schlüssel statt age1“ alt ein
+    klassischer und ein SSH-Schlüssel, neu „SSH-Schlüssel statt age1pq1“ mit zwei SSH-Schlüsseln (age nähme sie, neben einem Post-Quanten-Schlüssel nicht);
+    „kaputter Empfänger“ alt `age1q…`, neu `age1pq1q…`.
+  - v865 `test_kopf_mit_einem_empfaenger_oder_klartext_bricht_ab`: alt 2 Schalter und „ist nicht für genau zwei Empfänger verschlüsselt“, neu 3 (dazu
+    `DK_TEST_KLASSISCH`) und „… genau zwei Post-Quanten-Empfänger …“.
+  - v865 `test_aufbau`: alt `age -R …` unter den Pflichtzeilen, neu `"$AGE" -R …`, `AGE=/usr/local/bin/age` und die Prüfung „$AGE fehlt“; neu dazu: kein Aufruf
+    von age über den Suchpfad, genau drei `"$AGE" -R "$EMPFAENGER"`; „kein `-d`“ alt an `age`, neu an `"$AGE"`.
+  - v865 `test_empfaengerdatei_im_repo`: alt „age1…“, neu „age1pq1…“.
+  - v865 `test_noch_ohne_empfaenger_kein_befehl`: alt Testempfänger `age1q…`/`age1p…`, neu `age1pq1…`; ein Fall mehr (zwei klassische -> nicht bereit).
+  - v819 `ALLES_GLEICH`: alt drei Zeilen, neu vier (dazu „age: …“ vor „Ordner: …“); `test_abweichung_und_fehlende_mit_befehl_nichts_installiert` alt die
+    letzten drei, neu die letzten vier; `test_datei_weicht_ab_mit_befehl` dazu die Zeile „age: …“; `test_als_kindprozess_wie_update_sh` alt das Skript aus dem
+    Repo, neu aus einer Kopie des Repos, deren `age.sha256` die Attrappe nennt (sonst byte-gleich), dazu ein Lauf ohne age (Meldung, Rückgabe 1). Nur der
+    Aufbau: `_wurzel()` legt eine Attrappe von age an, `GUT` speist ihre Prüfsumme ein.
+  - v864 `test_main_meldet_befund_mit_rueckgabe_1`: nur der Aufbau -- Attrappe von age mit eingespeister Prüfsumme.
+
+### Gegenproben 1.11.77
+
+Je Aussage `gegenproben_11177.py` (außerhalb des Repos): die Stelle geändert, die genannten Tests laufen lassen (erwartet FAILED, kein ERROR), die Datei danach
+byte-gleich zurück (SHA-256 geprüft). Geändert wurden nur Dateien unter `scripts/` und `.gitattributes`, nichts unter `app/`.
+
+12 Gegenproben, alle rot aus dem geprüften Grund.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1a | 1 | ein Aufruf in backup.sh wieder über den Suchpfad (`age -R …`) | v865 `test_aufbau` |
+| 1b | 1 | backup.sh ohne die Prüfung „$AGE fehlt“ | v866 `test_backup_ohne_age_entsteht_nichts` (Meldung von age statt „fehlt“) |
+| 2a | 2 | backup.sh nimmt jeden Empfänger `age1…` | v865 `…[zwei klassische (X25519)]` (pg_dump lief, erst der Kopf brach ab) |
+| 2b | 2 | `empfaenger_bereit()` nimmt jeden Empfänger `age1…` | v865 `test_noch_ohne_empfaenger_kein_befehl` (zwei klassische) |
+| 3 | 3 | Kopf: zwei Empfänger beliebiger Art | v865 `test_kopf_…[DK_TEST_KLASSISCH]` |
+| 4a | 4 | Prüfsumme nicht verglichen | v866 `test_vergleich[weicht ab]`, `test_pruefsummen_im_repo_kaputt` (2 gültige Fassungen) |
+| 4b | 4 | fehlendes age nicht als „nicht installiert“ gemeldet | v866 `test_vergleich[fehlt]` |
+| 4c | 4 | Rückgabe ohne age | v819 `test_als_kindprozess_wie_update_sh` |
+| 4d | 7 | Zusammenfassung „age: …“ anders | v819 (11: jeder Vergleich der vollen Ausgabe) |
+| 5a | 5 | `age.sha256`: Prüfsumme von `age/age` um eine Ziffer anders | v866 `test_gegen_die_datei_der_release_seite` |
+| 5b | 5 | `age.sha256`: Prüfsumme der Datei von der Release-Seite um eine Ziffer anders | v866 `test_pruefsummen_datei` |
+| 6 | 6 | `.gitattributes` ohne die Regel für `age.sha256` | v866 `test_lf_ueber_gitattributes` |
+| – | 8 | – | keine Gegenprobe: Arbeitsweise (wie eine neue Fassung ins Repo kommt); die Prüfung selbst belegen 5a und 5b |

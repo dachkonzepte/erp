@@ -9,6 +9,7 @@
 """
 
 import ast
+import hashlib
 import importlib.util
 import os
 import stat
@@ -257,10 +258,15 @@ def test_main_meldet_befund_mit_rueckgabe_1(tmp_path):
     system.mkdir()
     for einheit in pe.einheiten():
         (system / einheit.name).write_bytes(einheit.read_bytes())
+    age = pe._auf_dem_server(wurzel, pe.AGE)                       # seit 1.11.77: age mit eingespeister Prüfsumme (wie test_v819)
+    age.parent.mkdir(parents=True, exist_ok=True)
+    age.write_bytes(b"attrappe")
+    soll = {"age_erwartet": ("1.4.0", hashlib.sha256(b"attrappe").hexdigest())}
     zeilen = []
-    assert pe.main(["--ziel", str(system), "--wurzel", str(wurzel)], ausgabe=zeilen.append, modus=_rechte(backups=0o775), darf=lambda p: True) == 1
+    assert pe.main(["--ziel", str(system), "--wurzel", str(wurzel)], ausgabe=zeilen.append, modus=_rechte(backups=0o775), darf=lambda p: True,
+                   **soll) == 1
     assert zeilen[0].startswith("!!! /home/tobias/backups hat 0775 statt 0750")
     assert zeilen[-1] == "Ordner: mindestens ein Befund an erp-data oder backups -- nichts geändert."
     zeilen.clear()
-    assert pe.main(["--ziel", str(system), "--wurzel", str(wurzel)], ausgabe=zeilen.append, modus=_rechte(), darf=lambda p: True) == 0
+    assert pe.main(["--ziel", str(system), "--wurzel", str(wurzel)], ausgabe=zeilen.append, modus=_rechte(), darf=lambda p: True, **soll) == 0
     assert zeilen[-1] == "Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750."
