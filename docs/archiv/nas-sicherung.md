@@ -1228,3 +1228,84 @@ vor `swapoff` mit `free -m` prüfen, dass der belegte Swap in den verfügbaren A
 
 Offen: Schritt 8 (Zeitplan und Abholung am 08.12.2026 früh), dann Schritt 9 (B am Rechner); danach N-3c. Seit diesem Lauf sichert der Server nur noch
 verschlüsselt; die Sicherungen im Klartext von vorher löscht backup.sh nach 14 Tagen, am NAS bleiben sie bis NAS-9.
+
+
+## Umsetzung 1.11.80 (N-3c, Teil 1: die Frist in backup.sh)
+
+### Was gebaut ist
+
+- `scripts/server/backup.sh`, Schritt 5: statt `find "$ZIEL" -type f -mtime +14 -delete` die Funktion `frist_anwenden()` (ein Python-Teil wie
+  `status_schreiben()`, `python3 -I -`, Argumente Ordner und Stempel des Laufs). Sie läuft als letzter Schritt nach dem Verschieben in den Ordner, also nur
+  nach einer gelungenen Sicherung; vor „Backup fertig“.
+- Erkannt als Sicherung wird nur, was oben im Ordner genau so heißt: `db_<Stempel>.sql.gz.age`, `data_<Stempel>.tar.gz.age`, `env_<Stempel>.age`, Stempel
+  `JJJJMMTT-HHMMSS` mit gültigem Datum. Der Tag kommt aus dem Stempel (UTC wie STAMP), nie aus der Zeit der Datei.
+- Bleibt: (a) jede Sicherung, deren Tag weniger als 30 Tage vor dem Tag des Laufs liegt (heute und die 29 Tage davor; ein Tag nach dem Lauf ebenso), (b) je
+  Monat der Monatsstand -- die älteste vollständige Sicherung des Monats (alle drei Dateien) --, solange der Monat weniger als 12 Monate vor dem Monat des Laufs
+  liegt (dieser und die 11 davor). Eine unvollständige Sicherung ist nie Monatsstand; nach 30 Tagen geht sie. Alles andere einer Sicherung wird gelöscht (alle
+  ihre Dateien).
+- Alles andere im Ordner -- die Sicherungen im Klartext von vor 1.11.76, Dateien mit fremdem Namen, Dateien in Unterordnern -- wie bis 1.11.79: nach der Zeit
+  der Datei, gelöscht ab 15 ganzen Tagen (dieselbe Rechnung wie `find -mtime +14`). Ordner bleiben stehen. Links folgt sie nicht und löscht sie nicht (wie
+  `find -type f`).
+- Schutz: ist der Stempel des Laufs kein Datum oder liegt die Sicherung dieses Laufs nicht vollständig im Ordner, bricht sie ab, bevor sie etwas löscht
+  (Meldung auf stderr, über `set -e` Rückgabe 1, Status und Hinweis auf „Start“ wie bei jedem Abbruch).
+- Auf stdout schreibt sie nichts -- dort steht weiter nur „Backup fertig: <Stempel>“ (das Journal des Zeitplans und die Tests lesen genau das).
+
+Längste Frist: ein Monatsstand vom Tag d des Monats m geht beim ersten Lauf im Monat m+12 -- er lag also höchstens 12 Monate am Server. Das NAS spiegelt den
+Ordner (Imagesicherung, NAS-5) und hält 30 Tage Schnappschüsse; zusammen höchstens 13 Monate (12 Monate + 30 Tage), die Frist für die Datenschutzerklärung.
+Platz am Server: rund 42 Sicherungen (30 tägliche, bis zu 12 Monatsstände, die sich teils decken), heute je Nacht rund 11 MB.
+
+Eingespielt wird erst nach den Schritten 8 und 9 von N-3b (Betriebsvorgabe 07.12.2026); update.sh installiert backup.sh nicht -- `pruefe_einheiten.py`
+meldet die Abweichung mit dem Befehl (Server-Schritte N-3c).
+
+### Abweichungen vom Bauplan und von den Antworten
+
+1. Monatsstand: der Bauplan N-3 (NAS-4) nannte „die erste gelungene nächtliche Sicherung eines Monats“. backup.sh sieht an den Dateien nicht, ob eine
+   Sicherung aus dem Zeitplan oder von Hand (update.sh) kam -- Monatsstand ist deshalb die älteste vollständige Sicherung des Monats. Am Monatsersten ist das
+   die nächtliche um 02:00 UTC, außer jemand sichert am Ersten zwischen 00:00 und 02:00 UTC von Hand; auch die ist eine vollständige, geprüfte Sicherung.
+2. Tag und Monat zählen nach dem Stempel in UTC (der Server läuft in UTC), nicht nach Berliner Zeit (Regel 20 gilt für das ERP, backup.sh rechnet wie seine
+   Dateinamen). Die nächtliche Sicherung am Ersten um 02:00 UTC liegt auch in Berlin am Ersten; nur eine Sicherung von Hand am Ersten zwischen 00:00 und
+   01:00 Uhr Berliner Zeit (Sommerzeit bis 02:00) zählt zum Monat davor -- ohne Folgen für die Frist.
+
+### Festlegungen 1.11.80 (Bitte bestätigen)
+
+1. Tägliche Stände bleiben, solange ihr Tag weniger als 30 Tage vor dem Tag des Laufs liegt (heute und die 29 davor) -- nach dem Stempel im Namen.
+2. Monatsstände bleiben, solange ihr Monat weniger als 12 Monate vor dem Monat des Laufs liegt (dieser und die 11 davor).
+3. Monatsstand ist die älteste vollständige Sicherung des Monats (alle drei Dateien); eine unvollständige ist nie Monatsstand und geht nach 30 Tagen.
+4. Gerechnet wird nach dem Stempel im Namen (UTC), nie nach der Zeit der Datei.
+5. Alles andere im Ordner (Klartext von vor 1.11.76, fremde Namen, Unterordner) wie bis 1.11.79 nach 14 Tagen (`find -mtime +14`); Ordner bleiben.
+6. Ohne gültigen Stempel oder ohne die vollständige Sicherung dieses Laufs im Ordner: Abbruch ohne zu löschen, Rückgabe 1.
+7. Die Frist ist der letzte Schritt, nach dem Verschieben in den Ordner -- nur nach einer gelungenen Sicherung.
+8. Auf stdout schreibt die Frist nichts; sie protokolliert nicht, was sie löscht (wie `find -delete` vorher).
+9. Links folgt sie nicht und löscht sie nicht, auch nicht in Unterordnern.
+10. Eine Sicherung mit einem Tag nach dem Lauf (Uhr verstellt) bleibt.
+
+### Tests und Prüfung 1.11.80
+
+- Neu `tests/test_v868_sicherung_frist.py` (13 Tests): der Python-Teil aus backup.sh wörtlich mit festem Stempel (Grenzen 29/30 Tage und 11/12 Monate,
+  Monatsstand, unvollständige, Stempel statt Zeit der Datei, Zukunft, andere Dateien mit der Grenze von find, Abbruch ohne eigene Sicherung und ohne
+  gültigen Stempel, Links echt -- auf diesem Rechner übersprungen, Windows erlaubt ohne Recht keine Links -- und nachgestellt), der Aufbau in backup.sh und
+  backup.sh als Ganzes in der Testwelt mit echtem age.
+- Angepasste Erwartung: `tests/test_v851_sicherung_status.py::test_aufbau_von_backup_sh` -- alt: die Zeile `find "$ZIEL" -type f -mtime +14 -delete` genau
+  einmal; neu: der Aufruf `frist_anwenden` genau einmal (Prüfung der Frist selbst in test_v868). `test_alte_sicherungen_und_reste` unverändert grün (die alte
+  Datei `db_…sql` fällt jetzt unter „anderes nach 14 Tagen“).
+
+### Gegenproben 1.11.80
+
+Je Festlegung backup.sh geändert, der genannte Test FAILED (nicht ERROR), danach byte-genau zurück (SHA-256 gleich):
+
+| Festlegung | Gegenprobe | rot |
+|---|---|---|
+| 1 | 31 statt 30 Tage | test_taeglich_30_tage |
+| 2 | 13 statt 12 Monate | test_monatsstand_12_monate |
+| 3 | Monatsstand auch unvollständig; Monatsstand die jüngste | test_monatsstand_ist_die_aelteste_vollstaendige (beide) |
+| 4 | Tag aus der Zeit der Datei | test_nach_dem_stempel_nicht_nach_der_zeit_der_datei |
+| 5 | 13 statt 14 Tage | test_andere_dateien_nach_14_tagen_wie_bisher |
+| 6 | ohne Prüfung der eigenen Sicherung; ohne Prüfung des Stempels | test_ohne_die_sicherung_dieses_laufs_nichts_geloescht; test_stempel_kein_datum |
+| 7 | Frist vor dem Verschieben | test_aufbau, test_backup_sh_mit_frist |
+| 8 | eine Zeile auf stdout | test_taeglich_30_tage, test_backup_sh_mit_frist |
+| 9 | Links wie Dateien; in Unterordnern wie Dateien | test_links_folgt_sie_nicht_nachgestellt (beide) |
+| 10 | „0 <= Alter“ (Zukunft gelöscht) | test_zukunft_bleibt |
+
+Zwei blieben beim ersten Lauf grün und wurden nachgezogen: 9 (der nachgestellte Link sah gefolgt weder wie eine Datei noch wie ein Ordner aus -- jetzt mit
+echtem Ziel) und 10 (die künftige Sicherung war zugleich Monatsstand -- jetzt zwei im selben Monat); danach dieselben Gegenproben rot, alle dreizehn noch
+einmal auf dem Endstand der Tests.

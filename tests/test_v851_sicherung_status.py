@@ -138,7 +138,7 @@ def test_aufbau_von_backup_sh():
                     "gzip -t \"$TMP/data_$STAMP.tar.gz\"\n",
                     "chmod 640 \"$TMP/db_$STAMP.sql.gz.age\" \"$TMP/data_$STAMP.tar.gz.age\" \"$TMP/env_$STAMP.age\"\n",
                     "setfacl -m u:nasbackup:r \"$TMP/db_$STAMP.sql.gz.age\" \"$TMP/data_$STAMP.tar.gz.age\" \"$TMP/env_$STAMP.age\"\n",
-                    "find \"$ZIEL\" -type f -mtime +14 -delete\n", "echo \"Backup fertig: $STAMP\"\n"):
+                    "frist_anwenden\n", "echo \"Backup fertig: $STAMP\"\n"):  # seit 1.11.80 die Frist statt find -mtime +14 (test_v868)
         assert text.count(pflicht) == 1, pflicht
     # seit 1.11.76 räumt der Abbruch zuerst den Zwischenordner dieses Laufs (Klartext), dann der Status
     assert "trap 'rc=$?; trap - ERR; rm -f -- \"$TMP\"/*_\"$STAMP\".* || true; status_schreiben \"$rc\"" in text

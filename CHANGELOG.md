@@ -4,6 +4,17 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.80 – NAS-Sicherung: die Frist der Sicherungen in backup.sh (N-3c)
+
+Entscheidungen des Betriebs vom 04.12.2026 zu NAS-4 und NAS-5 („F2 mit Imagesicherung“): der Server hält die Frist, das NAS spiegelt den Ordner der
+Sicherungen und hält dazu 30 Tage Schnappschüsse. `backup.sh` löscht deshalb nicht mehr alles nach 14 Tagen (`find -mtime +14`), sondern als letzten
+Schritt nach einer gelungenen Sicherung über `frist_anwenden()`: eine Sicherung (die drei Dateien `db_`, `data_`, `env_` mit demselben Stempel) bleibt, solange
+ihr Tag weniger als 30 Tage vor dem Tag des Laufs liegt, oder als Monatsstand -- die älteste vollständige Sicherung ihres Monats --, solange ihr Monat weniger
+als 12 Monate zurückliegt. Gerechnet wird nach dem Stempel im Namen, nicht nach der Zeit der Datei. Alles andere im Ordner (die Sicherungen im Klartext von
+vor 1.11.76, fremde Namen, Unterordner) läuft wie bisher nach 14 Tagen aus; Links folgt die Frist nicht. Gelöscht wird nur, wenn die Sicherung dieses Laufs
+vollständig im Ordner liegt, und auf stdout steht weiter nur „Backup fertig“. Zusammen mit den Schnappschüssen am NAS liegt eine Sicherung höchstens 13 Monate
+vor -- die Frist für die Datenschutzerklärung.
+
 ## 1.11.79 – NAS-Sicherung: die Empfänger A und B im Repo (N-3b)
 
 Der Betrieb hat am 07.12.2026 die beiden Schlüsselpaare erzeugt (age 1.4.0 am Rechner, Post-Quanten) und eine Probe für beide mit Stick A und Stick B
