@@ -859,14 +859,26 @@ neben einem Post-Quanten-Schlüssel lehnt age die Mischung selbst ab, der Fall p
 
 ### Wiederherstellen aus der verschlüsselten Sicherung (ab 1.11.76)
 
-Schlüssel A oder B (Datei vom Stick); am Server nur in den Arbeitsspeicher (`umask 077; install -d -m 700 /dev/shm/dk-schluessel; cat >
-/dev/shm/dk-schluessel/k.txt`, die geheime Zeile einfügen, Strg+D) und danach löschen (`rm -r /dev/shm/dk-schluessel`). `S` ist der Stempel der Sicherung.
+Schlüssel A oder B (Datei vom Stick) kommt am Server nur in den Arbeitsspeicher und wird danach gelöscht. **Seit 07.12.2026 (Betreibervorgabe) so:**
+
+1. Am Rechner vorher prüfen: Einstellungen → System → Zwischenablage -- „Zwischenablageverlauf“ und „Teilen über Geräte“ aus.
+2. Die Schlüsseldatei nie in einem Editor öffnen (der Windows-Editor stellt Inhalte wieder her). Nur die geheime Zeile per PowerShell in die
+   Zwischenablage (Laufwerk und Name der Datei auf dem Stick anpassen):
+   `Get-Content E:\<Datei des Schlüssels> | Where-Object { $_ -like 'AGE-SECRET-KEY-PQ-1*' } | Set-Clipboard`
+3. Am Server verdeckt einfügen, dann Enter (die Zeile erscheint nicht):
+   `install -d -m 700 /dev/shm/dk-schluessel && (umask 077 && IFS= read -rs Z && printf '%s\n' "$Z" > /dev/shm/dk-schluessel/k.txt); echo`
+4. Gleich danach am Rechner die Zwischenablage überschreiben: `Set-Clipboard -Value 'leer'`.
+5. Am Ende am Server: `shred -u /dev/shm/dk-schluessel/k.txt; rmdir /dev/shm/dk-schluessel`.
+
+`S` ist der Stempel der Sicherung.
 
 - Datenbank (in eine leere Datenbank): `age -d -i /dev/shm/dk-schluessel/k.txt db_$S.sql.gz.age | gunzip | psql -v ON_ERROR_STOP=1 -d <leere Datenbank>`
 - Dateien: `age -d -i /dev/shm/dk-schluessel/k.txt data_$S.tar.gz.age | tar xzf - -C <Ziel>` (legt `erp-data` an)
 - Umgebung: `age -d -i /dev/shm/dk-schluessel/k.txt -o <Ziel>/.env env_$S.age && chmod 600 <Ziel>/.env`
 
-Die vollständige Probe-Wiederherstellung (Wegwerf-Datenbank, Vergleich von Revision, Zeilen je Tabelle und Ablage) kommt mit den Server-Schritten N-3b.
+Die vollständige Probe-Wiederherstellung (Wegwerf-Datenbank, Vergleich von Revision, Zeilen je Tabelle und Ablage) steht in den Server-Schritten
+N-3b, Schritt 6 (`server_schritte_n3b_3a49d6c4.txt`, nach dem Einspielen im Archiv der Berichte) -- für eine künftige Probe als Vorlage, Schritt 6a
+wie oben.
 Seit 1.11.77: `age` ist am Server `/usr/local/bin/age` (1.4.0, im Suchpfad vor `/usr/bin`) -- das Paket aus Ubuntu (1.2.1) öffnet die
 Post-Quanten-Schlüssel nicht. Außerhalb des Servers age 1.4.0 oder neuer.
 
@@ -1175,3 +1187,14 @@ byte-gleich zurück (SHA-256 geprüft). Geändert wurden nur `scripts/server/sic
 | 3 | 3 | „noch nicht“ ohne zwei Empfänger entfällt (`if False:`) | v865 `test_noch_ohne_empfaenger_kein_befehl` (7 Fälle ohne zwei gültige Empfänger) |
 | – | 2 | – | keine Gegenprobe: Arbeitsweise (wie ein neuer Schlüssel ins Repo kommt), steht im Kopf der Datei |
 | – | 4 | – | keine Gegenprobe: Server-Schritte, geprüft am Server (A passt, env gleich, Zählungen, Ablage) |
+
+
+## Antworten des Betriebs vom 07.12.2026 (Bestätigung 1.11.77 bis 1.11.79)
+
+- 1.11.77 bis 1.11.79 bestätigt: die Festlegungen 1.11.77-1 bis -8, 1.11.78-1 bis -5 und 1.11.79-1 bis -4 sowie die Abweichungen 1 bis 12. Der Bericht
+  (`bericht_11177_11179_3a49d6c4.txt`) und die Schritte am Rechner (`schritte_schluessel_windows_n3b.txt`) liegen seither im Archiv der Berichte.
+- **Vorgabe zu Schritt 6a der Server-Schritte N-3b und für jede künftige Probe-Wiederherstellung:** den Schlüssel nicht im Editor öffnen (der Windows-Editor
+  stellt Inhalte wieder her), sondern per PowerShell nur die Zeile in die Zwischenablage legen; vorher Zwischenablageverlauf und Teilen über Geräte prüfen
+  (aus), danach die Zwischenablage überschreiben. Übernommen in „Wiederherstellen aus der verschlüsselten Sicherung“ oben und in Schritt 6a von
+  `server_schritte_n3b_3a49d6c4.txt`.
+- N-3b wird am 07.12.2026 eingespielt (3a49d6c4), Schritt 8 am Morgen des 08.12., danach Schritt 9 (B am Rechner).
