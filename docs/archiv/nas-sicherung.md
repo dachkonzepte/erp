@@ -859,16 +859,20 @@ neben einem Post-Quanten-Schlüssel lehnt age die Mischung selbst ab, der Fall p
 
 ### Wiederherstellen aus der verschlüsselten Sicherung (ab 1.11.76)
 
-Schlüssel A oder B (Datei vom Stick) kommt am Server nur in den Arbeitsspeicher und wird danach gelöscht. **Seit 07.12.2026 (Betreibervorgabe) so:**
+Schlüssel A oder B (Datei vom Stick) kommt am Server nur in den Arbeitsspeicher und wird danach gelöscht. **Seit 07.12.2026 (Betreibervorgaben) so:**
 
-1. Am Rechner vorher prüfen: Einstellungen → System → Zwischenablage -- „Zwischenablageverlauf“ und „Teilen über Geräte“ aus.
-2. Die Schlüsseldatei nie in einem Editor öffnen (der Windows-Editor stellt Inhalte wieder her). Nur die geheime Zeile per PowerShell in die
+1. Am Server vorher den Swap prüfen: `swapon --show`. Zeigt er eine Zeile (am Server seit jeher `/swapfile`, 2 GB), für die Dauer abschalten -- sonst
+   könnte der Kernel Seiten von `/dev/shm` samt Schlüssel und Daten auf die Platte auslagern: `free -m` (der belegte Swap muss in den verfügbaren
+   Arbeitsspeicher passen, sonst nicht abschalten und zuerst klären), dann `sudo swapoff -a && swapon --show` (keine Zeile mehr).
+2. Am Rechner vorher prüfen: Einstellungen → System → Zwischenablage -- „Zwischenablageverlauf“ und „Teilen über Geräte“ aus.
+3. Die Schlüsseldatei nie in einem Editor öffnen (der Windows-Editor stellt Inhalte wieder her). Nur die geheime Zeile per PowerShell in die
    Zwischenablage (Laufwerk und Name der Datei auf dem Stick anpassen):
    `Get-Content E:\<Datei des Schlüssels> | Where-Object { $_ -like 'AGE-SECRET-KEY-PQ-1*' } | Set-Clipboard`
-3. Am Server verdeckt einfügen, dann Enter (die Zeile erscheint nicht):
+4. Am Server verdeckt einfügen, dann Enter (die Zeile erscheint nicht):
    `install -d -m 700 /dev/shm/dk-schluessel && (umask 077 && IFS= read -rs Z && printf '%s\n' "$Z" > /dev/shm/dk-schluessel/k.txt); echo`
-4. Gleich danach am Rechner die Zwischenablage überschreiben: `Set-Clipboard -Value 'leer'`.
-5. Am Ende am Server: `shred -u /dev/shm/dk-schluessel/k.txt; rmdir /dev/shm/dk-schluessel`.
+5. Gleich danach am Rechner die Zwischenablage überschreiben: `Set-Clipboard -Value 'leer'`.
+6. Am Ende am Server: `shred -u /dev/shm/dk-schluessel/k.txt; rmdir /dev/shm/dk-schluessel`, dazu alles Zurückgespielte aus `/dev/shm` löschen; erst
+   danach den Swap wieder an: `sudo swapon -a && swapon --show` (die Zeile von vorher).
 
 `S` ist der Stempel der Sicherung.
 
@@ -877,8 +881,8 @@ Schlüssel A oder B (Datei vom Stick) kommt am Server nur in den Arbeitsspeicher
 - Umgebung: `age -d -i /dev/shm/dk-schluessel/k.txt -o <Ziel>/.env env_$S.age && chmod 600 <Ziel>/.env`
 
 Die vollständige Probe-Wiederherstellung (Wegwerf-Datenbank, Vergleich von Revision, Zeilen je Tabelle und Ablage) steht in den Server-Schritten
-N-3b, Schritt 6 (`server_schritte_n3b_3a49d6c4.txt`, nach dem Einspielen im Archiv der Berichte) -- für eine künftige Probe als Vorlage, Schritt 6a
-wie oben.
+N-3b, Schritt 6 (`server_schritte_n3b_3a49d6c4.txt`, nach dem Einspielen im Archiv der Berichte) -- für eine künftige Probe als Vorlage, Swap und
+Schlüssel wie oben (1 bis 6).
 Seit 1.11.77: `age` ist am Server `/usr/local/bin/age` (1.4.0, im Suchpfad vor `/usr/bin`) -- das Paket aus Ubuntu (1.2.1) öffnet die
 Post-Quanten-Schlüssel nicht. Außerhalb des Servers age 1.4.0 oder neuer.
 
@@ -1198,3 +1202,29 @@ byte-gleich zurück (SHA-256 geprüft). Geändert wurden nur `scripts/server/sic
   (aus), danach die Zwischenablage überschreiben. Übernommen in „Wiederherstellen aus der verschlüsselten Sicherung“ oben und in Schritt 6a von
   `server_schritte_n3b_3a49d6c4.txt`.
 - N-3b wird am 07.12.2026 eingespielt (3a49d6c4), Schritt 8 am Morgen des 08.12., danach Schritt 9 (B am Rechner).
+
+
+## Einspielen von N-3b (Betreiberangabe 07.12.2026)
+
+N-3b (Stand 3a49d6c4 = 1.11.79, darin 1.11.76 bis 1.11.78) am 07.12.2026 eingespielt mit `bildgrundlage/server_schritte_n3b_3a49d6c4.txt`, Schritte 0 bis 7:
+
+- Schritt 0 wie erwartet, **aber Swap aktiv** (`/swapfile`, 2 GB) -- für Schritt 6 mit `swapoff -a` abgeschaltet, danach mit `swapon -a` wieder an (die
+  Server-Schritte sahen dafür nur eine Rückfrage vor).
+- update.sh mit genau den drei angekündigten Meldungen (backup.sh, Empfängerdatei, age); Hash und die vier Prüfsummen gleich.
+- age 1.4.0: `sha256sum -c` OK für die Datei von der Release-Seite und `age/age`; die Angabe der Release-Seite gleich der ersten Zeile von `age.sha256`
+  (63d2f666…650867cd); installiert `6626cb0c…`, `v1.4.0`, `command -v age` = `/usr/local/bin/age`.
+- Empfängerdatei gleich der aus dem Repo, Probe zweimal `mlkem768x25519`.
+- backup.sh: vorher `9f603da1…` (1.11.64), 96 Zeilen Unterschied, danach `c912303b…`; `pruefe_einheiten.py` ohne „!!!“, rc=0.
+- Lauf von Hand (Stempel 20261207-160648): rc=0, die drei `.age`, `backups-unfertig` leer, Status „hand“; je Datei zwei Empfänger, Anfang „ag“,
+  `nasbackup` r--, für `nasbackup` lesbar.
+- Probe-Wiederherstellung mit A (Zeile per `Set-Clipboard`, Zwischenablageverlauf und Teilen über Geräte aus, danach überschrieben): A passt (Zeile 9),
+  .env gleich, Auszug vollständig; erp-data 465 = 465 Dateien, 0 Abweichungen der Prüfsummen; `dk_probe_n3b` rc=0, 217 = 217 Zeilen (Tabellen und Revision)
+  ohne Unterschied, alembic `b7d4f2a8c6e3`; Ablage 3 von 3 ohne Abweichung.
+- Aufgeräumt: Schlüssel mit `shred`, `/dev/shm/dk-probe` und die Wegwerf-Datenbank gelöscht, Swap wieder an, `~/age-v1.4.0` gelöscht.
+
+**Vorgabe für künftige Probe-Wiederherstellungen:** Swap prüfen und für die Dauer abschalten -- übernommen in „Wiederherstellen aus der verschlüsselten
+Sicherung“ (Punkte 1 und 6) und in die Schritte 0, 6 und 6g der Server-Schritte N-3b (die Vorlage, wenn sie ins Archiv der Berichte wandert). Dazu ergänzt:
+vor `swapoff` mit `free -m` prüfen, dass der belegte Swap in den verfügbaren Arbeitsspeicher passt (der Server hat 4 GB).
+
+Offen: Schritt 8 (Zeitplan und Abholung am 08.12.2026 früh), dann Schritt 9 (B am Rechner); danach N-3c. Seit diesem Lauf sichert der Server nur noch
+verschlüsselt; die Sicherungen im Klartext von vorher löscht backup.sh nach 14 Tagen, am NAS bleiben sie bis NAS-9.
