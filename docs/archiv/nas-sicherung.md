@@ -1406,3 +1406,79 @@ byte-genau zurück (SHA-256 verglichen).
 - Fund im ersten Lauf der vollen Suite (vor dem Commit): `tests/test_v732_lohndatei_vermerk_postgresql.py::test_jede_aktion_passt_in_ihre_spalte` rot --
   die Aktion stand als Konstante `AKTION` im Aufruf von `record_audit_entry()`, der Wächter prüft nur wörtliche Texte gegen die Länge von
   `audit_logs.action`. Behoben: die Aktion steht wörtlich im Aufruf (24 Zeichen), die Konstante ist entfernt; Gegenprobe 5 danach erneut rot.
+
+
+## Abschluss von N-3b und Einspielen von N-3c (Betreiberangaben vom 08.12.2026)
+
+**N-3b, Schritte 8 und 9 ohne Befund:** die Nacht zum 08.12. -- Sicherung 02:00 UTC mit `art=zeitplan`, rc 0; Abholung 04:30 UTC, rc 0; 0 Ablehnungen;
+Vergleich (`pruefe_einheiten.py`) rc 0. Schlüssel B am Rechner an `env_20261208-020001` geöffnet, rc 0. Die Server-Schritte N-3b
+(`server_schritte_n3b_3a49d6c4.txt`) liegen seitdem im Archiv der Berichte. N-3b ist damit abgeschlossen.
+
+**N-3c am 08.12.2026 eingespielt** (b29fe4e2 = 1.11.81, Datenbank auf `c4a8e2f6b9d1`). Bestätigt: die Festlegungen 1.11.80-1 bis -10 und 1.11.81-1 bis -12
+und die Abweichungen 1 bis 6 des Berichts. Frage N3c-1: der Klartext am Server von Hand gelöscht (Server-Schritt 5: 124 Dateien, 463 MB, 0 jünger als der
+Umstieg auf die Verschlüsselung). Der Bericht (`bericht_11180_11181_b29fe4e2.txt`) und die Stichpunkte für die Datenschutzerklärung
+(`datenschutz_sicherung_2026-12-07.md`) liegen seitdem im Archiv der Berichte; die Server- und UGOS-Schritte N-3c bleiben unter `bildgrundlage/`, bis
+Schritt 8, Teil D (NAS-9) und Schritt 10 erledigt sind -- berichtigt am 08.12.2026 nach den Punkten unten.
+
+- update.sh: vor FERTIG zwei Zeilen mit „!!!“ -- die Meldung von `pruefe_einheiten.py` („backup.sh weicht vom Repo ab …“) und darunter die Zusammenfassung
+  von update.sh „Einheiten weichen vom Repo ab (oben)“. Die Server-Schritte nannten nur die erste. **Für künftige Server-Schritte:** jede erwartete Meldung
+  des Vergleichs bringt in update.sh diese zweite Zeile mit -- die Erwartung nennt beide (update.sh liegt nur am Server, die Zeile steht nicht im Repo).
+- backup.sh: 81 Zeilen Unterschied, danach `4d6be513…`; Lauf von Hand rc 0; 12 `.age` (vier Sicherungen: N-3b von Hand am 07.12., die Nacht, update.sh und
+  Schritt 3 am 08.12.).
+- „Erledigt“ am Hinweis „Meldungen des NAS ansehen“ wurde vor dem Blick in UGOS geklickt (Woche 2026-12-07, ein Eintrag in der Historie) -- der Hinweis
+  kommt am 14.12.2026 wieder.
+- UGOS B: `/home/tobias` ließ sich im Assistenten nicht aufklappen -- `nasbackup` hat dort nur `--x` (ACL seit N-1b), die Auflistung endet mit rc 23 (so
+  schon in N-1b beobachtet). Gelöst mit `setfacl -m u:nasbackup:r-x /home/tobias` für die Dauer des Assistenten, danach wieder `--x`. Aufgenommen in
+  „Neueinrichtung der Abholung am NAS“ unten und in Schritt 6 der Server-Schritte N-3c. `pruefe_einheiten.py` prüft diese ACL nicht.
+- Die neue Aufgabe lief gleich nach dem Erstellen (Einstellung „Sicherung sofort nach Erstellung“, ab Werk an -- noch mit `r-x` und der Freigabe der
+  Ordnerauswahl) und danach einmal von Hand mit `--x` ohne Freigabe: beide rc 0, Block `-svtre.iLsfxCIvu` wie bisher, keine Ablehnung; 12 Dateien in
+  „erp-sicherung“, gleich der Zahl am Server.
+- Die alte Aufgabe ist gelöscht -- UGOS fragt dabei nicht nach den Daten, sie bleiben. Der alte Bestand liegt nicht in einem eigenen freigegebenen Ordner,
+  sondern im Benutzerordner: „Persönlicher Ordner/Backup ERP“, 445 Elemente, unverändert. Teil D der UGOS-Schritte löscht nur diesen Unterordner (Papierkorb
+  des übergeordneten Ordners in UGOS nachsehen).
+
+**UGOS, wie es heißt** (Betreiberangabe 08.12.2026; die UGOS-Schritte N-3c sind entsprechend berichtigt):
+
+- Ordner: Systemsteuerung → Freigegebene Ordner. Für „erp-sicherung“: „Im Netzwerk ausblenden“ an, „Unterordner … ausblenden“ an, Papierkorb aus, „Ordner
+  verschlüsseln“ aus; Rechte nur die Gruppe Administrator. „Nur für Administratoren zugänglich“ gehört zum Papierkorb (mit Papierkorb aus ohne Bedeutung).
+- Snapshot-App: für „erp-sicherung“ täglich, „Einmalig“, 07:00; „Verlauf“ (ab Werk aus) eingeschaltet mit „Nach Aufbewahrungstagen“ 30. Der erste
+  Schnappschuss von Hand.
+- Benachrichtigungen: Sprechblase oben rechts → Einstellungen; nur an/aus je App, alle an.
+- Sync & Backup: Typ „Server sichern“, Modus „Imagesicherung“ -- laut Text in UGOS ein Spiegel. Keine Einstellung für Komprimierung oder Verschlüsselung.
+
+**Merkposten 07.01.2027 -- löscht der Spiegel?** Dass die Imagesicherung im Ziel löscht, was am Server fehlt, sagt bisher nur der Text in UGOS; die Frist der
+Datenschutzerklärung (höchstens 13 Monate) hängt daran. Zum ersten Mal löscht backup.sh in der Nacht zum 07.01.2027 Stände nach der Frist: die drei
+Sicherungen vom 08.12.2026 (30 Tage alt); `20261207-160648` bleibt als Monatsstand Dezember. Nach der Abholung am 07.01.2027: am Server und in
+„erp-sicherung“ dieselbe Zahl Dateien, keine mit „20261208“ (Server-Schritt 10 N-3c). Bleiben sie am NAS stehen, ist NAS-5 F2 nicht erfüllt -- dann eine
+eigene Runde.
+
+Offen: Server-Schritt 8 am 09.12.2026 früh; Teil D (NAS-9) frühestens nach der Abholung am 14.12.2026; Schritt 10 am 07.01.2027; danach N-4.
+
+### Neueinrichtung der Abholung am NAS (Stand 08.12.2026)
+
+Für ein neues NAS, ein zurückgesetztes UGOS oder eine neue Aufgabe -- die Reihenfolge, mit den Bezeichnungen aus UGOS; Einzelheiten und Erwartungen in den
+Server- und UGOS-Schritten N-3c (Archiv der Berichte):
+
+1. Am Server die Freigabe der Ordnerauswahl (höchstens 30 Minuten) und für die Dauer des Assistenten Lesen auf `/home/tobias` für `nasbackup` (als tobias):
+
+       date -d '+30 min' +%s | sudo tee /etc/dk-sicherung/ordnerauswahl-bis > /dev/null && sudo chmod 644 /etc/dk-sicherung/ordnerauswahl-bis
+       setfacl -m u:nasbackup:r-x /home/tobias
+
+2. UGOS: Benachrichtigungen (Sprechblase oben rechts → Einstellungen) alle an; Systemsteuerung → Freigegebene Ordner → „erp-sicherung“ wie oben (im Netzwerk
+   und Unterordner ausgeblendet, Papierkorb aus, nicht verschlüsselt, nur Gruppe Administrator); Snapshot-App für diesen Ordner täglich 07:00, „Verlauf“ an,
+   „Nach Aufbewahrungstagen“ 30.
+3. UGOS: Sync & Backup → neue Aufgabe, Typ „Server sichern“, Modus „Imagesicherung“, rsync über SSH als `nasbackup` (Passwort), Quelle
+   `/home/tobias/backups/`, Ziel „erp-sicherung“, täglich 05:30. „Sicherung sofort nach Erstellung“ ist ab Werk an -- die Aufgabe läuft beim Speichern (am
+   08.12.2026 ohne Befund).
+4. Am Server gleich danach zurück und prüfen:
+
+       sudo rm /etc/dk-sicherung/ordnerauswahl-bis
+       setfacl -m u:nasbackup:--x /home/tobias
+       getfacl -p /home/tobias | grep nasbackup
+
+   Erwartet: `user:nasbackup:--x` -- `pruefe_einheiten.py` meldet ein stehengebliebenes `r-x` nicht.
+5. Die Aufgabe einmal von Hand starten; im Journal (`sudo journalctl -t dk-nas-abholung`) die Abholung mit rc 0 und keine Ablehnung; die Zahl der Dateien in
+   „erp-sicherung“ gleich der Zahl der `.age` am Server; den ersten Schnappschuss von Hand.
+6. Eine alte Aufgabe erst danach löschen (UGOS fragt nicht nach den Daten -- sie bleiben); ihren Bestand löschen, sobald nichts mehr von ihm abhängt (wie
+   NAS-9).
+7. Nach jedem Wechsel des Passworts von `nasbackup` den nächsten geplanten Lauf prüfen (Merkposten vom 03.12.2026).

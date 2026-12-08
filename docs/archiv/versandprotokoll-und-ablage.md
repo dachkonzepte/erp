@@ -378,3 +378,22 @@ Seit 1.11.29 (Nebenbefund N3 aus dem Bauplan P2, `docs/archiv/webseite-und-kunde
 Einsatzberichts bei der Unterschrift auf (Art „einsatzbericht“, `ServiceReport.pdf_document_id`, `app/service_reports.py::_feste_fassung()`); Download und
 Kundenportal nehmen ab dann diese Bytes. Versendet oder zugestellt wird ein Einsatzbericht nicht -- `app/dispatch_documents.py` führt die Art nur, weil jede Art
 der Ablage dort einen Eintrag braucht, und lehnt jede Zustellung ab. Vorher unterschriebene Berichte haben keine Fassung.
+
+## Befund 08.12.2026 -- Kopien in „Gesendete Elemente“ (Frage des Betriebs, kein Code geändert)
+
+Frage: Legt das ERP seine Mails über Microsoft 365 in „Gesendete Elemente“ ab? In Microsoft 365 gibt es keine Aufbewahrungsrichtlinie -- gesendete Mails
+bleiben dort unbegrenzt.
+
+- Ja, jede außer den beiden Mails des Kundenportals: `app/email_sending.py::_send_via_graph()` schickt `saveToSentItems` „true“, nur für `portal_link` und
+  `portal_code` „false“ (seit 1.11.5); `dispatch_email()` erzwingt das je Art (`PORTAL_TYPES`, sonst `ValueError` vor dem Versand). Eine Kopie entsteht also
+  bei Angebot, Auftrag, Rechnung samt Storno, Mahnung, Vertrag, Checkliste samt Abnahmeprotokoll, Behinderungs-, Wiederaufnahme- und Bedenkenanzeige -- je
+  mit Mailtext, Empfängern, CC und dem PDF (bis 3 MB) --, dazu bei den Aufgaben-Mails (nur Art und Link) und den Warnungen zur NAS-Sicherung an die Admins.
+  Abgelegt im Postfach aus Einstellungen → E-Mail-Versand.
+- Im Betrieb läuft der Versand über Microsoft 365 (Graph): die Mails des Portals gehen nur so, und das Portal versendet seit P1f. Über SMTP ließe sich die
+  Kopie nicht steuern -- dort lehnt das ERP die Mails des Portals ab.
+- Das ERP liest und löscht nichts in diesem Postfach. Seine eigene Spur: Versandprotokoll (Empfänger, CC, Betreff, Zeit, Ergebnis -- kein Mailtext, Regel 18)
+  und Ablage (das PDF mit Prüfsumme), beide ohne Löschfrist außer den Einträgen der Portal-Mails nach 24 Monaten (Regel 21). Nur in „Gesendete Elemente“
+  steht der Mailtext, wie er hinausging. Im ERP dient die Kopie nur beim Klären eines hängenden Eintrags (Kopfzeile `X-DK-Versand-ID`, in den Tagen nach dem
+  Versand) -- eine Aufbewahrungsrichtlinie für „Gesendete Elemente“ ändert am ERP nichts.
+- Welche Frist dort gelten soll (Handelsbriefe, Buchungsbelege, Datenschutzerklärung), entscheidet der Betrieb, gegebenenfalls mit dem Steuerbüro -- hier
+  nicht festgelegt.
