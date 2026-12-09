@@ -1528,6 +1528,11 @@ Ein Test oder Klicktest, der rot war und auf demselben Stand ohne Änderung grü
   /api/service-reports/1/zeiten“ (seit 30,2 s gesendet, kein Antwort-Kopf; im Verbindungsprotokoll keine passende Anfrage), danach „Seite nicht bereit“ und
   zwei Folgeprüfungen rot (29 von 31); `klicktest_alle.py` wiederholte ihn einmal, zweiter Lauf 31 von 31. Die Seite (Einsatzbericht) berührt N-2 nicht.
   Stand: abgefangen durch die Wiederholung, Ursache offen (Abschnitt „Stille Verbindungen (1.11.25)“).
+- **`klicktest_schlechtwetter`** -- 09.12.2026, Endlauf von 1.11.83 auf 63b518d4 (frische Arbeitskopie, zu zweit): „Fin: Uwe am 09.12. mit Stunden
+  (Sollzeit minus gebucht), am 10.12. die volle Sollzeit“ [False, True] statt [True, True] (29 von 30). Kein Wackler: rot an genau diesem Kalendertag.
+  Die Prüfung wählte die Zeile über „09.12.2026“ irgendwo im Text; „beantragt von … am“ nennt das Datum der echten Uhr (die stehende Uhr der Instanz gilt
+  für diesen Zeitpunkt nicht), und am 09.12.2026 trug auch die Zeile vom 10.12. dieses Datum. Stand: behoben mit 1.11.83 (Nachtrag), Abschnitt
+  „klicktest_schlechtwetter am 09.12.2026 (1.11.83, Nachtrag vom 09.12.2026)“.
 
 ## Umsetzung 1.11.25: `_waits_for()` wartet an der Sperre und auf beide Fäden
 
@@ -1908,3 +1913,21 @@ der Lauf vom 03.12. selbst -- ohne die feste Uhr rot (`sicherung-alt` zusätzlic
 
 **Festlegung 1.11.64 (Nachtrag) zum Testablauf (bestätigt vom Betrieb am 03.12.2026):** Ein Test, dessen Testdaten an einem festen Tag stehen, hält auch die
 Uhr fest, die der aufgerufene Code selbst liest (`app.berlin_time._utc_now`) -- sonst ist er nur bis zu einem Tag grün.
+
+## klicktest_schlechtwetter am 09.12.2026 (1.11.83, Nachtrag vom 09.12.2026)
+
+**Fund.** Im Endlauf von 1.11.83 auf 63b518d4 (09.12.2026) war `klicktest_schlechtwetter` rot, 174 andere Klicktests und die volle Suite grün. Die
+Prüfung „Fin: Uwe am 09.12. mit Stunden …“ (seit 1.9.216) nahm aus „Zeiten → Abwesenheiten“ die Zeilen von Uwe und unterschied sie mit
+`t.includes('09.12.2026')`: die Zeile vom 09.12. muss „Ausfall 5,50 h (Sollzeit 7,50 h − gebucht 2,00 h)“ tragen, jede andere „Ausfall 7,50 h“. Jede Zeile
+nennt aber auch „beantragt von Fin Finanzen am <Tag>“ -- der Zeitpunkt des Antrags kommt aus der echten Uhr, die stehende Uhr der Instanz (07.12.2026 10:00)
+gilt für ihn nicht. Am 09.12.2026 trug deshalb auch die Zeile vom 10.12. „09.12.2026“, landete im Zweig des 09.12. und war False. „Monat & Lohn“ rechnete
+richtig (Uwe 13,00 h = 5,50 + 7,50). Mit 1.11.82/1.11.83 hat das nichts zu tun: dieselbe Prüfung wäre auf jedem Stand an diesem Tag rot gewesen.
+Gesucht nach derselben Falle: kein anderer Klicktest wählt eine Zeile über ein bloßes Datum (`includes('TT.MM.JJJJ')`, Suche über `scripts/klicktest_*.py`).
+
+**Umsetzung.** Die Prüfung wählt die Zeile über den Ausfalltag mit Wochentag am Anfang ihrer zweiten Zeile (`Mi 09.12.2026 ·`, `Do 10.12.2026 ·` -- „beantragt
+… am“ nennt keinen Wochentag), und die Zeile vom 10.12. muss ihren Tag ausdrücklich tragen. Gegenprobe: der Endlauf selbst (die alte Fassung am 09.12.2026
+rot); die neue Fassung am selben Tag 30 von 30.
+
+**Festlegung 1.11.83 (Nachtrag) zum Testablauf (Bitte bestätigen):** Ein Klicktest wählt eine Zeile über ein Merkmal, das nur sie trägt (der Tag mit
+Wochentag, die Kennung) -- nie über ein bloßes Datum irgendwo in ihrem Text: ein Zeitpunkt aus der echten Uhr (angelegt, beantragt, gesendet) kann an
+jedem Tag dasselbe Datum tragen.

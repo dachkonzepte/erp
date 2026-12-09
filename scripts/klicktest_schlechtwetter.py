@@ -187,10 +187,13 @@ async def pruefen(tab, seed, p):
     p.pruefe("Fin: am betriebsfreien Tag eingetragen", [await tab.js("document.getElementById('swDialog').open"),
              await tab.js("[...document.querySelectorAll('#abwListe .zeile-name')].map(z=>z.innerText).filter(t=>t.includes('Schlechtwetter')).length")],
              [False, 6])
-    # seit 1.9.216 (L1a Stufe 6, Punkt 5): Stunden je Ausfalltag, abgeleitet -- Sollzeit minus gebuchte Arbeit (Uwe am 09.12.: 7,50 − 2,00)
+    # seit 1.9.216 (L1a Stufe 6, Punkt 5): Stunden je Ausfalltag, abgeleitet -- Sollzeit minus gebuchte Arbeit (Uwe am 09.12.: 7,50 − 2,00).
+    # Seit 1.11.83 (Nachtrag) die Zeile nach dem Ausfalltag mit Wochentag („Mi 09.12.2026 ·“): „beantragt … am“ nennt das Datum der echten Uhr --
+    # am 09.12.2026 trug auch die Zeile vom 10.12. „09.12.2026“ und landete im falschen Zweig.
     p.pruefe("Fin: Uwe am 09.12. mit Stunden (Sollzeit minus gebucht), am 10.12. die volle Sollzeit", await tab.js(
         "[...document.querySelectorAll('#abwListe .zeile')].map(z=>z.innerText).filter(t=>t.includes('Uwe Ohnekolonne'))"
-        ".map(t=>t.includes('09.12.2026')?t.includes('Ausfall 5,50 h (Sollzeit 7,50 h − gebucht 2,00 h)'):t.includes('Ausfall 7,50 h')).sort()"), [True, True])
+        ".map(t=>t.includes('Mi 09.12.2026 ·')?t.includes('Ausfall 5,50 h (Sollzeit 7,50 h − gebucht 2,00 h)')"
+        ":t.includes('Do 10.12.2026 ·')&&t.includes('Ausfall 7,50 h')).sort()"), [True, True])
     await tab.bild("schlechtwetter_fin_liste")
     await tab.warte_auf_neu_geladene_liste("document.querySelector('.reiter a[data-reiter=monat]').click()", "#lohnZeilen")
     p.pruefe("Fin: Monat & Lohn mit der Spalte Ausfall Schlechtwetter", await tab.js(
