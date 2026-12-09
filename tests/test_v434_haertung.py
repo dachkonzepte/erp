@@ -140,7 +140,9 @@ def test_health_get_und_head_ohne_anmeldung_gegen_echten_uvicorn():
         status, _, body = _anfrage(port, "GET", "/health")
         assert status == 200 and json.loads(body)["status"] == "ok"
         assert _anfrage(port, "OPTIONS", "/health")[0] == 401, "andere Methoden bleiben abgewiesen"
-        assert _anfrage(port, "HEAD", "/login")[0] == 405, "die übrigen öffentlichen GET-Routen bleiben ohne HEAD"
+        # bis 1.11.82: HEAD /login 405 („die übrigen öffentlichen GET-Routen bleiben ohne HEAD“); seit 1.11.83 wie GET ohne Inhalt (Ausfallüberwachung)
+        # -- welche Routen HEAD beantworten, prüft tests/test_v871_head_login_und_start.py
+        assert _anfrage(port, "HEAD", "/login")[0] == 200
     finally:
         server.should_exit = True
         faden.join(15)

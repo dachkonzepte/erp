@@ -898,7 +898,7 @@ wurden. Bitte in jeder neuen Sitzung beachten, nicht neu lernen müssen:
     Seite mit GET/HEAD → Umleitung auf `/login`, sonst 401; öffentlich nur `OEFFENTLICH` in `app/anmeldeschranke.py` (Pfad mit Methoden:
     `/login`, `/health`, `/manifest.json`, `/api/auth/status` mit GET/HEAD, `/api/auth/login` und `/logout` mit POST) und die
     Design-Dateien. Ein neuer öffentlicher Pfad kommt dort hinein, mit genau seinen Methoden (`tests/test_v433_schranke_alle_methoden.py`:
-    Angriffe mit 7 Methoden gegen echten uvicorn, kein Endpunkt erreicht). **Seit 1.8.129:** `/health` beantwortet auch HEAD; die
+    Angriffe mit 7 Methoden gegen echten uvicorn, kein Endpunkt erreicht). **Seit 1.8.129:** `/health` beantwortet auch HEAD, seit 1.11.83 auch `/login` und `/` (Ausfallüberwachung): wie GET ohne Inhalt, eine Umleitung über die GET-Funktion selbst (`app/routers/pages.py::kopf_wie_get()`), nie gezeichnet -- HEAD nie pauschal, jede Route mit HEAD in `MIT_HEAD` von `tests/test_v871_head_login_und_start.py`; die
     Schnittstellen-Doku (`/docs`, `/redoc`, `/openapi.json`) gibt es nur mit `ERP_API_DOKU=1` und `ERP_ENV=development`/`test`
     (`app/main.py::api_doku_aktiv()`), im Betrieb sind die Routen nicht angelegt (404, auch mit Anmeldung). **Seit 1.8.130 ohne Konto
     geschlossen** (bis dahin legte dann jeder über `POST /api/users` das erste Konto als Admin an): durch gehen nur `/health` und die

@@ -4,6 +4,18 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.83 – HEAD für /login und / (Ausfallüberwachung)
+
+Befund des Betriebs vom 09.12.2026: die Ausfallüberwachung (UptimeRobot) fragt mit HEAD, `/login` antwortete darauf 405 (GET 200) -- FastAPI ergänzt an
+einer GET-Route kein HEAD, bis 1.11.82 beantworteten im ERP nur `/health` und die Symbole der PWA HEAD. Jetzt auch `/login` und `/`, wie GET ohne Inhalt:
+wo GET umleitet (eine angemeldete Person von `/login` weiter, die Monteurin von `/` nach `/mobil`), antwortet HEAD mit derselben Umleitung -- über die
+GET-Funktion selbst, entschieden am selben Merkmal `dk_ohne_seite`, nach dem die Anmeldeschranke keine Seitendaten lädt
+(`app/routers/pages.py::kopf_wie_get()`); sonst 200 mit dem Typ der Seite, ohne Inhalt und ohne Content-Length (`kopf_ohne_inhalt()`). Ohne Anmeldung leitet
+die Schranke `/` wie bisher auf die Anmeldung. Gezeichnet wird bei HEAD nichts -- die Vorlage läse über die Jinja-Globals die Datenbank --, geschrieben auch
+nicht. HEAD gilt bewusst nicht pauschal für jede GET-Route: welche Routen HEAD beantworten, steht in `MIT_HEAD` von
+`tests/test_v871_head_login_und_start.py`, eine neue kommt dort mit Grund hinein. Befund dazu: keine GET-Route des ERP hat eine Nebenwirkung; das
+Kundenportal beantwortet HEAD auf seinen GET-Wegen schon seit P1, alle nur lesend -- unverändert (Archiv „Serverbetrieb und Anmeldesicherheit“).
+
 ## 1.11.82 – NAS-Sicherung: pruefe_einheiten.py meldet mehr als --x für nasbackup auf /home/tobias
 
 Rückmeldung des Betriebs zu N-3c (08.12.2026): für den Assistenten von UGOS bekommt `nasbackup` auf `/home/tobias` vorübergehend `r-x` -- sonst lässt sich

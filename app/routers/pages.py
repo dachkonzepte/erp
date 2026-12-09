@@ -12,7 +12,7 @@ from urllib.parse import quote
 from fastapi import APIRouter
 from pathlib import Path
 from fastapi import Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 from sqlalchemy import select
@@ -206,6 +206,30 @@ def login_page(request: Request):
 login_page.dk_ohne_seite = lambda user, request: user is not None
 
 
+def kopf_ohne_inhalt() -> Response:
+    """Seit 1.11.83: die Antwort auf HEAD einer Seite, die GET zeichnen würde -- 200, text/html, ohne Inhalt und ohne Content-Length (die Länge stünde
+    erst nach dem Zeichnen fest; RFC 9110, 9.3.2 erlaubt dann, sie wegzulassen). Gezeichnet wird nichts: die Vorlage läse über die Jinja-Globals die
+    Datenbank, und die Anmeldeschranke lädt für HEAD keine Seitendaten (app/seitendaten.py::seitenroute() nur GET). Ohne Content-Length setzt uvicorn
+    mit h11 selbst „transfer-encoding: chunked“ (ohne Inhalt), mit httptools -- im Betrieb über gunicorn -- nichts."""
+    antwort = Response(status_code=200, media_type="text/html")
+    del antwort.headers["content-length"]
+    return antwort
+
+
+def kopf_wie_get(seite, user, request: Request, *args):
+    """Seit 1.11.83: HEAD wie GET der Seitenroute seite -- leitet sie um (seite.dk_ohne_seite, dasselbe Merkmal, nach dem die Anmeldeschranke keine
+    Seitendaten lädt), dieselbe Funktion und damit dieselbe Umleitung; sonst 200 ohne Inhalt, ohne zu zeichnen."""
+    return seite(request, *args) if seite.dk_ohne_seite(user, request) else kopf_ohne_inhalt()
+
+
+# Seit 1.11.83 (Ausfallüberwachung, fragt mit HEAD; /login antwortete 405): HEAD nur für /login und / -- wie GET ohne Inhalt, nicht pauschal für jede
+# GET-Route (eine Route mit Nebenwirkung dürfte per HEAD nicht auslösbar werden). Welche Routen HEAD beantworten, hält
+# tests/test_v871_head_login_und_start.py::MIT_HEAD fest.
+@router.head("/login", include_in_schema=False)
+def login_kopf(request: Request):
+    return kopf_wie_get(login_page, getattr(request.state, "erp_user", None), request)
+
+
 @router.get("/account", response_class=HTMLResponse)
 def account_page(request: Request, _role: AppUser = _any_role_dep):
     return templates.TemplateResponse(request=request, name="account.html", context={})
@@ -234,6 +258,12 @@ def dashboard_page(request: Request, _role: AppUser = _any_role_dep):
 
 
 dashboard_page.dk_ohne_seite = lambda user, request: user is not None and user.role == ROLE_FIELD  # seit 1.8.120, siehe login_page
+
+
+@router.head("/", include_in_schema=False)
+def dashboard_kopf(request: Request, _role: AppUser = _any_role_dep):
+    """Seit 1.11.83: HEAD wie GET (siehe login_kopf()) -- die Monteurin dieselbe Umleitung, sonst 200 ohne Inhalt."""
+    return kopf_wie_get(dashboard_page, _role, request, _role)
 
 
 @router.get("/leistungskatalog", response_class=HTMLResponse)

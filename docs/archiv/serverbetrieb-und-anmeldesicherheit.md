@@ -1075,3 +1075,86 @@ Ein erster Lauf vor dem Entfernen des Hinweises ergab genau die vier Bilder der 
 2. **`/users` ab Büro – Auftrag, `GET /api/users` nur Admin** (unverändert, schon vor 1.8.130): das Büro öffnet die Seite (auch über
    Einstellungen → „Benutzer und Zugriff“), sieht statt der Liste „Fehler: Nur Administratoren dürfen die Benutzerliste einsehen.“ --
    so auch im Bild `buero__…__benutzer` der Grundlage. Nur gemeldet.
+
+## HEAD für /login und / (seit 1.11.83)
+
+Auftrag des Betriebs vom 09.12.2026 (Punkt 2), wörtlich: „HEAD: /login antwortet auf HEAD mit 405 (GET 200). Gefunden über die Ausfallüberwachung
+(UptimeRobot fragt mit HEAD). HEAD bitte nicht pauschal freigeben: GET-Routen mit Nebenwirkung (Protokolle, Links aus Mails, Portal) dürfen nicht per HEAD
+auslösbar werden. Mindestens /login und /, wie GET ohne Inhalt; die übrigen GET-Routen mit Nebenwirkung als Liste in den Bericht.“
+
+### Befund: GET-Routen mit Nebenwirkung (am Stand 1.11.82)
+
+- **ERP, Routen unter `/api/`:** `test_kein_get_schreibt` (`tests/test_v326_monteur_datengrenze.py`) ruft jede GET-Route als Monteur und als Admin, dazu
+  auf Testdaten mit Lücken, mit Beobachter an Verbindung und Sitzung -- keine schreibt (Regel 23, seit 1.8.84 ohne Ausnahmeliste). Was nach Nebenwirkung
+  klingt, läuft über POST: Abmelden, Feierabend in /mobil, Abgleich mit Outlook, „Jetzt abholen“ der Anfragen der Webseite, fällige Erinnerungen,
+  jeder Versand, „Erledigt“.
+- **ERP, Seiten:** die 62 GET-Routen außerhalb von `/api/` per AST durchgesehen (Aufrufe im Rumpf und die Hilfsfunktionen) -- keine schreibt, versendet
+  oder legt eine Datei an; sie zeichnen eine Vorlage oder leiten um (lesend: `/orders/{id}` sucht das Projekt des Auftrags, `/manifest.json` liest
+  Firmenname und Akzentfarbe). Die Anmeldeschranke schreibt beim Prüfen einer Sitzung nichts (`app/sitzungen.py` schreibt nur beim Anlegen und Beenden).
+- **Links aus Mails:** Aufgaben-Mails verlinken eine Seite des ERP (nur Art und Link, seit 1.8.53) -- ein GET ohne Nebenwirkung. Der Link des
+  Kundenportals trägt seinen Wert im Fragment (`#z=…`), das kein Server sieht; eingelöst wird er nur per POST.
+- **Kundenportal:** beantwortet HEAD auf allen GET-Wegen schon seit P1 (`app/portal/routen.py`, `LESEN_METHODEN`): `/health`, `/api/kontakt`, `/`,
+  `/s/portal.js`, `/s/portal.css`, `/api/code/stand`, `/api/willkommen`, `/datei/{freigabe}`, `/datei/{freigabe}/vorschau`,
+  `/datei/{freigabe}/herunterladen`. Die Funktionen der Datenbank dahinter lesen nur; was schreibt oder protokolliert (Link einlösen, Code anfordern und
+  prüfen, Sitzung weiter, Abmelden, Datei anfordern samt Protokoll der Freigabe), läuft nur über POST. Unverändert.
+- **Ergebnis: keine GET-Route mit Nebenwirkung** -- die Liste für den Bericht ist leer. HEAD trotzdem nur für `/login` und `/` (Vorgabe); ein Wächter
+  hält die Menge fest.
+
+### Umsetzung 1.11.83
+
+- `app/routers/pages.py`: `kopf_ohne_inhalt()` -- 200, `text/html; charset=utf-8`, ohne Inhalt, die Kopfzeile Content-Length entfernt;
+  `kopf_wie_get(seite, user, request, *args)` -- leitet die Seite für diese Anmeldung um (`seite.dk_ohne_seite(user, request)`), ruft sie selbst auf
+  (dieselbe Umleitung), sonst `kopf_ohne_inhalt()`; `@router.head("/login")` (`login_kopf()`, öffentlich wie GET) und `@router.head("/")`
+  (`dashboard_kopf()`, dieselbe Rolle wie GET), beide `include_in_schema=False` wie `/health`. `login_page()` und `dashboard_page()` unverändert.
+- Ohne Anmeldung leitet die Schranke HEAD auf `/` wie GET auf `/login?next=%2F` (seit 1.8.128); `/login` ist mit GET und HEAD öffentlich (`OEFFENTLICH`).
+- Gemessen gegen echten uvicorn (Wegwerf-Instanz): GET `/login` 200 mit 49.772 Bytes; HEAD 200, derselbe Typ, ohne Inhalt. Ohne Content-Length ergänzt
+  uvicorn mit h11 selbst „transfer-encoding: chunked“, mit httptools (im Betrieb: gunicorn mit `uvicorn[standard]`) nichts.
+- Gegenprobe 7 zeigte nebenbei, warum HEAD nicht zeichnet: eine pauschal mit HEAD geöffnete Seite zeichnet ohne Seitendaten (die Schranke lädt sie nur
+  für GET) und protokolliert je Global „Seitendaten: … nicht lesbar, Rückfallwert“.
+
+### Abweichungen
+
+Keine.
+
+### Festlegungen 1.11.83 (Bitte bestätigen)
+
+1. HEAD nur für `/login` und `/` neu; jede Route des ERP mit HEAD steht in `MIT_HEAD` (`/health`, `/api/mobile-icon/{size}.png`, `/login`, `/`), eine
+   neue nur mit Grund -- keine pauschale Freigabe (andere Seiten 405, z. B. `/projects`).
+2. Wo GET umleitet, antwortet HEAD mit derselben Umleitung über die GET-Funktion selbst; ob GET umleitet, sagt dasselbe Merkmal `dk_ohne_seite`, nach dem die
+   Schranke keine Seitendaten lädt.
+3. Sonst 200 mit `text/html; charset=utf-8`, ohne Inhalt und ohne Content-Length (nicht 0 -- die Länge stünde erst nach dem Zeichnen fest).
+4. HEAD zeichnet keine Vorlage und schreibt nichts.
+5. Schutz-Kopfzeilen und Cache-Control wie bei GET (setzt die Schranke für jede Antwort; geprüft im Vergleich mit GET).
+6. Die Routen für HEAD stehen nicht in der Schnittstellenbeschreibung (`include_in_schema=False`, wie `/health`).
+7. HEAD auf `/` verlangt dieselbe Rolle wie GET (`_any_role_dep`); ohne Anmeldung leitet die Schranke um wie bei GET.
+
+### Tests und Prüfung 1.11.83
+
+- Neu `tests/test_v871_head_login_und_start.py` (5 Tests): gegen echten uvicorn (h11 und httptools) je Anmeldung (ohne, Admin, Admin ohne zweiten Faktor,
+  Büro – Auftrag, Monteurin) und fünf Adressen (mit `next` lokal und fremd) Status, Ziel, Typ, Schutz-Kopfzeilen und Cache-Control wie GET, ohne Inhalt
+  und ohne Content-Length, `/projects` mit HEAD 405; HEAD zeichnet nicht und schreibt nicht (je Anmeldung das erwartete Ergebnis); nicht in der
+  Schnittstellenbeschreibung; nur die Routen in `MIT_HEAD`.
+- Angepasste Erwartung: `tests/test_v434_haertung.py::test_health_get_und_head_ohne_anmeldung_gegen_echten_uvicorn` -- alt: HEAD `/login` 405 („die
+  übrigen öffentlichen GET-Routen bleiben ohne HEAD“); neu: 200.
+- Erster Entwurf verworfen (vor dem Commit, im Teillauf): eine Hilfsfunktion berechnete das Ziel der Umleitung von `/login` für GET und HEAD. Rot wurden
+  `test_v401_weiterleitung` (Regel 30: das Ziel jeder `RedirectResponse` fest oder `sicheres_ziel()` im selben Rumpf) und
+  `test_v425_seitendaten_nur_fuer_seiten` (eine umleitende Seitenroute trägt `return RedirectResponse` sichtbar). Statt die Wächter zu lockern, ruft HEAD
+  die GET-Funktion selbst auf -- keine neue Weiterleitung, die Zahl in `test_v401` (13) bleibt.
+
+### Gegenproben 1.11.83
+
+Je Festlegung `app/routers/pages.py` mit dem Marker `GEGENPROBE` geändert, die genannten Tests FAILED (nicht ERROR), danach die Datei byte-genau zurück
+(SHA-256 vorher und nachher gleich).
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | nur `/login` und `/`, nicht pauschal | `/projects` mit GET und HEAD | `test_nur_diese_routen_mit_head`, `test_head_wie_get_gegen_echten_uvicorn` |
+| 2 | Umleitung wie GET (`/login`) | `/login` immer 200 ohne Inhalt | `test_head_wie_get_gegen_echten_uvicorn`, `test_head_zeichnet_nicht_und_schreibt_nicht` |
+| 2 | Umleitung wie GET (`/`) | die Monteurin ohne Umleitung | `test_head_wie_get_gegen_echten_uvicorn`, `test_head_zeichnet_nicht_und_schreibt_nicht` |
+| 2 | dasselbe Merkmal | feste Bedingung „angemeldet“ statt `dk_ohne_seite` | `test_head_zeichnet_nicht_und_schreibt_nicht` |
+| 3 | ohne Content-Length | Content-Length bleibt (0) | `test_head_wie_get_gegen_echten_uvicorn` |
+| 3 | Typ der Seite | `text/plain` | `test_head_wie_get_gegen_echten_uvicorn` |
+| 4 | zeichnet nicht | HEAD ruft immer die GET-Funktion | `test_head_wie_get_gegen_echten_uvicorn`, `test_head_zeichnet_nicht_und_schreibt_nicht` |
+| 4 | schreibt nicht | HEAD `/` schreibt in `app_users` | `test_head_zeichnet_nicht_und_schreibt_nicht` |
+| 6 | nicht in der Schnittstellenbeschreibung | `include_in_schema` weg | `test_head_nicht_in_der_schnittstellenbeschreibung` |
+| 5, 7 | Kopfzeilen, Rolle | keine Gegenprobe an diesem Code: Kopfzeilen und Anmeldung setzt die Schranke für jede Antwort (ihre Gegenproben 1.8.104, 1.8.128); geprüft im Vergleich mit GET | – |
