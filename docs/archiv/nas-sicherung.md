@@ -1429,7 +1429,8 @@ Schritt 8, Teil D (NAS-9) und Schritt 10 erledigt sind -- berichtigt am 08.12.20
   kommt am 14.12.2026 wieder.
 - UGOS B: `/home/tobias` ließ sich im Assistenten nicht aufklappen -- `nasbackup` hat dort nur `--x` (ACL seit N-1b), die Auflistung endet mit rc 23 (so
   schon in N-1b beobachtet). Gelöst mit `setfacl -m u:nasbackup:r-x /home/tobias` für die Dauer des Assistenten, danach wieder `--x`. Aufgenommen in
-  „Neueinrichtung der Abholung am NAS“ unten und in Schritt 6 der Server-Schritte N-3c. `pruefe_einheiten.py` prüft diese ACL nicht.
+  „Neueinrichtung der Abholung am NAS“ unten und in Schritt 6 der Server-Schritte N-3c. `pruefe_einheiten.py` prüft diese ACL nicht (seit 1.11.82
+  schon, siehe „Umsetzung 1.11.82“).
 - Die neue Aufgabe lief gleich nach dem Erstellen (Einstellung „Sicherung sofort nach Erstellung“, ab Werk an -- noch mit `r-x` und der Freigabe der
   Ordnerauswahl) und danach einmal von Hand mit `--x` ohne Freigabe: beide rc 0, Block `-svtre.iLsfxCIvu` wie bisher, keine Ablehnung; 12 Dateien in
   „erp-sicherung“, gleich der Zahl am Server.
@@ -1476,9 +1477,92 @@ Server- und UGOS-Schritten N-3c (Archiv der Berichte):
        setfacl -m u:nasbackup:--x /home/tobias
        getfacl -p /home/tobias | grep nasbackup
 
-   Erwartet: `user:nasbackup:--x` -- `pruefe_einheiten.py` meldet ein stehengebliebenes `r-x` nicht.
+   Erwartet: `user:nasbackup:--x`. Seit 1.11.82 meldet `pruefe_einheiten.py` (in update.sh) ein stehengebliebenes `r-x` mit „!!!“ und dem Befehl
+   zum Zurückstellen; bis dahin meldete es nichts.
 5. Die Aufgabe einmal von Hand starten; im Journal (`sudo journalctl -t dk-nas-abholung`) die Abholung mit rc 0 und keine Ablehnung; die Zahl der Dateien in
    „erp-sicherung“ gleich der Zahl der `.age` am Server; den ersten Schnappschuss von Hand.
 6. Eine alte Aufgabe erst danach löschen (UGOS fragt nicht nach den Daten -- sie bleiben); ihren Bestand löschen, sobald nichts mehr von ihm abhängt (wie
    NAS-9).
 7. Nach jedem Wechsel des Passworts von `nasbackup` den nächsten geplanten Lauf prüfen (Merkposten vom 03.12.2026).
+
+## Server-Schritt 8 von N-3c (Betreiberangabe 09.12.2026)
+
+Ohne Befund: die Nacht zum 09.12.2026 -- Sicherung mit `art=zeitplan`, rc 0; Abholung durch die neue Aufgabe „Imagesicherung“ um 04:30 UTC, rc 0;
+0 Ablehnungen; 15 Dateien am Server und in „erp-sicherung“; der Schnappschuss von 07:00 ist da; „Start“ ohne Hinweis. Die Sicherung
+`/home/tobias/backup.sh.vor-1.11.80` ist gelöscht. Offen bleiben Teil D der UGOS-Schritte (NAS-9) frühestens nach der Abholung am 14.12.2026 und Schritt 10
+am 07.01.2027; bis dahin bleiben die Server- und UGOS-Schritte N-3c unter `bildgrundlage/`.
+
+## Umsetzung 1.11.82 (`pruefe_einheiten.py`: `nasbackup` auf `/home/tobias`)
+
+Auftrag des Betriebs vom 09.12.2026 (Punkt 1, „Ja, wie angeboten“): „!!!“, wenn `nasbackup` auf `/home/tobias` mehr als `--x` hat, mit dem Befehl zum
+Zurückstellen. Anlass: der Assistent von UGOS braucht für die Ordnerauswahl vorübergehend `r-x` (Neueinrichtung am 08.12.2026, oben).
+
+### Was gebaut ist
+
+- `scripts/pruefe_einheiten.py`: `home_pruefen()` liest die Zugriffs-ACL von `/home/tobias` (`_zugriffs_acl()`: `system.posix_acl_access`,
+  `follow_symlinks=False`; ENODATA, ENOTSUP und EOPNOTSUPP = keine erweiterte ACL, jeder andere Fehler geht weiter), die uid von `nasbackup` aus pwd
+  (`_uid()`), und nimmt die Rechte des benannten Eintrags `user:<uid>` (`rechte_des_benutzers()`). `_acl_eintraege()` zerlegt das Format des Kernels
+  (Fassung 2, je Eintrag Art, Rechte, ID) für beide Prüfungen; `andere_in_standard_acl()` (Standard-ACL von backups, 1.11.78) liest darüber, mit denselben
+  Antworten, `_standard_acl()` und `_zugriffs_acl()` über `_acl_lesen()`.
+- `main()`: die Meldungen nach denen zu age und vor denen zu den Ordnern; die Zusammenfassung ebenso -- „Home: nasbackup auf /home/tobias nur --x.“ oder
+  „Home: Befund an der ACL von /home/tobias -- nichts geändert.“; ohne Linux keine Zeile. Rückgabe 1 bei jedem Befund.
+- Meldungen (Befehl am Ende, wie bei den übrigen Befunden):
+  - mehr als `--x`: „!!! /home/tobias: nasbackup hat r-x statt --x -- mehr als die Abholung braucht (nach dem UGOS-Assistenten zurückstellen); zurückstellen:
+    setfacl -m u:nasbackup:--x /home/tobias“
+  - weniger: „!!! /home/tobias: nasbackup hat --- statt --x -- so kommt die Abholung nicht bis backups; zurückstellen: setfacl -m u:nasbackup:--x /home/tobias“
+  - kein Eintrag (auch keine erweiterte ACL): „!!! /home/tobias: kein Eintrag für nasbackup in der ACL -- eingerichtet ist --x (N-1b), ohne kommt die Abholung
+    nicht bis backups; setzen: setfacl -m u:nasbackup:--x /home/tobias“
+  - unbekanntes Format, zwei Einträge für `nasbackup`, Lesefehler: „!!! /home/tobias: … -- prüfen mit: getfacl -p /home/tobias“ (ein Lesefehler nur mit dem
+    Namen seiner Klasse)
+  - Benutzer fehlt: „!!! Benutzer nasbackup fehlt -- die ACL von /home/tobias nicht geprüft.“
+
+### Abweichungen
+
+1. Gemeldet wird nicht nur „mehr als `--x`“, sondern jede Abweichung von genau `--x`: auch ein fehlender Eintrag und `---` (dann scheitert die Abholung
+   in der Nacht -- besser schon in update.sh gesehen), mit demselben Befehl; dazu unbekanntes Format, zwei Einträge, Lesefehler und fehlender Benutzer mit
+   `getfacl -p`. Eine leise Prüfung dort hielte einen Befund für „alles gut“.
+
+### Festlegungen 1.11.82 (Bitte bestätigen)
+
+1. Soll: der Eintrag `user:nasbackup` in der ACL von `/home/tobias` ist genau `--x`; mehr (Lesen oder Schreiben) meldet „!!!“ mit
+   `setfacl -m u:nasbackup:--x /home/tobias`.
+2. Fehlt der Eintrag (auch: keine erweiterte ACL) oder hat er weniger (`---`), ebenfalls „!!!“ mit demselben Befehl (Abweichung 1).
+3. Geprüft wird der Eintrag selbst (was `setfacl -m` setzt und getfacl als Eintrag zeigt), nicht die Wirkung nach der Maske: ein `r-x` hinter einer engeren
+   Maske wird gemeldet; `setfacl -m` rechnet die Maske beim Zurückstellen neu.
+4. Gelesen wird `system.posix_acl_access` von `/home/tobias` selbst, ohne einer Verknüpfung zu folgen; nur der Eintrag der uid von `nasbackup` zählt.
+5. Die uid kommt aus pwd für genau `nasbackup`; fehlt der Benutzer, „!!! Benutzer nasbackup fehlt -- die ACL von /home/tobias nicht geprüft.“
+6. Unbekanntes Format, zwei Einträge für dieselbe uid oder ein Lesefehler: „!!!“ mit `getfacl -p /home/tobias`, der Lesefehler nur mit dem Namen seiner Klasse.
+7. Zusammenfassung „Home: …“ zwischen age und Ordner; ohne Linux weder Meldung noch Zusammenfassung (die Ausgabe der Tests unter Windows bleibt gleich).
+8. Der Befehl ohne sudo: tobias ist Eigentümer von `/home/tobias` und setzt die ACL selbst (wie bei der Neueinrichtung am 08.12.2026).
+9. Jeder Befund ergibt Rückgabe 1 -- update.sh zeigt dann darunter die zweite Zeile „!!! Einheiten weichen vom Repo ab (oben)“.
+
+### Tests und Prüfung 1.11.82
+
+- Neu `tests/test_v870_nasbackup_home.py` (35 Tests): Format (Eintrag gegen Maske, andere uid, andere Arten, keine erweiterte ACL), unbekanntes Format und zwei
+  Einträge, Standard-ACL unverändert über das gemeinsame Zerlegen, Lesen (ENODATA, ENOTSUP, EACCES geht weiter, `follow_symlinks=False`, der Name des
+  Attributs), uid aus pwd, `home_pruefen()` je Fall mit genauem Text (liest nur `/home/tobias`, genau einmal, schreibt nichts), Benutzer fehlt, uid genau von
+  `nasbackup`, ohne Linux nicht geprüft, `main()` mit Befund, Zusammenfassung und Rückgabe, ohne Linux ohne Zeile „Home“.
+- Bestehende Tests der Einheiten (v819, v864, v866, v867) unverändert grün; keine Erwartung angepasst.
+
+### Gegenproben 1.11.82
+
+Je Festlegung `scripts/pruefe_einheiten.py` mit dem Marker `GEGENPROBE` geändert, die genannten Tests FAILED (nicht ERROR), danach die Datei byte-genau zurück
+(SHA-256 `911e07c4…` vorher und nachher).
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | mehr als `--x` meldet | Vergleich `rechte & 1` statt `== 1` | `test_home_pruefen`, `test_main_mit_befund_und_zusammenfassung` |
+| 1 | `/home/tobias` | `backups` statt `/home/tobias` gelesen | `test_home_pruefen` |
+| 2 | kein Eintrag meldet | kein Eintrag = kein Befund | `test_home_pruefen` |
+| 3 | Eintrag, nicht Maske | Rechte mit der Maske verrechnet | `test_format` |
+| 4 | nur die uid von nasbackup | jeder benannte Benutzer zählt | `test_format` |
+| 4 | ohne Verknüpfung | `follow_symlinks=True` | `test_lesen_ohne_erweiterte_acl_oder_ohne_acl_im_dateisystem`, v867 `test_lesen_ohne_standard_acl_…` |
+| 4 | Zugriffs-ACL | Standard-ACL gelesen | `test_lesen_ohne_erweiterte_acl_oder_ohne_acl_im_dateisystem` |
+| 5 | uid aus pwd für nasbackup | pwd nach „tobias“ gefragt | `test_uid_des_benutzers_nasbackup` |
+| 6 | unbekanntes Format meldet | unbekanntes Format = kein Eintrag | `test_format_unbekannt`, `test_home_pruefen` |
+| 6 | zwei Einträge melden | der erste gilt | `test_format_unbekannt`, `test_home_pruefen` |
+| 6 | Lesefehler meldet | Lesefehler still | `test_home_pruefen` |
+| 7 | Zusammenfassung | Zeile „Home: … nur --x.“ entfällt | `test_main_mit_befund_und_zusammenfassung` |
+| 7 | ohne Linux keine Zeile | ohne Linux „geprüft, leer“ | `test_ohne_linux_nicht_geprueft`, `test_main_ohne_linux_ohne_zeile_home` |
+| 8 | ohne sudo | Befehl mit `sudo` | `test_home_pruefen` |
+| 9 | Rückgabe 1 | Befund ohne Einfluss auf die Rückgabe | `test_main_mit_befund_und_zusammenfassung` |

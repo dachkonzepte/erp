@@ -28,8 +28,13 @@ wie GitHub sie angibt, und age/age daraus -- die Einrichtung prüft beide mit sh
 Fehlt sie oder weicht sie ab, eine Meldung ohne Befehl (Einrichtung in den Server-Schritten). Die Empfänger gelten seit 1.11.77 nur als Post-Quanten-
 Schlüssel (age1pq1…), wie backup.sh sie verlangt.
 
+Seit 1.11.82 (Rückmeldung des Betriebs zu N-3c, 08.12.2026) dazu die ACL von /home/tobias (home_pruefen()): nasbackup darf dort seit N-1b nur hinein
+(user:nasbackup:--x), um /home/tobias/backups zu erreichen. Für den Assistenten von UGOS bekommt es vorübergehend r-x (sonst lässt sich /home/tobias in der
+Ordnerauswahl nicht aufklappen) -- bleibt das stehen oder fehlt der Eintrag, eine Meldung mit dem Befehl zum Zurückstellen. Geprüft wird der Eintrag selbst
+(was getfacl als Eintrag zeigt und setfacl setzt), gelesen über system.posix_acl_access. Nur unter Linux; sonst keine Zeile.
+
 Rückgabe 0: alles wie im Repo. 1: mindestens eine Abweichung, eine fehlende oder nicht lesbare Datei, eine authorized_keys bei nasbackup, age fehlt oder
-weicht ab, oder ein Befund an den Ordnern. Nur Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
+weicht ab, ein Befund an der ACL von /home/tobias oder an den Ordnern. Nur Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
 """
 
 from __future__ import annotations
@@ -80,6 +85,13 @@ SICHERUNGEN_MODUS = 0o750
 STANDARD_ACL = "system.posix_acl_default"
 _ACL_FASSUNG = 2
 _ACL_ANDERE = 0x20
+# Seit 1.11.82: nasbackup auf /home/tobias genau --x (seit N-1b; der UGOS-Assistent braucht vorübergehend r-x).
+HOME = "/home/tobias"
+NASBACKUP = "nasbackup"
+HOME_SOLL = 0o1
+ZUGRIFFS_ACL = "system.posix_acl_access"
+_ACL_BENUTZER = 0x02
+ZURUECKSTELLEN = f"setfacl -m u:{NASBACKUP}:--x {HOME}"
 HOECHSTENS = 20  # so viele Ordner nennt die Meldung, dann „… und N weitere“
 # Seit 1.11.77 (N3b-1): age 1.4.0 von der Release-Seite; die Prüfsummen im Repo (Format von sha256sum, ohne Kommentar -- sha256sum -c am Server).
 AGE = "/usr/local/bin/age"
@@ -153,24 +165,101 @@ def _modus(pfad: Path) -> int:
     return pfad.lstat().st_mode
 
 
-def andere_in_standard_acl(roh: bytes) -> int | None:
-    """Seit 1.11.78: die Rechte für andere (0–7) aus dem Inhalt von system.posix_acl_default; None, wenn er nicht dem Format entspricht."""
+def _acl_eintraege(roh: bytes) -> list[tuple[int, int, int]] | None:
+    """(Art, Rechte, ID) je Eintrag einer ACL im Format des Kernels; None, wenn der Inhalt nicht dem Format entspricht (seit 1.11.82 gemeinsam)."""
     if len(roh) < 4 or (len(roh) - 4) % 8 or int.from_bytes(roh[:4], "little") != _ACL_FASSUNG:
         return None
-    andere = [int.from_bytes(roh[i + 2:i + 4], "little") for i in range(4, len(roh), 8) if int.from_bytes(roh[i:i + 2], "little") == _ACL_ANDERE]
+    return [(int.from_bytes(roh[i:i + 2], "little"), int.from_bytes(roh[i + 2:i + 4], "little"), int.from_bytes(roh[i + 4:i + 8], "little"))
+            for i in range(4, len(roh), 8)]
+
+
+def andere_in_standard_acl(roh: bytes) -> int | None:
+    """Seit 1.11.78: die Rechte für andere (0–7) aus dem Inhalt von system.posix_acl_default; None, wenn er nicht dem Format entspricht."""
+    eintraege = _acl_eintraege(roh)
+    if eintraege is None:
+        return None
+    andere = [rechte for art, rechte, _id in eintraege if art == _ACL_ANDERE]
     return andere[0] & 0o7 if len(andere) == 1 else None
 
 
-def _standard_acl(pfad: Path) -> bytes | None:
-    """Der Inhalt von system.posix_acl_default; None, wenn der Ordner keine Standard-ACL hat (oder das Dateisystem keine ACL kennt)."""
+def rechte_des_benutzers(roh: bytes | None, uid: int) -> int | None:
+    """Seit 1.11.82: die Rechte (0–7) des benannten Eintrags user:<uid> einer Zugriffs-ACL; None ohne erweiterte ACL oder ohne Eintrag für uid.
+    ValueError bei unbekanntem Format oder mehr als einem Eintrag für uid."""
+    if roh is None:
+        return None
+    eintraege = _acl_eintraege(roh)
+    if eintraege is None:
+        raise ValueError("ACL in unbekanntem Format")
+    treffer = [rechte & 0o7 for art, rechte, kennung in eintraege if art == _ACL_BENUTZER and kennung == uid]
+    if len(treffer) > 1:
+        raise ValueError("mehr als ein Eintrag für denselben Benutzer")
+    return treffer[0] if treffer else None
+
+
+def _acl_lesen(pfad: Path, name: str) -> bytes | None:
+    """Der Inhalt des erweiterten Attributs name (system.posix_acl_…), ohne Verknüpfungen zu folgen; None, wenn es fehlt (keine erweiterte ACL bzw. keine
+    Standard-ACL) oder das Dateisystem keine ACL kennt. Jeder andere Fehler geht weiter."""
     if not hasattr(os, "getxattr"):
         return None
     try:
-        return os.getxattr(pfad, STANDARD_ACL, follow_symlinks=False)
+        return os.getxattr(pfad, name, follow_symlinks=False)
     except OSError as fehler:
         if fehler.errno in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP):
             return None
         raise
+
+
+def _standard_acl(pfad: Path) -> bytes | None:
+    """Der Inhalt von system.posix_acl_default; None, wenn der Ordner keine Standard-ACL hat (oder das Dateisystem keine ACL kennt)."""
+    return _acl_lesen(pfad, STANDARD_ACL)
+
+
+def _zugriffs_acl(pfad: Path) -> bytes | None:
+    """Seit 1.11.82: der Inhalt von system.posix_acl_access; None ohne erweiterte ACL (oder ohne ACL im Dateisystem)."""
+    return _acl_lesen(pfad, ZUGRIFFS_ACL)
+
+
+def _uid(name: str) -> int | None:
+    """Seit 1.11.82: die uid des Benutzers; None, wenn es ihn nicht gibt (oder kein pwd -- nicht Linux)."""
+    try:
+        import pwd
+    except ImportError:
+        return None
+    try:
+        return pwd.getpwnam(name).pw_uid
+    except KeyError:
+        return None
+
+
+def _rechte_text(rechte: int) -> str:
+    return "".join(z if rechte & b else "-" for z, b in (("r", 4), ("w", 2), ("x", 1)))
+
+
+def home_pruefen(wurzel: Path = Path("/"), *, acl=None, uid: int | None = None) -> list[str] | None:
+    """Seit 1.11.82: die Zeilen der Meldung zur ACL von /home/tobias für nasbackup; leer, wenn der Eintrag genau --x ist; None, wenn nicht geprüft (kein
+    Linux). Ändert nichts. acl und uid nur für Tests (sonst system.posix_acl_access und die uid aus pwd)."""
+    if acl is None and uid is None and os.name != "posix":
+        return None
+    acl = acl or _zugriffs_acl
+    if uid is None:
+        uid = _uid(NASBACKUP)
+        if uid is None:
+            return [f"!!! Benutzer {NASBACKUP} fehlt -- die ACL von {HOME} nicht geprüft."]
+    try:
+        rechte = rechte_des_benutzers(acl(_auf_dem_server(wurzel, HOME)), uid)
+    except OSError as fehler:
+        return [f"!!! {HOME}: ACL nicht lesbar ({type(fehler).__name__}) -- prüfen mit: getfacl -p {HOME}"]
+    except ValueError as fehler:
+        return [f"!!! {HOME}: {fehler} -- prüfen mit: getfacl -p {HOME}"]
+    if rechte is None:
+        return [f"!!! {HOME}: kein Eintrag für {NASBACKUP} in der ACL -- eingerichtet ist --x (N-1b), ohne kommt die Abholung nicht bis backups; "
+                f"setzen: {ZURUECKSTELLEN}"]
+    if rechte == HOME_SOLL:
+        return []
+    if rechte & ~HOME_SOLL:
+        return [f"!!! {HOME}: {NASBACKUP} hat {_rechte_text(rechte)} statt --x -- mehr als die Abholung braucht (nach dem UGOS-Assistenten "
+                f"zurückstellen); zurückstellen: {ZURUECKSTELLEN}"]
+    return [f"!!! {HOME}: {NASBACKUP} hat {_rechte_text(rechte)} statt --x -- so kommt die Abholung nicht bis backups; zurückstellen: {ZURUECKSTELLEN}"]
 
 
 def _darf(pfad: Path) -> bool:
@@ -312,7 +401,8 @@ def ordner_pruefen(wurzel: Path = Path("/"), *, modus=None, darf=None, gehen=os.
     return zeilen
 
 
-def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk, standard_acl=None, age_erwartet=None) -> int:
+def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk, standard_acl=None, age_erwartet=None, home_acl=None,
+         nasbackup_uid=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--ziel", default=str(ZIEL), help="Ordner der installierten Einheiten (nur für Tests)")
     parser.add_argument("--wurzel", default="/", help="Wurzel für die übrigen Dateien (nur für Tests)")
@@ -322,8 +412,9 @@ def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk, stan
     datei_zeilen = dateien_vergleichen(Path(args.wurzel))
     soll = age_erwartet or age_soll()   # age_erwartet nur für Tests
     age_zeilen = age_pruefen(Path(args.wurzel), soll=soll)
+    home_zeilen = home_pruefen(Path(args.wurzel), acl=home_acl, uid=nasbackup_uid)   # seit 1.11.82; home_acl, nasbackup_uid nur für Tests
     ordner_zeilen = ordner_pruefen(Path(args.wurzel), modus=modus, darf=darf, gehen=gehen, standard_acl=standard_acl)
-    for zeile in zeilen + datei_zeilen + age_zeilen + (ordner_zeilen or []):
+    for zeile in zeilen + datei_zeilen + age_zeilen + (home_zeilen or []) + (ordner_zeilen or []):
         ausgabe(zeile)
     if zeilen:
         ausgabe(f"Einheiten: {len(namen)} im Repo, mindestens eine weicht ab -- nichts installiert.")
@@ -337,13 +428,17 @@ def main(argv=None, *, ausgabe=print, modus=None, darf=None, gehen=os.walk, stan
         ausgabe("age: fehlt, weicht ab oder nicht geprüft -- nichts installiert.")
     else:
         ausgabe(f"age: {AGE} mit der Prüfsumme aus dem Repo ({soll[0]}).")
+    if home_zeilen:
+        ausgabe(f"Home: Befund an der ACL von {HOME} -- nichts geändert.")
+    elif home_zeilen is not None:
+        ausgabe(f"Home: {NASBACKUP} auf {HOME} nur --x.")
     if ordner_zeilen is None:
         ausgabe("Ordner: nicht geprüft (nur unter Linux).")
     elif ordner_zeilen:
         ausgabe("Ordner: mindestens ein Befund an erp-data oder backups -- nichts geändert.")
     else:
         ausgabe(f"Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups {SICHERUNGEN_MODUS:04o}, Standard-ACL ohne andere.")
-    return 1 if zeilen or datei_zeilen or age_zeilen or ordner_zeilen else 0
+    return 1 if zeilen or datei_zeilen or age_zeilen or home_zeilen or ordner_zeilen else 0
 
 
 if __name__ == "__main__":

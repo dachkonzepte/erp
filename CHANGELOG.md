@@ -4,6 +4,17 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.82 – NAS-Sicherung: pruefe_einheiten.py meldet mehr als --x für nasbackup auf /home/tobias
+
+Rückmeldung des Betriebs zu N-3c (08.12.2026): für den Assistenten von UGOS bekommt `nasbackup` auf `/home/tobias` vorübergehend `r-x` -- sonst lässt sich
+der Ordner in der Auswahl nicht aufklappen --, danach wieder `--x` wie seit N-1b. Blieb `r-x` stehen, fiel das bisher nirgends auf. `scripts/pruefe_einheiten.py`
+(in update.sh vor FERTIG) liest deshalb die Zugriffs-ACL von `/home/tobias` (`system.posix_acl_access`, ohne einer Verknüpfung zu folgen) und vergleicht den
+Eintrag `user:nasbackup` mit `--x`: mehr (Lesen oder Schreiben) meldet „!!!“ mit dem Befehl zum Zurückstellen (`setfacl -m u:nasbackup:--x /home/tobias`),
+ebenso ein fehlender Eintrag oder weniger als `--x` -- dann käme die Abholung nicht bis `backups`. Ein unbekanntes Format, zwei Einträge für `nasbackup`, ein
+Lesefehler oder ein fehlender Benutzer melden „!!!“ mit `getfacl -p /home/tobias`. Dazu die Zeile „Home: nasbackup auf /home/tobias nur --x.“ (bzw. „Home:
+Befund …“) und Rückgabe 1 bei jedem Befund. Das Skript ändert weiter nichts; ohne Linux keine Zeile. Das Zerlegen der ACL teilen sich jetzt beide Prüfungen
+(die Standard-ACL von backups seit 1.11.78 liest darüber, mit denselben Antworten).
+
 ## 1.11.81 – NAS-Sicherung: montags „Meldungen des NAS ansehen“ auf „Start“ (N-3c)
 
 Entscheidung des Betriebs vom 04.12.2026 zu NAS-7: keine App von UGREEN -- was nur das NAS sieht (Laufwerke, Speicher, die Aufgabe „Imagesicherung“, die
