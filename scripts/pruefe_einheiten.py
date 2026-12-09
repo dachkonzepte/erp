@@ -33,6 +33,8 @@ Seit 1.11.82 (Rückmeldung des Betriebs zu N-3c, 08.12.2026) dazu die ACL von /h
 Ordnerauswahl nicht aufklappen) -- bleibt das stehen oder fehlt der Eintrag, eine Meldung mit dem Befehl zum Zurückstellen. Geprüft wird der Eintrag selbst
 (was getfacl als Eintrag zeigt und setfacl setzt), gelesen über system.posix_acl_access. Nur unter Linux; sonst keine Zeile.
 
+Seit 1.11.84 (Zertifikate) dazu in DATEIEN die Prüfung der Zertifikate (dk_zertifikate_pruefen.py); ihre Einheiten vergleicht es wie jede andere.
+
 Rückgabe 0: alles wie im Repo. 1: mindestens eine Abweichung, eine fehlende oder nicht lesbare Datei, eine authorized_keys bei nasbackup, age fehlt oder
 weicht ab, ein Befund an der ACL von /home/tobias oder an den Ordnern. Nur Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
 """
@@ -68,6 +70,8 @@ DATEIEN = (
      "sudo install -D -m 644 -o root -g root {quelle} {ziel} && sudo systemctl daemon-reload && sudo systemctl restart erp"),
     # seit 1.11.76 (N-3b): die beiden Empfänger der Verschlüsselung (A, B) -- öffentliche Schlüssel, liest backup.sh als tobias
     ("sicherung-empfaenger.txt", "/etc/dk-sicherung/empfaenger.txt", "sudo install -D -m 644 -o root -g root {quelle} {ziel}"),
+    # seit 1.11.84: die Prüfung der Zertifikate (läuft als dkzert über dk-zertifikate-pruefen.timer -- kein Neustart nötig)
+    ("dk_zertifikate_pruefen.py", "/usr/local/lib/dk-zertifikate/dk_zertifikate_pruefen.py", ROOT_INSTALL),
 )
 # Seit 1.11.76: solange im Repo keine zwei Empfänger stehen, nennt die Meldung für diese beiden statt des Befehls den Grund -- backup.sh ab 1.11.76 bricht
 # ohne Empfänger jede Nacht ab, die alte Fassung sichert bis dahin weiter.

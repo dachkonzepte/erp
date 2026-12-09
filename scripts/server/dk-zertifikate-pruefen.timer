@@ -1,0 +1,12 @@
+# Täglich um 05:20 UTC (in Berlin 06:20, im Sommer 07:20 Uhr) die Zertifikate prüfen (seit 1.11.84); den Hinweis auf „Start“ und die Mail prüft das ERP
+# danach stündlich (erp-sicherung.timer, zur zehnten Minute). Verpasst (Server aus), läuft die Prüfung beim nächsten Start nach.
+[Unit]
+Description=Zertifikate: täglich prüfen
+
+[Timer]
+OnCalendar=*-*-* 05:20:00 UTC
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

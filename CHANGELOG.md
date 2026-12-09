@@ -4,6 +4,18 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.84 – Zertifikate: der Server prüft täglich, was nginx ausliefert
+
+Auftrag des Betriebs vom 09.12.2026: die Ausfallüberwachung (UptimeRobot) prüft im Gratis-Tarif keine Zertifikate -- liefe eines ab, fiele es erst den
+Kunden auf. Neu `scripts/server/dk_zertifikate_pruefen.py` mit `dk-zertifikate-pruefen.service` und `.timer` (täglich 05:20 UTC): je Name (app.,
+dachkonzepte.gmbh, www., kunde., web.) ein TLS-Handshake an 127.0.0.1:443 mit dem Namen als SNI, wie ein Browser ihn macht -- ob das ausgelieferte
+Zertifikat gegen die Zertifikate des Systems und den Namen gilt (sonst die Art des Fehlers aus dem Code von OpenSSL), Beginn und Ende seiner Gültigkeit und
+sein Fingerabdruck, auch wenn es nicht gilt; dazu, ob certbot.timer aktiviert und aktiv ist, und das Ergebnis des letzten Laufs von certbot.service, gezählt
+an Prüftagen in Folge. Der Prüfer liest keine Datei unter /etc/letsencrypt: er läuft als Systembenutzer `dkzert` ohne Anmeldung, die Einheit sperrt den
+Ordner zusätzlich (`InaccessiblePaths`), Netz nur zu localhost, keine Capabilities. Er schreibt `/var/lib/dk-zertifikate/status.json`; bewertet wird im ERP
+(1.11.85). `pruefe_einheiten.py` vergleicht den Prüfer an seinem Ort und die beiden Einheiten. Abweichung vom Bauplan: ein fester Systembenutzer statt
+DynamicUser -- dessen Statusordner läge unter /var/lib/private (0700), das ERP könnte den Status nicht lesen (Archiv „Zertifikate“).
+
 ## 1.11.83 – HEAD für /login und / (Ausfallüberwachung)
 
 Befund des Betriebs vom 09.12.2026: die Ausfallüberwachung (UptimeRobot) fragt mit HEAD, `/login` antwortete darauf 405 (GET 200) -- FastAPI ergänzt an

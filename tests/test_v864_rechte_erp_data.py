@@ -124,7 +124,8 @@ def test_jede_einheit_mit_benutzer_hat_eine_umask_ohne_rechte_fuer_andere():
         gesehen[einheit.name] = umask
         assert umask is not None and int(umask, 8) & 0o007 == 0o007, (einheit.name, umask)
     assert gesehen == {"erp-portal.service": "0077", "erp-portalpost.service": "0027", "erp-sicherung.service": "0027",
-                       "erp-webanfragen.service": "0027"}
+                       "erp-webanfragen.service": "0027",
+                       "dk-zertifikate-pruefen.service": "0027"}   # seit 1.11.84 (dkzert; die Statusdatei setzt das Skript selbst auf 0644)
 
 
 def test_ergaenzung_zu_erp_service():

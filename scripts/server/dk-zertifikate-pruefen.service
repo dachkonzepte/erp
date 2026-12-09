@@ -1,0 +1,40 @@
+# Zertifikate (seit 1.11.84; Archiv „Zertifikate“): prüft die Zertifikate, die nginx für app., dachkonzepte.gmbh, www., kunde. und web. ausliefert
+# (TLS-Handshake an 127.0.0.1:443 je Name), und den Stand von certbot.timer und certbot.service; schreibt /var/lib/dk-zertifikate/status.json, das ERP liest
+# es (app/zertifikate.py). Als Benutzer dkzert ohne Anmeldung und ohne weitere Gruppen: kein Recht auf /etc/letsencrypt, dazu ist der Ordner hier gesperrt
+# (InaccessiblePaths) -- private Schlüssel sind für diesen Dienst nicht erreichbar. Netz nur zu localhost. Ein Lauf, ausgelöst von dk-zertifikate-pruefen.timer.
+# Einrichten: Server-Schritte Zertifikate (Archiv „Zertifikate“).
+[Unit]
+Description=Zertifikate: Ablauf und certbot prüfen
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=dkzert
+Group=dkzert
+ExecStart=/usr/local/lib/dk-zertifikate/dk_zertifikate_pruefen.py
+# Status für das ERP (tobias liest ihn): Ordner 0755, die Datei setzt das Skript selbst auf 0644 -- darin nur Namen, Zeiten, Fingerabdrücke.
+StateDirectory=dk-zertifikate
+StateDirectoryMode=0755
+UMask=0027
+InaccessiblePaths=-/etc/letsencrypt
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+TimeoutStartSec=300

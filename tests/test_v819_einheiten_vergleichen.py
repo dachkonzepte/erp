@@ -28,9 +28,11 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-# seit 1.11.61 dazu der Timer der NAS-Sicherung (dk-sicherung-pruefen, als root), seit 1.11.62 der Timer der Mail (erp-sicherung)
-EINHEITEN = ["dk-sicherung-pruefen.service", "dk-sicherung-pruefen.timer", "erp-portal.service", "erp-portalpost.service",
-             "erp-sicherung.service", "erp-sicherung.timer", "erp-webanfragen.service", "erp-webanfragen.timer"]
+# seit 1.11.61 dazu der Timer der NAS-Sicherung (dk-sicherung-pruefen, als root), seit 1.11.62 der Timer der Mail (erp-sicherung), seit 1.11.84 die
+# Prüfung der Zertifikate (dk-zertifikate-pruefen, als dkzert)
+EINHEITEN = ["dk-sicherung-pruefen.service", "dk-sicherung-pruefen.timer", "dk-zertifikate-pruefen.service", "dk-zertifikate-pruefen.timer",
+             "erp-portal.service", "erp-portalpost.service", "erp-sicherung.service", "erp-sicherung.timer", "erp-webanfragen.service",
+             "erp-webanfragen.timer"]
 
 
 def _modul(name: str, pfad: Path):
@@ -56,7 +58,7 @@ def _installiert(tmp_path: Path, *, ohne=(), anders=()) -> Path:
 
 
 DATEIEN = ["backup.sh", "dk_nas_abholung.py", "dk_sicherung_pruefen.py", "sshd-nasbackup.conf", "fail2ban-dachkonzepte.local", "fail2ban.local",
-           "erp.service.d/umask.conf", "sicherung-empfaenger.txt"]
+           "erp.service.d/umask.conf", "sicherung-empfaenger.txt", "dk_zertifikate_pruefen.py"]       # seit 1.11.84 die Prüfung der Zertifikate
 # seit 1.11.78 mit der Standard-ACL von backups
 ORDNER_GUT = "Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750, Standard-ACL ohne andere."
 AGE_GUT = "age: /usr/local/bin/age mit der Prüfsumme aus dem Repo (1.4.0)."                       # seit 1.11.77
@@ -218,11 +220,13 @@ def test_die_dateien_des_repos():
     orte = dict(d[:2] for d in pe.DATEIEN)
     nas = _modul("dk_nas_abholung", pe.EINHEITEN / "dk_nas_abholung.py")
     pruefung = _modul("dk_sicherung_pruefen", pe.EINHEITEN / "dk_sicherung_pruefen.py")
+    zertifikate = _modul("dk_zertifikate_pruefen", pe.EINHEITEN / "dk_zertifikate_pruefen.py")
     assert orte == {"backup.sh": "/home/tobias/backup.sh", "dk_nas_abholung.py": nas.INSTALLIERT, "dk_sicherung_pruefen.py": pruefung.INSTALLIERT,
                     "sshd-nasbackup.conf": "/etc/ssh/sshd_config.d/nasbackup-regeln.conf",
                     "fail2ban-dachkonzepte.local": "/etc/fail2ban/jail.d/dachkonzepte.local", "fail2ban.local": "/etc/fail2ban/fail2ban.local",
                     "erp.service.d/umask.conf": "/etc/systemd/system/erp.service.d/umask.conf",
-                    "sicherung-empfaenger.txt": "/etc/dk-sicherung/empfaenger.txt"}
+                    "sicherung-empfaenger.txt": "/etc/dk-sicherung/empfaenger.txt",
+                    "dk_zertifikate_pruefen.py": zertifikate.INSTALLIERT}
     assert pe.NIE_DA == ("/home/nasbackup/.ssh/authorized_keys", "/home/nasbackup/.ssh/authorized_keys2")
 
 
