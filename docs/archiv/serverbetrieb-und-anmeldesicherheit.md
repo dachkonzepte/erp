@@ -1116,7 +1116,7 @@ auslösbar werden. Mindestens /login und /, wie GET ohne Inhalt; die übrigen GE
 
 Keine.
 
-### Festlegungen 1.11.83 (Bitte bestätigen)
+### Festlegungen 1.11.83 (bestätigt am 09.12.2026)
 
 1. HEAD nur für `/login` und `/` neu; jede Route des ERP mit HEAD steht in `MIT_HEAD` (`/health`, `/api/mobile-icon/{size}.png`, `/login`, `/`), eine
    neue nur mit Grund -- keine pauschale Freigabe (andere Seiten 405, z. B. `/projects`).
@@ -1158,3 +1158,17 @@ Je Festlegung `app/routers/pages.py` mit dem Marker `GEGENPROBE` geändert, die 
 | 4 | schreibt nicht | HEAD `/` schreibt in `app_users` | `test_head_zeichnet_nicht_und_schreibt_nicht` |
 | 6 | nicht in der Schnittstellenbeschreibung | `include_in_schema` weg | `test_head_nicht_in_der_schnittstellenbeschreibung` |
 | 5, 7 | Kopfzeilen, Rolle | keine Gegenprobe an diesem Code: Kopfzeilen und Anmeldung setzt die Schranke für jede Antwort (ihre Gegenproben 1.8.104, 1.8.128); geprüft im Vergleich mit GET | – |
+
+### Eingespielt am 09.12.2026 (34eef425)
+
+Mit 1.11.82 eingespielt (Server-Schritte `server_schritte_11182_11183_34eef425.txt`, seitdem im Archiv der Berichte), keine Migration. Gemessen von außen:
+HEAD `/login` 200 ohne content-length (nginx ergänzt keine), HEAD `/` 302, GET `/login` 200, HEAD `/api/auth/status` und `/manifest.json` 405, `/health` 200.
+Server-Schritt 3 entfiel: die Ausfallüberwachung fragt `/login` als Keyword-Monitor mit GET ab und bleibt so (Betreiberangabe 09.12.2026) -- HEAD auf
+`/login` und `/` bleibt trotzdem (für eine Prüfung mit HEAD, schadet nicht). Bestätigt: die Festlegungen 1.11.83-1 bis -7 und die Festlegung 1.11.83
+(Nachtrag) zum Testablauf.
+
+Befund dabei (Betreiber): die Erwartung in Schritt 2 nannte für `/login` „x-content-type-options: nosniff“ -- am Server fehlt sie bei HEAD und bei GET, dort
+stehen nur `x-frame-options: DENY`, `content-security-policy: frame-ancestors 'none'` und `strict-transport-security`, kein Cache-Control. Das ERP setzt
+`nosniff` heute nur an ausgelieferten Dateien und Design-Dateien (Regeln 31, 37), nicht an Seiten und `/api` -- die Erwartung war falsch, nicht der Server
+(lokal am 09.12.2026 gemessen, dieselben Kopfzeilen). Befund „Schutz-Kopfzeilen“ (welche ERP und Portal senden sollen, wo gesetzt, was fehlt, warum die
+Tests es nicht zeigten): `bildgrundlage/befund_schutzkoepfe_a5e3e4b5.txt`, nur Befund, nichts gebaut.

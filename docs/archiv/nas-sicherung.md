@@ -1522,7 +1522,7 @@ Zurückstellen. Anlass: der Assistent von UGOS braucht für die Ordnerauswahl vo
    in der Nacht -- besser schon in update.sh gesehen), mit demselben Befehl; dazu unbekanntes Format, zwei Einträge, Lesefehler und fehlender Benutzer mit
    `getfacl -p`. Eine leise Prüfung dort hielte einen Befund für „alles gut“.
 
-### Festlegungen 1.11.82 (Bitte bestätigen)
+### Festlegungen 1.11.82 (bestätigt am 09.12.2026)
 
 1. Soll: der Eintrag `user:nasbackup` in der ACL von `/home/tobias` ist genau `--x`; mehr (Lesen oder Schreiben) meldet „!!!“ mit
    `setfacl -m u:nasbackup:--x /home/tobias`.
@@ -1566,3 +1566,9 @@ Je Festlegung `scripts/pruefe_einheiten.py` mit dem Marker `GEGENPROBE` geänder
 | 7 | ohne Linux keine Zeile | ohne Linux „geprüft, leer“ | `test_ohne_linux_nicht_geprueft`, `test_main_ohne_linux_ohne_zeile_home` |
 | 8 | ohne sudo | Befehl mit `sudo` | `test_home_pruefen` |
 | 9 | Rückgabe 1 | Befund ohne Einfluss auf die Rückgabe | `test_main_mit_befund_und_zusammenfassung` |
+
+### Eingespielt am 09.12.2026 (1.11.82 mit 1.11.83, 34eef425)
+
+Eingespielt mit `server_schritte_11182_11183_34eef425.txt` (seitdem im Archiv der Berichte), keine Migration. update.sh ohne „!!!“, im Vergleich neu
+„Home: nasbackup auf /home/tobias nur --x.“, Prüfsummen gleich. Schritt 4 (Probe): mit `r-x` „!!!“ und Rückgabe 1, zurück auf `--x` Rückgabe 0.
+Bestätigt: die Festlegungen 1.11.82-1 bis -9 (Betreiberangabe 09.12.2026).

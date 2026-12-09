@@ -1928,6 +1928,6 @@ Gesucht nach derselben Falle: kein anderer Klicktest wählt eine Zeile über ein
 … am“ nennt keinen Wochentag), und die Zeile vom 10.12. muss ihren Tag ausdrücklich tragen. Gegenprobe: der Endlauf selbst (die alte Fassung am 09.12.2026
 rot); die neue Fassung am selben Tag 30 von 30.
 
-**Festlegung 1.11.83 (Nachtrag) zum Testablauf (Bitte bestätigen):** Ein Klicktest wählt eine Zeile über ein Merkmal, das nur sie trägt (der Tag mit
+**Festlegung 1.11.83 (Nachtrag) zum Testablauf (bestätigt am 09.12.2026):** Ein Klicktest wählt eine Zeile über ein Merkmal, das nur sie trägt (der Tag mit
 Wochentag, die Kennung) -- nie über ein bloßes Datum irgendwo in ihrem Text: ein Zeitpunkt aus der echten Uhr (angelegt, beantragt, gesendet) kann an
 jedem Tag dasselbe Datum tragen.
