@@ -50,7 +50,8 @@ def _senden(db, art, text="Guten Tag,\n\nanbei.\n\nMit freundlichen Grüßen\n",
 
 
 def test_jede_versandart_eingeordnet():
-    assert OHNE_FIRMENANGABEN == frozenset({"aufgabe", "sicherung"})  # nur die Mails an Mitarbeiter (seit 1.11.62 auch die Warnung zur Sicherung)
+    assert OHNE_FIRMENANGABEN == frozenset({"aufgabe", "sicherung", "zertifikate"})  # nur die Mails an Mitarbeiter (seit 1.11.62 auch die Warnung
+    # zur Sicherung, seit 1.11.85 die zu den Zertifikaten)
     assert OHNE_FIRMENANGABEN <= set(DISPATCH_TYPES) and not (OHNE_FIRMENANGABEN & set(PORTAL_TYPES))
 
 

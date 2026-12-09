@@ -35,7 +35,7 @@ button:hover{background:color-mix(in srgb,var(--ds-aktion) 85%,black);border-col
 .portal-stau a{color:var(--ds-link);font-weight:600}
 .portal-stau .portal-stau-meldung{flex-basis:100%;color:var(--ds-fehler-text);font-size:13px}
 .portal-stau .portal-stau-meldung:empty{display:none}
-/* Seit 1.11.62: Warnungen der NAS-Sicherung (nur Admin) -- je Grund eine Zeile */
+/* Seit 1.11.62: Warnungen der NAS-Sicherung (nur Admin) -- je Grund eine Zeile; seit 1.11.85 ebenso die Warnungen zu den Zertifikaten */
 .portal-stau .sicherung-liste{margin:4px 0 0;padding-left:18px}
 .portal-stau .sicherung-liste li{margin:2px 0;overflow-wrap:anywhere}
 .metrics{display:flex;gap:14px;flex-wrap:wrap}
@@ -70,6 +70,7 @@ a.link{color:var(--ds-link);font-weight:650;text-decoration:none}
 <div class="portal-stau hidden" id="portalPflicht" role="status"><span class="portal-stau-text" id="portalPflichtText"></span><a href="/settings#general">Unternehmensdaten öffnen</a></div>
 <div class="portal-stau hidden" id="portalStau" role="status"><span class="portal-stau-text" id="portalStauText"></span><a href="/versandprotokoll?typ=portal_code">Versandprotokoll öffnen</a><button type="button" class="secondary" id="portalStauErledigt" data-klick="portal-stau-erledigt" hidden>Erledigt</button><span class="portal-stau-meldung" id="portalStauMeldung"></span></div>
 <div class="portal-stau hidden" id="sicherungHinweis" role="status"><div class="portal-stau-text"><strong>NAS-Sicherung</strong><ul class="sicherung-liste" id="sicherungListe"></ul></div></div>
+<div class="portal-stau hidden" id="zertifikateHinweis" role="status"><div class="portal-stau-text"><strong>Zertifikate</strong><ul class="sicherung-liste" id="zertifikateListe"></ul></div></div>
 <div class="portal-stau hidden" id="nasMeldungen" role="status"><div class="portal-stau-text"><strong>Meldungen des NAS ansehen</strong><div id="nasMeldungenText"></div></div><button type="button" class="secondary" data-klick="nas-meldungen-erledigt">Erledigt</button><span class="portal-stau-meldung" id="nasMeldungenMeldung"></span></div>
 <div class="widgets" id="widgets"></div>
 <div class="widget-card" style="margin-top:14px">
@@ -449,6 +450,18 @@ async function nasMeldungenErledigen(){
 }
 aktion('nas-meldungen-erledigt',nasMeldungenErledigen);
 
+/* Seit 1.11.85 (Zertifikate): Warnungen zu den Zertifikaten -- nur für den Admin (die Schnittstelle antwortet nur ihm), Texte fertig vom Server, je Grund
+   eine Zeile über textContent. */
+function zertifikateZeigen(d){
+  const gruende=(d&&d.gruende)||[];
+  document.getElementById('zertifikateListe').replaceChildren(...gruende.map(g=>{const li=document.createElement('li');li.textContent=g.text;return li}));
+  document.getElementById('zertifikateHinweis').classList.toggle('hidden',!gruende.length);
+}
+async function zertifikateHinweis(){
+  if(authStatus.user.role!=='admin')return;
+  await lesen('zertifikate',()=>api('/api/betrieb/zertifikate').catch(()=>({eingerichtet:false,gruende:[]})),zertifikateZeigen);
+}
+
 async function init(){
   // Seit 1.8.97 über lesen() (_speichern.html): Anmeldestatus (eigener Bereich), Layout der Widgets samt Mitarbeitern im Bereich
   // "layout" wie persistLayout() -- weiter nacheinander, gezeichnet wird erst beim Anwenden.
@@ -457,6 +470,7 @@ async function init(){
     await lesen('layout',async()=>[await api('/api/dashboard/widgets').catch(()=>DEFAULT_LAYOUT.map(w=>({...w}))),await api('/api/employees').catch(()=>[])],([l,e])=>{layout=l;employees=e;renderShell()});
     await portalStau();
     await sicherungHinweis();
+    await zertifikateHinweis();
   }else{
     layout=DEFAULT_LAYOUT.map(w=>({...w}));
     renderShell();

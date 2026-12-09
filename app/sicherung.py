@@ -256,20 +256,23 @@ def mail_text(grund: Grund, link: str) -> str:
             "Diese Nachricht wurde automatisch vom ERP versendet -- je Grund höchstens eine am Tag, solange das Problem besteht.")
 
 
-def melden(db: Session, jetzt: datetime | None = None, basis: Path | None = None) -> dict:
-    """Je Grund aus den Dateien eine Mail an die Admins, höchstens eine je Grund und Tag (Schlüssel „sicherung:<Grund>:<Tag>“, Berlin) -- Zähler."""
+def _senden(db: Session, schluessel: str, an: list[str], grund: Grund, link: str) -> None:
+    """Die Mail zur NAS-Sicherung -- die Versandart steht fest im Aufruf: eine Art aus einer Variablen könnte eine Aufgaben-Mail oder ein Dokument mit
+    „Kopie an:“ sein (Wächter test_v355, test_v371); darum sendet jedes Modul selbst, gemeinsam ist nur warnungen_mailen()."""
     from .email_dispatch import dispatch_email
+
+    dispatch_email(db, dispatch_key=schluessel, document_type="sicherung", document_id=None, document_number=None, to=", ".join(an), cc=None,
+                   subject=MAIL_BETREFF, body_text=mail_text(grund, link), block_parallel=False, user_id=None, user_name="System")
+
+
+def warnungen_mailen(db: Session, liste: list[Grund], *, art: str, senden) -> dict:
+    """Je Grund eine Mail an die Admins (empfaenger()) über senden(db, schluessel, an, grund, link) des Moduls, höchstens eine je Grund und Tag
+    (Schlüssel „<art>:<Grund>:<Tag>“, Berlin) -- Zähler gesendet, schon, fehler, ohne_adresse. Seit 1.11.85 auch für die Zertifikate
+    (app/zertifikate.py), bis dahin in melden()."""
     from .models import EmailDispatch
     from .settings import load_general_settings
 
-    basis = ordner() if basis is None else basis
-    ergebnis = {"gruende": 0, "gesendet": 0, "schon": 0, "fehler": 0, "ohne_adresse": False}
-    if basis is None:
-        return ergebnis
-    liste = gruende(jetzt, basis)   # nur aus den Dateien -- fehlende Adresse und gescheiterte Mail zeigt nur „Start“
-    ergebnis["gruende"] = len(liste)
-    if not liste:
-        return ergebnis
+    ergebnis = {"gesendet": 0, "schon": 0, "fehler": 0, "ohne_adresse": False}
     an = empfaenger(db)
     if not an:
         ergebnis["ohne_adresse"] = True
@@ -278,15 +281,27 @@ def melden(db: Session, jetzt: datetime | None = None, basis: Path | None = None
     link = f"{base}/" if base else "im ERP unter „Start“"
     tag = berlin_today().strftime("%Y%m%d")
     for grund in liste:
-        schluessel = f"sicherung:{grund.art}:{tag}"
+        schluessel = f"{art}:{grund.art}:{tag}"
         if db.scalar(select(EmailDispatch.id).where(EmailDispatch.dispatch_key == schluessel)) is not None:
             ergebnis["schon"] += 1          # heute schon versucht -- gesendet oder gescheitert, beides nicht noch einmal
             continue
         try:
-            dispatch_email(db, dispatch_key=schluessel, document_type="sicherung", document_id=None, document_number=None, to=", ".join(an), cc=None,
-                           subject=MAIL_BETREFF, body_text=mail_text(grund, link), block_parallel=False, user_id=None, user_name="System")
+            senden(db, schluessel, an, grund, link)
         except Exception:  # noqa: BLE001 -- ein gescheiterter Versand (auch DispatchConflict) steht im Versandprotokoll, „Start“ zeigt ihn; die
             ergebnis["fehler"] += 1  # übrigen Gründe gehen trotzdem hinaus
             continue
         ergebnis["gesendet"] += 1
     return ergebnis
+
+
+def melden(db: Session, jetzt: datetime | None = None, basis: Path | None = None) -> dict:
+    """Je Grund aus den Dateien eine Mail an die Admins, höchstens eine je Grund und Tag (Schlüssel „sicherung:<Grund>:<Tag>“, Berlin) -- Zähler."""
+    basis = ordner() if basis is None else basis
+    ergebnis = {"gruende": 0, "gesendet": 0, "schon": 0, "fehler": 0, "ohne_adresse": False}
+    if basis is None:
+        return ergebnis
+    liste = gruende(jetzt, basis)   # nur aus den Dateien -- fehlende Adresse und gescheiterte Mail zeigt nur „Start“
+    ergebnis["gruende"] = len(liste)
+    if not liste:
+        return ergebnis
+    return {**ergebnis, **warnungen_mailen(db, liste, art=MAIL_ART, senden=_senden)}

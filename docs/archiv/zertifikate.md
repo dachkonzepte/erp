@@ -157,3 +157,128 @@ Je Festlegung eine Änderung mit dem Marker GEGENPROBE an Prüfer, Einheit, Time
 
 Ohne Gegenprobe hier: die Rechte 0644 der Statusdatei (nur unter Linux messbar, der Test prüft sie dort; unter Windows übersprungen) -- am Server in den
 Server-Schritten mit `ls -l`.
+
+## Umsetzung 1.11.85 -- Hinweis auf „Start“ und Mail an die Admins
+
+`app/zertifikate.py` liest den Status des Prüfers (Ordner `DK_ZERTIFIKATE_STATUS`, im Betrieb ohne Angabe `/var/lib/dk-zertifikate`, in Entwicklung und
+Test ohne Angabe aus) ohne Datenbank und bewertet ihn -- dasselbe Muster wie die NAS-Sicherung (`app/sicherung.py`): `gruende()` aus der Datei,
+`gruende_mit_mail()` für „Start“ (dazu fehlende Adresse und eine gescheiterte letzte Mail), `melden()` für die Mail.
+
+Gründe (je ein Satz, ohne Pfade des Servers):
+
+- `ablauf-<Name>`: weniger als ein Viertel der Laufzeit übrig (Laufzeit = Ende − Beginn des ausgelieferten Zertifikats, nicht fest 90 Tage): bei 90 Tagen
+  unter 22,5, bei 64 unter 16, bei 45 unter 11,25 Tagen -- 7,5 / 5,3 / 3,75 Tage nach dem ersten Versuch von certbot (ein Drittel).
+- `abgelaufen-<Name>`: Ende erreicht oder Fehler „abgelaufen“ des Prüfers.
+- `ungueltig-<Name>`: der Prüfer meldet einen Fehler (Name, Kette, noch nicht gültig, anderer Code; keine Verbindung, kein Handshake, nicht lesbar).
+- `certbot-timer`: certbot.timer nicht „enabled“ oder nicht „active“; `certbot-gescheitert`: an zwei Prüftagen in Folge (Antwort c); `certbot-unlesbar`:
+  systemctl war bei der Prüfung nicht lesbar.
+- `pruefung-alt`: die Prüfung ist über 26 Stunden alt; `status`: der Status fehlt oder hat nicht die erwartete Form.
+- nur auf „Start“: `mail-adresse` (kein aktives Admin-Konto mit E-Mail auf der Mitarbeiterkarte), `mail-gescheitert` (die letzte Mail der Art
+  „zertifikate“ ist gescheitert).
+
+Namen, die sich ein Zertifikat teilen (gleicher Fingerabdruck und Fehler: dachkonzepte.gmbh und www), stehen in einem Grund; Namen ohne gelesenes Zertifikat
+je Fehler ebenso -- steht nginx, kommt eine Mail statt fünf. Der Grund heißt nach dem ersten Namen (höchstens 40 Zeichen, der Schlüssel der Mail passt so
+in `dispatch_key`).
+
+`GET /api/betrieb/zertifikate` (nur Admin) liefert `eingerichtet` und die Gründe; „Start“ zeigt sie dem Admin als eigenen Hinweis „Zertifikate“ unter dem
+der NAS-Sicherung, je Grund eine Zeile über textContent -- andere Rollen fragen nicht. `scripts/sicherung_melden.py` (erp-sicherung.timer, stündlich zur
+zehnten Minute) meldet nach der Sicherung auch die Zertifikate: je Grund aus der Datei höchstens eine Mail am Tag, Schlüssel „zertifikate:<Grund>:<Tag>“
+(Berlin), Betreff „ERP: Warnung zu den Zertifikaten“, Versandart „zertifikate“ ohne Firmenangaben und im Versandprotokoll nur für den Admin
+(`INTERNE_MAILS`); Rückgabe 1, wenn eine Mail von Sicherung oder Zertifikaten scheitert. Den Ablauf je Grund und Tag (Adressen, Schlüssel, „heute schon“,
+Zähler) teilen sich beide über `app/sicherung.py::warnungen_mailen()` (bis 1.11.84 in `sicherung.melden()`); die Mail selbst sendet jedes Modul mit fester
+Versandart im Aufruf von `dispatch_email()` (`_senden()` in `app/sicherung.py` und `app/zertifikate.py`) -- eine Versandart aus einer Variablen lassen die
+Wächter `tests/test_v355_aufgaben_mail_ohne_inhalt.py` (könnte eine Aufgaben-Mail sein) und `tests/test_v371_kopien_an_personen.py` (könnte ein Dokument mit
+„Kopie an:“ sein) nicht zu, und ihre Ausnahmelisten bleiben, wie sie sind. `erp-sicherung.service` bekommt nur Kommentar und Beschreibung neu -- auf dem
+Server einmal neu installieren (`pruefe_einheiten.py` meldet die Abweichung).
+
+Lesen kann das ERP den Status: der Ordner gehört `dkzert` mit 0755, die Datei 0644; `erp.service` und `erp-sicherung.service` laufen als tobias,
+`ProtectSystem=full` lässt /var/lib lesbar.
+
+### Abweichungen
+
+keine
+
+### Festlegungen 1.11.85 (Bitte bestätigen)
+
+1. Hinweis, sobald weniger als ein Viertel der Laufzeit des ausgelieferten Zertifikats (Ende − Beginn) übrig ist; genau ein Viertel noch nicht. Die Laufzeit
+   kommt aus dem Zertifikat -- so gilt die Grenze auch für 64 und 45 Tage.
+2. Abgelaufen (Ende erreicht oder Fehler „abgelaufen“ des Prüfers) ist ein eigener Grund und ersetzt den Grund zum Ablauf.
+3. Ein Grund je Zertifikat (gleicher Fingerabdruck und Fehler); Namen ohne gelesenes Zertifikat je Fehler in einem Grund; der Grund heißt nach dem ersten
+   Namen.
+4. „Gilt nicht“: je Fehlerart des Prüfers ein fester Satz; das ERP kennt genau die Fehlerarten des Prüfers.
+5. certbot gescheitert erst ab zwei Prüftagen in Folge (Antwort c).
+6. certbot.timer muss aktiviert und aktiv sein, sonst ein Grund.
+7. War der Stand von certbot nicht lesbar, ist das ein eigener Grund; der alte Zähler wird dann nicht bewertet.
+8. Ist die Prüfung über 26 Stunden alt, ist das ein Grund (der Timer läuft täglich).
+9. Der Status wird streng gelesen: jede andere Form (Fassung, Zeiten, Namen klein mit Punkt und höchstens 40 Zeichen, Fingerabdruck 64 Hex-Zeichen, ohne
+   Fehler nur mit Zertifikat, Werte von certbot nur a–z und „-“, höchstens 64 KB, ASCII) heißt „Status fehlt oder ist nicht lesbar“.
+10. Mail wie bei der NAS-Sicherung: an die E-Mail auf der Mitarbeiterkarte jedes aktiven Admin-Kontos, je Grund höchstens eine am Tag (Schlüssel
+    „zertifikate:<Grund>:<Tag>“), Versandart „zertifikate“ ohne Firmenangaben, im Versandprotokoll nur für den Admin.
+11. Gemailt werden nur Gründe aus der Datei; fehlende Adresse und eine gescheiterte letzte Mail zeigt nur „Start“.
+12. `GET /api/betrieb/zertifikate` nur für den Admin.
+13. „Start“: eigener Hinweis „Zertifikate“ unter dem der NAS-Sicherung, nur für den Admin (andere Rollen fragen nicht), je Grund eine Zeile als Text.
+14. Gemeldet wird im Lauf von `scripts/sicherung_melden.py` (erp-sicherung.timer) -- keine eigene Einheit; Rückgabe 1, wenn eine Mail von Sicherung oder
+    Zertifikaten scheitert.
+15. Restzeit im Satz: „noch N Tage“, „noch 1 Tag“, „noch unter einem Tag“; Datum in Berlin; Laufzeit in ganzen Tagen.
+16. Ohne `DK_ZERTIFIKATE_STATUS`: im Betrieb `/var/lib/dk-zertifikate`, in Entwicklung und Test aus.
+17. Den Ablauf je Grund und Tag teilen sich Sicherung und Zertifikate (`warnungen_mailen()`, Schlüssel je Art); die Mail sendet jedes Modul selbst mit
+    fester Versandart (`_senden()`) -- keine Versandart aus einer Variablen.
+
+### Tests und Prüfung 1.11.85
+
+`tests/test_v873_zertifikate_hinweis.py`: Ordner, alles in Ordnung, Status fehlt, kaputt in 27 Formen, zu groß, zu alt (Grenze 26 h), die Grenze ein Viertel
+bei 90, 64 und 45 Tagen (genau ein Viertel, eine Sekunde darunter, ein Drittel), Text zum Ablauf mit zwei Namen eines Zertifikats und der Restzeit,
+abgelaufen, gilt nicht und nicht erreichbar (je Fehlerart, Namen ohne Zertifikat zusammen), Fehlerarten wie der Prüfer, der Status des echten Prüfers (niemand
+lauscht, systemctl fehlt), certbot (Timer, erst ab zwei Prüftagen, unlesbar), Texte ohne Pfade, Mail (Adresse fehlt, letzte gescheitert, einmal je Grund und
+Tag, Schlüssel, Versandart, Text genau, ohne Firmenangaben, nach gescheitertem Versand nicht noch einmal), Schnittstelle (Admin 200, Büro – Finanzen, Büro –
+Auftrag und Monteurin 403), „Start“ (nur Admin, nur Text), `sicherung_melden.py` meldet beides. Klicktest `scripts/klicktest_zertifikate_hinweis.py`
+(Status fehlt, alles in Ordnung, drei Warnungen als Zeilen, 412 px dunkel ohne Überlauf, Büro – Finanzen ohne Hinweis und ohne Anfrage).
+
+Der erste Commit-Lauf (Stand mit `warnungen_mailen(…, art, betreff, text)`, das `dispatch_email()` mit `document_type=art` aufrief) war rot: 2 von 13 626
+Tests -- `test_v355::test_jede_versandart_ist_konstant_oder_begruendet` und `test_v371::test_documents_with_kopie_an_are_mailed_only_through_dispatch_to_client`
+meldeten den Aufruf mit Versandart aus einer Variablen; die 17 Klicktests der Seite „Start“ waren grün. Behoben, ohne die Ausnahmelisten der Wächter
+anzufassen: jedes Modul sendet mit fester Versandart (`_senden()`), `warnungen_mailen()` bekommt die Funktion. Danach alle Gegenproben noch einmal.
+
+Angepasste Erwartungen:
+- `tests/test_v852_sicherung_hinweis.py::test_schnittstelle_nur_fuer_den_admin`: alt 2 Routen in `app/routers/betrieb.py`, neu 3 (dazu die Zertifikate).
+- `tests/test_v852_sicherung_hinweis.py::test_versandprotokoll_nur_fuer_den_admin_ohne_ergebnis`: `INTERNE_MAILS` alt {aufgabe, sicherung}, neu dazu
+  zertifikate.
+- `tests/test_v813_firmenangaben_mails.py::test_jede_versandart_eingeordnet`: `OHNE_FIRMENANGABEN` alt {aufgabe, sicherung}, neu dazu zertifikate.
+
+### Gegenproben 1.11.85
+
+Je Festlegung eine Änderung mit dem Marker GEGENPROBE an `app/zertifikate.py`, `app/sicherung.py`, `app/email_dispatch.py`, `app/routers/betrieb.py`,
+`app/templates/dashboard.html` oder `scripts/sicherung_melden.py`, danach byte-genau zurück (SHA-256 vor und nach dem Lauf verglichen, kein Marker
+geblieben). 25 von 25 rot wie erwartet (FAILED, kein ERROR), alle auf dem Stand nach der Behebung des ersten Commit-Laufs (feste Versandart je Modul) --
+der erste Durchgang davor (24 Gegenproben) ebenso; 13b lief dort nach einem eindeutigen Muster nach (das erste traf auch die Liste der NAS-Sicherung).
+
+| Nr. | Festlegung | Änderung | rot |
+|---|---|---|---|
+| 1a | 1 | genau ein Viertel löst schon aus (`<=`) | test_grenze_ein_viertel_der_laufzeit |
+| 1b | 1 | ein Drittel statt ein Viertel | test_grenze_ein_viertel_der_laufzeit |
+| 2 | 2 | abgelaufen nur mit Fehler des Prüfers | test_abgelaufen |
+| 3a | 3 | je Name statt je Zertifikat | test_ablauf_text_und_zwei_namen_ein_zertifikat, test_gilt_nicht_und_nicht_erreichbar |
+| 3b | 3 | Namen ohne Zertifikat je Name | test_gilt_nicht_und_nicht_erreichbar, test_status_des_echten_pruefers |
+| 4a | 4 | eine Fehlerart anders als im Prüfer | test_fehler_wie_der_pruefer |
+| 4b | 4 | Satz zur Kette ohne Grund | test_gilt_nicht_und_nicht_erreichbar |
+| 5 | 5 | certbot schon ab einem Prüftag | test_certbot_erst_ab_zwei_pruefungstagen |
+| 6 | 6 | Timer: aktiviert oder aktiv genügt | test_certbot_timer |
+| 7 | 7 | unlesbar bewertet den alten Stand | test_certbot_unlesbar |
+| 8 | 8 | zu alt schon ab 25 Stunden | test_pruefung_zu_alt |
+| 9a | 9 | Eintrag ohne Fehler und ohne Zertifikat angenommen | test_status_kaputt |
+| 9b | 9 | Name ohne Prüfung | test_status_kaputt |
+| 10a | 10 | Versandart „sicherung“ im Aufruf von `_senden()` | test_melden_je_grund_einmal_am_tag |
+| 10b | 10 | mit Firmenangaben | test_versandart, test_v813::test_jede_versandart_eingeordnet |
+| 10c | 10 | im Versandprotokoll für alle | test_versandart, test_v852::test_versandprotokoll_nur_fuer_den_admin_ohne_ergebnis |
+| 11 | 11 | Mail auch zu Adresse und gescheitertem Versand | test_melden_ohne_grund_ohne_adresse_und_nach_gescheitertem_versand |
+| 12 | 12 | Schnittstelle ab Büro – Finanzen | test_schnittstelle, test_v852::test_schnittstelle_nur_fuer_den_admin |
+| 13a | 13 | „Start“ fragt für jede Rolle | test_startseite_zeigt_nur_dem_admin_und_nur_als_text |
+| 13b | 13 | Zeilen als Markup (innerHTML) | test_startseite_zeigt_nur_dem_admin_und_nur_als_text |
+| 14 | 14 | Rückgabe nur aus der Sicherung | test_melden_ruft_beide |
+| 15 | 15 | Restzeit ohne „unter einem Tag“ | test_ablauf_text_und_zwei_namen_ein_zertifikat |
+| 16 | 16 | Prüfung auch in Test und Entwicklung an | test_ordner |
+| 17 | 17 | gemeinsamer Ablauf mit festem Schlüssel „sicherung“ | test_melden_je_grund_einmal_am_tag |
+| 17b | 17 | Versandart aus einer Variablen (`MAIL_ART`) | test_v355::test_jede_versandart_ist_konstant_oder_begruendet, test_v371::test_documents_with_kopie_an_are_mailed_only_through_dispatch_to_client |
+
+Ohne Gegenprobe hier: dass das ERP den Status auf dem Server lesen kann (Rechte von /var/lib/dk-zertifikate, `ProtectSystem=full` der Einheiten) --
+lokal nicht messbar, am Server in den Server-Schritten (Hinweis auf „Start“ und Journal von erp-sicherung).

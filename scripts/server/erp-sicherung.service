@@ -1,8 +1,9 @@
-# Mail an die Admins, wenn an der NAS-Sicherung etwas nicht stimmt (seit 1.11.62, Runde N-2). Ein Lauf, ausgelöst von erp-sicherung.timer; liest die
-# Statusdateien unter /var/lib/dk-sicherung und sendet über das Versandprotokoll des ERP (höchstens eine Mail je Grund und Tag).
-# Einrichten: Server-Schritte N-2 (Archiv „NAS-Sicherung“). Lädt .env wie update.sh (set -a; source .env; set +a).
+# Mail an die Admins, wenn an der NAS-Sicherung etwas nicht stimmt (seit 1.11.62, Runde N-2) -- seit 1.11.85 auch an den Zertifikaten. Ein Lauf,
+# ausgelöst von erp-sicherung.timer; liest die Statusdateien unter /var/lib/dk-sicherung und /var/lib/dk-zertifikate und sendet über das Versandprotokoll
+# des ERP (höchstens eine Mail je Grund und Tag). Einrichten: Server-Schritte N-2 (Archiv „NAS-Sicherung“). Lädt .env wie update.sh (set -a; source .env;
+# set +a).
 [Unit]
-Description=ERP: Warnungen der NAS-Sicherung prüfen und melden
+Description=ERP: Warnungen der NAS-Sicherung und der Zertifikate prüfen und melden
 After=network.target postgresql.service
 
 [Service]

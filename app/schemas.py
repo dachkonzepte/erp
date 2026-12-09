@@ -1236,6 +1236,13 @@ class SicherungOut(BaseModel):
     nas_text: str | None
 
 
+class ZertifikateOut(BaseModel):
+    """Seit 1.11.85: Warnungen zu den Zertifikaten für den Hinweis auf „Start“ (nur Admin) -- ob die Prüfung eingerichtet ist und die Gründe (Art und
+    fester Text vom Server, app/zertifikate.py)."""
+    eingerichtet: bool
+    gruende: list[SicherungGrundOut]
+
+
 class NasMeldungenErledigtIn(BaseModel):
     """Seit 1.11.81: „Erledigt“ für die Woche, die der Hinweis zeigte (ihr Montag) -- eine andere als die laufende 409."""
     model_config = ConfigDict(extra="forbid")

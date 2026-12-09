@@ -326,7 +326,8 @@ def test_schnittstelle_nur_fuer_den_admin():
     """Jede Route des Routers nimmt die Abhängigkeit des Admins -- require_min_role(ROLE_ADMIN), keine andere Rolle."""
     text = (ROOT / "app" / "routers" / "betrieb.py").read_text(encoding="utf-8")
     assert "_admin_dep = Depends(require_min_role(ROLE_ADMIN))" in text
-    assert text.count("@router.") == text.count("_admin: AppUser = _admin_dep") == 2   # seit 1.11.81 dazu „Erledigt“ des Hinweises zum NAS
+    assert text.count("@router.") == text.count("_admin: AppUser = _admin_dep") == 3   # seit 1.11.81 dazu „Erledigt“ des Hinweises zum NAS,
+    # seit 1.11.85 die Warnungen zu den Zertifikaten
 
 
 def test_mailtext_genau(db_session, basis, mailserver):
@@ -355,7 +356,7 @@ def test_versandprotokoll_nur_fuer_den_admin_ohne_ergebnis(threaded_db_session, 
     from app.email_dispatch import INTERNE_MAILS, list_dispatches
     from app.routers.email_dispatches import router as versand_router
 
-    assert INTERNE_MAILS == frozenset({"aufgabe", "sicherung"})
+    assert INTERNE_MAILS == frozenset({"aufgabe", "sicherung", "zertifikate"})   # seit 1.11.85 auch die Warnung zu den Zertifikaten
     db = threaded_db_session
     eintrag = EmailDispatch(dispatch_key="sicherung:ablehnungen:20261202", message_ref="m-1", status="in_arbeit", channel="smtp",
                             document_type="sicherung", to_recipients="a@example.invalid", subject="x", created_at=datetime(2026, 1, 1),

@@ -1,7 +1,8 @@
 """Router: Stand des Betriebs für den Admin (seit 1.11.62, NAS-Sicherung N-2) -- die Warnungen der Sicherung für den Hinweis auf „Start“.
 
 Nur der Admin (Bauplan NAS 4.5). Die Gründe kommen fertig vom Server (app/sicherung.py), die Seite setzt sie nur über textContent ein. Seit 1.11.81 (N-3c,
-NAS-7) dazu der Hinweis „Meldungen des NAS ansehen“ (app/nas_meldungen.py) -- in derselben Antwort, „Erledigt“ antwortet mit dem neuen Stand.
+NAS-7) dazu der Hinweis „Meldungen des NAS ansehen“ (app/nas_meldungen.py) -- in derselben Antwort, „Erledigt“ antwortet mit dem neuen Stand. Seit 1.11.85
+die Warnungen zu den Zertifikaten (app/zertifikate.py) -- eigener Hinweis „Zertifikate“, eigene Antwort.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,8 +11,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import AppUser
 from ..permissions import ROLE_ADMIN, require_min_role
-from .. import nas_meldungen
-from ..schemas import NasMeldungenErledigtIn, SicherungOut
+from .. import nas_meldungen, zertifikate
+from ..schemas import NasMeldungenErledigtIn, SicherungOut, ZertifikateOut
 from ..sicherung import gruende_mit_mail
 
 router = APIRouter()
@@ -39,3 +40,10 @@ def post_nas_meldungen_erledigt(eingabe: NasMeldungenErledigtIn, db: Session = D
     except (nas_meldungen.WocheVorbei, nas_meldungen.NichtEingerichtet) as e:
         raise HTTPException(status_code=409, detail=str(e))
     return _stand(db)
+
+
+@router.get("/api/betrieb/zertifikate", response_model=ZertifikateOut)
+def get_zertifikate(db: Session = Depends(get_db, scope="function"), _admin: AppUser = _admin_dep):
+    """Seit 1.11.85: ob die Prüfung der Zertifikate eingerichtet ist und was nicht stimmt -- je Grund Art und fester Text."""
+    eingerichtet, liste = zertifikate.gruende_mit_mail(db)
+    return {"eingerichtet": eingerichtet, "gruende": [{"art": g.art, "text": g.text} for g in liste]}

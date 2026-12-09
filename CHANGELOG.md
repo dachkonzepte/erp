@@ -4,6 +4,20 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.85 – Zertifikate: Hinweis auf „Start“ und Mail an die Admins
+
+Das ERP bewertet den Status des Prüfers aus 1.11.84 (`app/zertifikate.py`, Ordner `DK_ZERTIFIKATE_STATUS`, im Betrieb ohne Angabe
+`/var/lib/dk-zertifikate`): bleibt einem Zertifikat weniger als ein Viertel seiner Laufzeit (Antwort a des Betriebs vom 09.12.2026 -- bei 90 Tagen 22,5,
+bei 64 Tagen 16, bei 45 Tagen 11,25 Tage; certbot 4.0.0 erneuert schon bei einem Drittel), ist es abgelaufen, gilt es nicht (Name, Kette, noch nicht
+gültig) oder ist nginx über 127.0.0.1:443 nicht zu erreichen, läuft certbot.timer nicht, ist certbot an zwei Prüftagen in Folge gescheitert (Antwort c --
+eine kurze Störung bei Let's Encrypt löst nichts aus) oder ist die Prüfung über 26 Stunden alt, zeigt „Start“ dem Admin den Hinweis „Zertifikate“ mit je
+Grund einer Zeile (`GET /api/betrieb/zertifikate`, nur Admin), und `scripts/sicherung_melden.py` (erp-sicherung.timer, stündlich) schickt den Admins je Grund
+höchstens eine Mail am Tag (Antwort b, Versandart „zertifikate“, wie die Warnung zur NAS-Sicherung: an die E-Mail der Mitarbeiterkarte, ohne Firmenangaben,
+im Versandprotokoll nur für den Admin). Namen, die sich ein Zertifikat teilen (dachkonzepte.gmbh und www), stehen in einem Grund, ebenso Namen ohne
+gelesenes Zertifikat je Fehler -- steht nginx, kommt eine Mail statt fünf. Den Ablauf je Grund und Tag teilen sich Sicherung und Zertifikate
+(`app/sicherung.py::warnungen_mailen()`), die Mail sendet jedes Modul mit fester Versandart (die Wächter gegen eine Versandart aus einer Variablen bleiben
+unverändert). Die Einheit `erp-sicherung.service` trägt nur eine neue Beschreibung -- sie meldet beides.
+
 ## 1.11.84 – Zertifikate: der Server prüft täglich, was nginx ausliefert
 
 Auftrag des Betriebs vom 09.12.2026: die Ausfallüberwachung (UptimeRobot) prüft im Gratis-Tarif keine Zertifikate -- liefe eines ab, fiele es erst den

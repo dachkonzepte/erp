@@ -87,14 +87,15 @@ DELIVERY_NOTE_MAX = 1000
 # Seit 1.11.5 (Stufe P1c): Mails des Kundenportals -- keine Dokumente (kein PDF, keine Ablage), nur über app/portal_mails.py::senden(), nur über
 # Microsoft 365 und ohne „Gesendete Elemente“ (gesendete_elemente=False).
 PORTAL_TYPES = {"portal_link": "Link zum Kundenportal", "portal_code": "Anmeldecode des Kundenportals"}
-DISPATCH_TYPES = {**DOCUMENT_TYPES, "aufgabe": "Aufgaben-Benachrichtigung", "sicherung": "Warnung zur NAS-Sicherung", **PORTAL_TYPES}
+DISPATCH_TYPES = {**DOCUMENT_TYPES, "aufgabe": "Aufgaben-Benachrichtigung", "sicherung": "Warnung zur NAS-Sicherung",
+                  "zertifikate": "Warnung zu den Zertifikaten", **PORTAL_TYPES}   # seit 1.11.85 die Warnung zu den Zertifikaten (app/zertifikate.py)
 # Seit 1.11.17 (§ 35a GmbHG): unter jede Mail an Kunden und Beteiligte setzt dispatch_email() nach einer Leerzeile Name, Anschrift und Pflichtangaben aus
 # den Firmendaten (app/firmenangaben.py::text_fusszeile()) -- außer diesen Mails an Mitarbeiter. Die Mails des Portals tragen dieselben Angaben in ihrer
 # HTML-Fußzeile (app/portal_mails.py, dieselbe Quelle). Eine neue Versandart gehört in DISPATCH_TYPES und, geht sie nicht an Kunden, hierher.
-OHNE_FIRMENANGABEN = frozenset({"aufgabe", "sicherung"})
+OHNE_FIRMENANGABEN = frozenset({"aufgabe", "sicherung", "zertifikate"})
 # Seit 1.11.62: Mails nur an Mitarbeiter -- im Versandprotokoll nur für den Admin, ohne Versandergebnis (die Warnung zur NAS-Sicherung hat kein
-# Dokument: document_id leer).
-INTERNE_MAILS = frozenset({"aufgabe", "sicherung"})
+# Dokument: document_id leer; seit 1.11.85 ebenso die Warnung zu den Zertifikaten).
+INTERNE_MAILS = frozenset({"aufgabe", "sicherung", "zertifikate"})
 NUR_MICROSOFT_365 = ("Mails des Kundenportals gehen nur über Microsoft 365 -- über SMTP läge jede Kopie mit Link oder Code in „Gesendete Elemente“. "
                      "Stell den Versand unter Einstellungen → E-Mail-Versand auf Microsoft 365 um. Es wurde nichts versendet.")
 # Seit 1.11.8: die Mails des Kundenportals gehen als HTML (app/portal_mails.py, nach dem Entwurf), alle anderen weiter als Text.
