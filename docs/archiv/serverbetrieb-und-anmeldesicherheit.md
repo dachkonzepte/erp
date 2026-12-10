@@ -1798,7 +1798,7 @@ Was sich für das ERP damit ändert -- geprüft im Code, nicht nur angenommen:
 **Abweichungen.** Keine. Festlegung 1.11.87-6 gilt für das http2 nicht mehr (dort: „kein http2 neu“, weil die Datei vom Server keins hatte) -- auf
 Anweisung des Betriebs, siehe Festlegung 1.11.96-1; „je server{} ein listen über IPv4“ bleibt.
 
-**Festlegungen 1.11.96 (Bitte bestätigen)**
+**Festlegungen 1.11.96 (bestätigt am 10.12.2026)**
 
 1. Der Block des ERP für 443 schaltet HTTP/2 mit eigener Anweisung ein (`http2 on;`), wie der des Portals -- kein „listen … http2“, der Block für 80 ohne;
    ein Test hält beide Dateien gleich.
@@ -1821,3 +1821,11 @@ erwartet.
 | 1 | an, nicht aus | `http2 off;` | `test_http2_…` |
 | 1 | genau einmal | zweimal im Block für 443 | `test_http2_…` |
 | 1 | wie das Portal | in nginx-kunde.conf auskommentiert | `test_http2_…`, `test_v815::test_je_block_genau_ein_listen_ueber_ipv4` |
+
+### Eingespielt am 10.12.2026 (ae47e808)
+
+1.11.96 eingespielt (Server-Schritte `server_schritte_11196_95462837.txt`, Bericht `bericht_11196_95462837.txt`, seitdem im Archiv der Berichte), ohne
+Befund (Betreiberangabe 10.12.2026): update.sh nur mit der erwarteten Meldung zu nginx-erp.conf; Prüfsumme gleich; der diff genau die zwei Stellen;
+`nginx -t` ok ohne Warnung, Vergleich 13 Dateien, Rückgabe 0; app. mit HTTP/2 200, mit `--http1.1` weiter 1.1 200, die neun Kopfzeilen des Satzes über
+HTTP/2 je einmal, kunde. mit HTTP/2 200. Im Browser: Protokoll h2 bei allen Anfragen an app., Speichern, PDF-Vorschau, „Start“, Hochladen und Löschen, /mobil
+wie bisher. Bestätigt: Festlegung 1.11.96-1.
