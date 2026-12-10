@@ -1569,7 +1569,7 @@ Cross-Origin-Resource-Policy: die Seite des ERP (`nginx-erp.conf`, seit 1.11.87)
 **Abweichungen.** Eine Lesart: „denselben vollen Satz wie die des ERP“ ist umgesetzt als dieselben Kopfzeilen mit den Werten des Portals -- die
 Referrer-Policy bleibt `no-referrer`, nicht `same-origin` wie an der Seite des ERP (sonst wiche die Seite vom Portal ab). Frage im Bericht.
 
-**Festlegungen 1.11.91 (Bitte bestätigen)**
+**Festlegungen 1.11.91 (bestätigt am 10.12.2026)**
 
 1. Die Seite für 502/504 des Portals trägt den Satz des Dienstes (`app/portal/schranke.py::schutz_kopfzeilen`) außer dessen CSP, dazu `Cache-Control:
    no-store`, jede Kopfzeile genau einmal und mit „always“; ein Test vergleicht den Block mit dem Dienst.
@@ -1613,7 +1613,7 @@ Dachskizze, Betriebsmittel, Eingangsrechnungen, wiederkehrende Kosten je 10 MiB,
 
 **Abweichungen.** Keine. (Lesart von „25 MB“ bei Abnahme und Mangel: 25.000.000 Bytes wie dort „je 15 MB“ -- Festlegung 2.)
 
-**Festlegungen 1.11.92 (Bitte bestätigen)**
+**Festlegungen 1.11.92 (bestätigt am 10.12.2026)**
 
 1. Je Datei an Kunde, Projekt (auch Lieferschein der Arbeitsvorbereitung) und Objekt (auch aus /mobil) höchstens 25 MiB, gleich nginx; die Meldung 413
    nennt die Grenze aus der Konstante, keine Zahl von Hand.
@@ -1663,7 +1663,7 @@ erst nach der Sicherung (`&&`). Die erste Zeile („!!! … ist da“) und die R
 
 **Abweichungen.** Keine.
 
-**Festlegungen 1.11.93 (Bitte bestätigen)**
+**Festlegungen 1.11.93 (bestätigt am 10.12.2026)**
 
 1. Die Meldung zu einer authorized_keys bei nasbackup schlägt vor: ansehen, beiseite nach `/home/tobias/nasbackup-<Name>.vor-<Version>` (wie jede
    Sicherung des Vergleichs, `install -m 644 -o tobias -g tobias`), erst danach `sudo rm` -- kein Befehl des Vergleichs nennt `/root`.
@@ -1700,7 +1700,7 @@ Tab), fragt weiter `/favicon.ico` -- ohne Seite des Portals gibt es dort keinen 
 
 **Abweichungen.** Keine.
 
-**Festlegungen 1.11.94 (Bitte bestätigen)**
+**Festlegungen 1.11.94 (bestätigt am 10.12.2026)**
 
 1. Das Tab-Symbol ist die Bildmarke der Leiste (dieselben Flächen wie `_bildmarke.html`) mittig auf einer weißen, quadratischen Kachel mit runden Ecken.
 2. Im Portal eine feste Datei unter `/s/symbol.svg` wie Skript und Stil (öffentlich, GET/HEAD, Typ fest, ein Jahr im Speicher, `?v=<Prüfsumme>`), genannt im
@@ -1735,7 +1735,7 @@ Adresse). So geht nichts an der Anmeldeschranke vorbei (kein neuer Eintrag in `O
 
 **Abweichungen.** Keine. (Ein Weg `/favicon.ico` oder `/symbol.svg` im ERP wäre ein neuer öffentlicher Pfad gewesen -- nicht nötig.)
 
-**Festlegungen 1.11.95 (Bitte bestätigen)**
+**Festlegungen 1.11.95 (bestätigt am 10.12.2026)**
 
 1. Im ERP nennt `_ds_kopf.html` das Tab-Symbol als data:-Adresse mit genau der Datei des Portals (ein Test hält beide gleich) -- kein neuer öffentlicher
    Weg; jede Seite hat es, weil jede Seite den Kopf einbindet.
@@ -1755,3 +1755,17 @@ byte-genau zurück (Prüfsumme) -- 5 von 5 wie erwartet.
 | 1 | richtig kodiert | `#` nicht kodiert | `test_nur_die_noetigen_zeichen_kodiert` (der Vergleich des Inhalts bliebe grün: unquote ändert ein `#` nicht) |
 | 1 | genau einmal | ein zweiter Link | `test_der_kopf_nennt_die_datei_des_portals`, `test_jede_seite_hat_das_symbol` |
 | 1 | Bild erlaubt | `img-src 'self'` in `CSP_HTML` | `test_die_csp_des_erp_laesst_das_bild_zu` |
+
+### Eingespielt am 10.12.2026 (01f5899c)
+
+1.11.91 bis 1.11.95 eingespielt (Server-Schritte `server_schritte_11191_11195_01f5899c.txt`, Bericht `bericht_11191_11195_01f5899c.txt`, Bild
+`tab_symbol_11194.png`, seitdem im Archiv der Berichte), ohne Befund (Betreiberangabe 10.12.2026): update.sh nur mit der erwarteten Meldung zu
+nginx-kunde.conf; Prüfsummen gleich; ERP 1.11.95, Portal ok; `/s/symbol.svg` 200, image/svg+xml, ein Jahr, CSP des Portals; `rel=icon` im Portal 1,
+data:-Symbol im ERP 1; der diff nur die drei Kommentarzeilen und die drei Kopfzeilen; `nginx -t` ok, Vergleich 13 Dateien, Rückgabe 0; das Portal kurz
+angehalten: 502 mit vollem Satz, jede Zeile einmal, danach active. Im Browser: Tab-Symbol in ERP und Portal, kein `favicon.ico` 404 mehr, 25 MB in den
+Dialogen, Speichern, PDF-Vorschau und „Start“ wie bisher. Bestätigt: Festlegungen 1.11.91-1/-2, 1.11.92-1 bis -3, 1.11.93-1, 1.11.94-1/-2, 1.11.95-1 und die
+Abweichung (Referrer-Policy no-referrer an der Seite des Portals).
+
+Antworten des Betriebs vom 10.12.2026 auf die Fragen des Berichts, wörtlich: „1. Die Portal-Seite bleibt bei no-referrer, wie das übrige Portal. 2. Kein
+/favicon.ico im Portal; der 404 beim PDF im Tab ist unsichtbar für Kunden, kein weiterer öffentlicher Pfad. 3. Bitte jetzt http2 für app. als eigenen kleinen
+Schritt vorbereiten (nur nginx-erp.conf, wie bei kunde. mit „http2 on“).“ -- Antwort 3 als 1.11.96.
