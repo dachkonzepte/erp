@@ -1963,7 +1963,7 @@ url …); anders als `tab.fehler` setzt `oeffnen()` sie nicht zurück. `klicktes
 Meldung zur Permissions-Policy, dazu, dass eine bekannte Meldung ankam -- „Failed to load resource“ der Probe-Anfragen auf `/api/probe-ursprung`
 (404/403, source network); ohne `Log.enable` bliebe „keine Meldung“ sonst still grün.
 
-**Festlegungen 1.11.89 zu Werkzeug und Testablauf (Bitte bestätigen)**
+**Festlegungen 1.11.89 zu Werkzeug und Testablauf (bestätigt am 10.12.2026)**
 
 1. Meldungen von Chrome selbst liest ein Klicktest aus `tab.browser_meldungen` nach `Log.enable`; eine Prüfung „keine Meldung zu …“ prüft daneben, dass
    eine bekannte Meldung ankommt (nicht nur „irgendeine“).

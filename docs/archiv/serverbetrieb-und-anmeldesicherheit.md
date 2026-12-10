@@ -1370,7 +1370,7 @@ Antworten 1 und 4 (oben). **Umsetzung 1.11.88.**
 **Abweichungen.** Keine. Zusatz ohne Vorgabe: die Seite für 502/504 des Portals steht mit im Vergleich (Festlegung 5) -- aus demselben Grund wie die des
 ERP: die nginx-Datei verweist auf sie.
 
-**Festlegungen 1.11.88 (Bitte bestätigen)**
+**Festlegungen 1.11.88 (bestätigt am 10.12.2026)**
 
 1. Die Sicherung heißt `/home/tobias/<Name im Repo>.vor-<VERSION>`, ein „/“ wird „-“; die der nginx-Datei des ERP damit `nginx-erp.conf.vor-…` (bis 1.11.87
    `nginx-erp.vor-…`).
@@ -1425,7 +1425,7 @@ interest-cohort aus der Permissions-Policy von ERP und Portal nehmen (App, nginx
 
 **Abweichungen.** Keine.
 
-**Festlegungen 1.11.89 (Bitte bestätigen)**
+**Festlegungen 1.11.89 (bestätigt am 10.12.2026)**
 
 1. Die Permissions-Policy von ERP und Portal ist „accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(),
    usb=()“ -- ohne interest-cohort; App, Portal und beide nginx-Dateien gleich.
@@ -1488,7 +1488,7 @@ langsamen Übertragung die Verbindung ab, bevor der Browser die 413 liest, zeigt
 
 **Abweichungen.** Keine. (Die Antwort von nginx bleibt, wie sie ist -- „413 und 400 so lassen“; geändert ist nur, was die Seiten daraus machen.)
 
-**Festlegungen 1.11.90 (Bitte bestätigen)**
+**Festlegungen 1.11.90 (bestätigt am 10.12.2026)**
 
 1. Die Grenze fürs Hochladen im Browser ist die von nginx (`client_max_body_size` der nginx-Datei des ERP, heute 25 MiB) -- eine Stelle im Baustein, an
    die Datei gebunden durch einen Test.
@@ -1519,3 +1519,29 @@ dazu eine am Klicktest -- 7 von 7 wie erwartet.
 | 5 | 413 von nginx lesbar | `_dkGrenzeVonNginx` aus der Kette genommen | `test_eine_413_von_nginx_wird_lesbar_eine_des_erp_bleibt` |
 | 5 | 413 des ERP bleibt | jede 413 ersetzt (ohne Blick auf JSON) | `test_eine_413_von_nginx_wird_lesbar_eine_des_erp_bleibt` |
 | 6 | -- | keine Gegenprobe: reine Abgrenzung (der Baustein prüft keine Grenze der App), nichts, was sich aushebeln ließe | -- |
+
+### Eingespielt am 10.12.2026 (017828a9)
+
+1.11.88 bis 1.11.90 eingespielt (Server-Schritte `server_schritte_11188_11190_5fb993d9.txt`, Bericht `bericht_11188_11190_5fb993d9.txt`, seitdem im Archiv
+der Berichte), ohne Befund (Betreiberangabe 10.12.2026): update.sh mit genau den zwei erwarteten Meldungen zu den nginx-Dateien, keine zu
+portal-wartung.html; Prüfsummen gleich; die diffs je genau die Zeile der Permissions-Policy; `nginx -t` ok, interest-cohort nirgends mehr unter /etc/nginx,
+Zählung 2, Vergleich 13 Dateien, Rückgabe 0; ERP und Portal senden die Policy ohne interest-cohort. Im Browser: die Konsole des ERP ohne Warnung; gross.pdf
+(26 MB) ergab „ist zu groß zum Hochladen (26,0 MB, höchstens 25 MB)“, nichts gespeichert; Speichern, PDF-Vorschau und „Start“ wie bisher. Bestätigt:
+Festlegungen 1.11.88-1 bis -6, 1.11.89-1 bis -2, 1.11.90-1 bis -6 und die zum Testablauf (1.11.89).
+
+Antworten des Betriebs vom 10.12.2026 auf die Fragen des Berichts, wörtlich: „1. Ja, die Seite für 502/504 des Portals bekommt denselben vollen Satz wie die
+des ERP. 2. Überall 25 MB: die Grenzen der App (Kunde, Projekt, Objekt 50 MB; Abnahme und Mangel zusammen 30 MB) auf 25 MB senken, Dialoge entsprechend.
+3. Ja, die Meldung zur authorized_keys schlägt /home/tobias statt /root vor. 4. Chrome 158.0.8127.108 (Offizieller Build, 64-Bit), normal mit Fenster, nicht
+headless. 5. „Fehler nach 0 Datei(en):“ so lassen. 6. http2 für app. danach als eigener Schritt.“ Dazu: „Dazu gesehen in der Konsole des Portals (nicht
+angemeldet): „GET /favicon.ico 404“; wenn klein, bitte ein Tab-Symbol fürs Portal wie im ERP. Und „POST /api/sitzung/weiter 401“ beim Öffnen; ist das gewollt,
+bitte nur kurz bestätigen.“ -- als eine kleine Runde ab 1.11.91; http2 danach.
+
+Dazu festgehalten:
+- Zu Antwort 4: der Chrome dieses Rechners hat dieselbe Fassung (Dateiversion 158.0.8127.108 am 10.12.2026). Die Meldung zu interest-cohort kommt also nur mit
+  Fenster, headless nicht -- der Klicktest sieht sie deshalb nicht (Festlegung 1.11.89-2 gilt so: was Chrome nur mit Fenster meldet, sieht er nicht).
+- Zum Tab-Symbol: das ERP hat keins (kein `rel="icon"`, keine Route `/favicon.ico`; ohne Anmeldung leitet die Schranke `/favicon.ico` auf `/login` um, mit
+  Anmeldung 404 -- Chrome zeigt sein Standardsymbol). Rückfrage am 10.12.2026, Antwort des Betriebs: „Portal und ERP“ -- dieselbe Bildmarke (die der Leiste)
+  als Tab-Symbol in beiden.
+- Zu „POST /api/sitzung/weiter 401“: gewollt. Ohne Link prüft die Seite beim Öffnen, ob eine Sitzung besteht (`ohneLink()` in `portal.js`); 401 heißt
+  „keine Sitzung“ -- danach setzt der Tab eine laufende Anmeldung fort oder zeigt „Lesezeichen“. Chrome schreibt jede Antwort 4xx auf einen fetch in die
+  Konsole; das ist kein Fehler der Seite. Nicht geändert.
