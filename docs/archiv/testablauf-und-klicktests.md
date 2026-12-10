@@ -1538,6 +1538,11 @@ Ein Test oder Klicktest, der rot war und auf demselben Stand ohne Änderung grü
   im Verbindungsprotokoll eine stille Verbindung (angenommen 5 ms nach dem Senden, keine Anfrage, nach 46,1 s geschlossen); `klicktest_alle.py` wiederholte
   ihn einmal, zweiter Lauf 52 von 52. 1.11.90 ändert im Baustein nur das Hochladen und die Antwort 413 -- dieser POST trägt JSON. Stand: abgefangen durch
   die Wiederholung, Ursache offen (Abschnitt „Stille Verbindungen (1.11.25)“).
+- **`klicktest_benutzer_deaktivieren`** -- 10.12.2026, Endlauf von 1.11.96 auf 95462837 (frische Arbeitskopie, zu zweit): „Anfrage nicht angekommen: GET
+  /api/users“ (seit 30,2 s gesendet, kein Antwort-Kopf), danach „Seite nicht bereit“ und die Prüfungen dahinter rot (7 von 12); im Verbindungsprotokoll eine
+  stille Verbindung (angenommen 2 ms nach dem Senden, keine Anfrage, erst beim Seitenwechsel nach 80,8 s geschlossen); `klicktest_alle.py` wiederholte ihn
+  einmal, zweiter Lauf 12 von 12. 1.11.96 ändert nur nginx-erp.conf -- die Klicktests sprechen ohne nginx mit dem ERP. Stand: abgefangen durch die
+  Wiederholung, Ursache offen (Abschnitt „Stille Verbindungen (1.11.25)“).
 
 ## Umsetzung 1.11.25: `_waits_for()` wartet an der Sperre und auf beide Fäden
 
