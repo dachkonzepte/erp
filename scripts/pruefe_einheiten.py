@@ -368,8 +368,11 @@ def dateien_vergleichen(wurzel: Path = Path("/"), ordner: Path = EINHEITEN) -> l
             zeilen.append(f"!!! {ort} nicht prüfbar ({type(fehler).__name__}) -- prüfen mit: sudo ls -la {PurePosixPath(ort).parent}")
             continue
         if da:
+            # seit 1.11.93 (Antwort 3 des Betriebs vom 10.12.2026) beiseite nach /home/tobias wie jede Sicherung (_mit_sicherung), erst dann entfernen --
+            # bis 1.11.92 „sudo mv … /root/“
+            beiseite = _mit_sicherung(ort, f"nasbackup-{PurePosixPath(ort).name}", f"sudo rm {ort}")
             zeilen += [f"!!! {ort} ist da -- nasbackup meldet sich nur mit Passwort an (N-1b), ein Schlüssel wäre ein zweiter Weg.",
-                       f"    Ansehen und entfernen: sudo ls -la {ort} && sudo mv {ort} /root/   (dann prüfen, woher er kam)"]
+                       f"    Ansehen und entfernen: sudo ls -la {ort} && {beiseite}   (dann prüfen, woher er kam)"]
     return zeilen
 
 

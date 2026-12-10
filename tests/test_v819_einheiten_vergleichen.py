@@ -304,11 +304,15 @@ def test_datei_fehlt_oder_nicht_lesbar(tmp_path):
 
 @pytest.mark.parametrize("ort", ["/home/nasbackup/.ssh/authorized_keys", "/home/nasbackup/.ssh/authorized_keys2"])
 def test_authorized_keys_bei_nasbackup(tmp_path, ort):
+    """Seit 1.11.93 beiseite nach /home/tobias/nasbackup-<Name>.vor-<VERSION> (install -o tobias wie jede Sicherung), erst danach rm -- nie mehr /root."""
     wurzel = _wurzel(tmp_path, schluessel=(ort,))
     zeilen = []
     assert pe.main(["--ziel", str(_installiert(tmp_path)), "--wurzel", str(wurzel)], ausgabe=zeilen.append, **GUT) == 1
+    name = ort.rsplit("/", 1)[1]
     assert zeilen[:2] == [f"!!! {ort} ist da -- nasbackup meldet sich nur mit Passwort an (N-1b), ein Schlüssel wäre ein zweiter Weg.",
-                          f"    Ansehen und entfernen: sudo ls -la {ort} && sudo mv {ort} /root/   (dann prüfen, woher er kam)"]
+                          f"    Ansehen und entfernen: sudo ls -la {ort} && sudo install -m 644 -o tobias -g tobias {ort} "
+                          f"/home/tobias/nasbackup-{name}.vor-{VERSION} && sudo rm {ort}   (dann prüfen, woher er kam)"]
+    assert "/root" not in "\n".join(zeilen)
     assert (wurzel / "home" / "nasbackup" / ".ssh" / Path(ort).name).exists()     # nichts entfernt
 
 

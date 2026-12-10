@@ -1646,3 +1646,37 @@ erwartet.
 | 2 | Dialog aus den Optionen | „zusammen 30 MB“ fest in `_maengel.html` | `test_dialoge_nennen_25_mb`, `test_keine_50_mb_und_keine_30_mb_mehr_unter_app` |
 | 2 | Optionen aus der Konstante | `"max_total_mb": 30` in `defect_options()` | `test_dialoge_nennen_25_mb` |
 | 3 | Wächter | neue Konstante `MAX_PROBE_BYTES = 30 MiB` in `app/checklists.py` | `test_keine_grenze_ueber_der_von_nginx` |
+
+### authorized_keys bei nasbackup: beiseite nach /home/tobias (seit 1.11.93)
+
+Antwort 3 des Betriebs vom 10.12.2026: „Ja, die Meldung zur authorized_keys schlägt /home/tobias statt /root vor.“
+
+**Stand vor 1.11.93.** `scripts/pruefe_einheiten.py` meldet seit 1.11.63 eine Datei aus `NIE_DA` (`/home/nasbackup/.ssh/authorized_keys`,
+`…/authorized_keys2`): nasbackup meldet sich seit N-1b nur mit Passwort an, ein Schlüssel wäre ein zweiter Weg. Die zweite Zeile schlug vor:
+„Ansehen und entfernen: sudo ls -la <Datei> && sudo mv <Datei> /root/“ -- gegen die Vorgabe vom 28.11.2026 (Sicherungen nach `/home/tobias`, nicht nach
+`/root`), die 1.11.88 für jeden Befehl „Übernehmen“ umgesetzt hatte (`_mit_sicherung()`).
+
+**Umsetzung 1.11.93.** Die zweite Zeile nimmt `_mit_sicherung()` wie jeder Befehl „Übernehmen“: „Ansehen und entfernen: sudo ls -la <Datei> && sudo install
+-m 644 -o tobias -g tobias <Datei> /home/tobias/nasbackup-<Name>.vor-<Version> && sudo rm <Datei>   (dann prüfen, woher er kam)“. Der Name trägt
+„nasbackup-“ davor, damit er nicht wie eine Datei von tobias aussieht; die Datei enthält nur öffentliche Schlüssel, 644 wie jede Sicherung. Entfernt wird
+erst nach der Sicherung (`&&`). Die erste Zeile („!!! … ist da“) und die Rückgabe 1 bleiben.
+
+**Abweichungen.** Keine.
+
+**Festlegungen 1.11.93 (Bitte bestätigen)**
+
+1. Die Meldung zu einer authorized_keys bei nasbackup schlägt vor: ansehen, beiseite nach `/home/tobias/nasbackup-<Name>.vor-<Version>` (wie jede
+   Sicherung des Vergleichs, `install -m 644 -o tobias -g tobias`), erst danach `sudo rm` -- kein Befehl des Vergleichs nennt `/root`.
+
+**Tests und Prüfung 1.11.93.** Angepasste Erwartung: `tests/test_v819_einheiten_vergleichen.py::test_authorized_keys_bei_nasbackup` (beide Dateien), zweite
+Zeile (alt „… && sudo mv <Datei> /root/   (dann prüfen, woher er kam)“; neu „… && sudo install -m 644 -o tobias -g tobias <Datei>
+/home/tobias/nasbackup-<Name>.vor-<Version> && sudo rm <Datei>   (dann prüfen, woher er kam)“), dazu: „/root“ in keiner Zeile der Ausgabe.
+
+**Gegenproben 1.11.93.** Je eine Stelle ausgehebelt (Marker `GEGENPROBE`), der Test FAILED (beide Dateien), danach byte-genau zurück -- 3 von 3 wie
+erwartet.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | nicht nach /root | wieder `sudo mv <Datei> /root/` | `test_authorized_keys_bei_nasbackup` (beide) |
+| 1 | erst sichern | nur `sudo rm <Datei>` ohne Sicherung | `test_authorized_keys_bei_nasbackup` (beide) |
+| 1 | erst sichern, dann entfernen | `sudo rm` vor der Sicherung | `test_authorized_keys_bei_nasbackup` (beide) |
