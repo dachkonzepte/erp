@@ -1941,7 +1941,7 @@ Schritt der letzte). Der Rundgang in `tests/test_v403_kein_cache.py` hält jede 
 `tests/test_v874_schutzkoepfe.py` doppelte Zeilen sieht. Eine Anfrage, deren Körper der Klicktest nicht liest, bleibt im Netzprotokoll „offen“ (kein
 `loadingFinished`) -- ein fetch im Klicktest liest den Körper (`r.text()`).
 
-**Festlegungen 1.11.86 zu Werkzeug und Testablauf (Bitte bestätigen)**
+**Festlegungen 1.11.86 zu Werkzeug und Testablauf (bestätigt am 10.12.2026)**
 
 1. Ein Klicktest, der Kopfzeilen prüft, liest sie aus `kopf_gesendet`/`kopf_erhalten` des Netzprotokolls (auf der Leitung), nicht aus
    `requestWillBeSent`/`responseReceived`.

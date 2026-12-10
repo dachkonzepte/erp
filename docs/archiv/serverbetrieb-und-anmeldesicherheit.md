@@ -1218,7 +1218,7 @@ und Referrer-Policy no-referrer ist der Ursprung „null“). Das ERP schickt he
 
 Keine.
 
-### Festlegungen 1.11.86 (Bitte bestätigen)
+### Festlegungen 1.11.86 (bestätigt am 10.12.2026)
 
 1. Der volle Satz (`SCHUTZKOEPFE`) an jeder Antwort des ERP -- Seiten, `/api`, Design-Dateien, Dateien, Umleitungen, 401/403/404/405/422, 500, 503,
    Ersteinrichtung, HEAD, OPTIONS, TRACE; setzt ein Endpunkt eine dieser Kopfzeilen selbst, gilt der Wert der Schranke.
@@ -1275,7 +1275,7 @@ Je Festlegung `app/anmeldeschranke.py` (Nr. 8: `app/templates/login.html`) mit d
 
 Antwort 3 des Betriebs (oben): die Datei von app.dachkonzepte.gmbh ins Repo und in den Vergleich von update.sh, für die Seiten, die nginx selbst erzeugt
 (502/504), den Satz mit „always“ wie beim Portal. Die Datei kam als Kopie von `/etc/nginx/sites-available/erp` vom 10.12.2026 (`bildgrundlage/nginx-erp.conf`,
-nach der Bestätigung zu löschen). Befund des Betriebs (nginx -T gefiltert): kein add_header, kein error_page.
+am 10.12.2026 gelöscht). Befund des Betriebs (nginx -T gefiltert): kein add_header, kein error_page.
 
 **Umsetzung 1.11.87.**
 
@@ -1298,7 +1298,7 @@ nach der Bestätigung zu löschen). Befund des Betriebs (nginx -T gefiltert): ke
 
 **Abweichungen.** Keine. (Zusatz ohne Vorgabe: der Befehl im Vergleich sichert die installierte Datei vor dem Übernehmen -- Festlegung 4.)
 
-**Festlegungen 1.11.87 (Bitte bestätigen)**
+**Festlegungen 1.11.87 (bestätigt am 10.12.2026)**
 
 1. `scripts/server/nginx-erp.conf` ist die Datei vom Server; geändert wird sie nur im Repo und über update.sh/den Befehl des Vergleichs übernommen, nie am Server
    von Hand (ändert certbot sie, kommt die Fassung vom Server ins Repo).
@@ -1335,3 +1335,18 @@ diese Form (`test_datei_weicht_ab_mit_befehl[nginx-erp.conf]` mit dem neuen Wort
 | 3, 5 | Prüfsumme des Stils | Stil geändert, Prüfsumme nicht | `test_am_ort_der_satz_der_app_mit_always` |
 | 5 | Bildmarke der Leiste | andere Bildmarke | `test_dieselbe_bildmarke_wie_die_leiste` |
 | 6 | nur IPv4 | `listen [::]:443 ssl` | `test_je_block_ein_listen_ueber_ipv4` |
+
+### Eingespielt am 10.12.2026 (b91d530a)
+
+1.11.86 und 1.11.87 mit Nachtrag eingespielt (Server-Schritte `server_schritte_schutzkoepfe_b91d530a.txt`, Bericht `bericht_11186_11187_b91d530a.txt`, seitdem
+im Archiv der Berichte), ohne Befund (Betreiberangabe 10.12.2026): update.sh mit genau den erwarteten „!!!“; `/login` die neun Kopfzeilen, jede einmal;
+`/api/auth/status` `frame-ancestors` und `no-store`; die Design-Datei ein Jahr und `nosniff`; der diff der nginx-Datei nur die Zeilen aus dem Repo (dazu das
+Zeilenende am Schluss -- die Datei am Server hatte es, die Kopie nicht); `nginx -t` ok, Vergleich Rückgabe 0; bei angehaltenem ERP 502, „Gleich wieder da“, die
+neun Kopfzeilen mit always, danach `/health` 1.11.87. Im Browser: Speichern, PDF-Vorschau im Tab und „Start“ ohne Befund, keine roten Meldungen. Bestätigt:
+Festlegungen 1.11.86-1 bis -8, 1.11.87-1 bis -6 und die zwei zum Testablauf. `bildgrundlage/nginx-erp.conf` am 10.12.2026 gelöscht.
+
+Antworten des Betriebs vom 10.12.2026 auf die Fragen des Berichts, wörtlich: „1. Ja, nginx-kunde.conf in den Vergleich; am Server liegt sie unter
+/etc/nginx/conf.d/kunde.dachkonzepte.gmbh.conf. 2. 413 und 400 so lassen. Bitte prüfen, ob das ERP bei einem Upload über 25 MB eine verständliche Meldung
+zeigt. 3. http2 für app. ja, aber als eigener Schritt nach dieser Runde. 4. Ja, jeder Befehl „Übernehmen“ sichert vorher nach /home/tobias.“ Dazu: „Chrome
+meldet in der Konsole „Error with Permissions-Policy header: Unrecognized feature: 'interest-cohort'“. Bitte interest-cohort aus der Permissions-Policy von
+ERP und Portal nehmen (App, nginx-erp.conf, nginx-kunde.conf); ERP und Portal bleiben gleich.“ -- als eine kleine Runde ab 1.11.88; http2 danach.
