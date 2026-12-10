@@ -86,9 +86,9 @@ Prüfer an seinem Ort (DATEIEN) und die beiden Einheiten.
 
 - Bauplan: „DynamicUser“. Gebaut: ein fester Systembenutzer `dkzert`. Grund: mit DynamicUser legt systemd den StateDirectory unter `/var/lib/private/` an
   (0700, nur root kommt hinein) -- das ERP (tobias) könnte den Status nicht lesen. Ein fester Benutzer ohne Anmeldung und ohne Gruppen hat auf
-  /etc/letsencrypt ebenso kein Recht (live und archive 0700 root), dazu die Sperre in der Einheit.
+  /etc/letsencrypt ebenso kein Recht (live und archive 0700 root), dazu die Sperre in der Einheit. Bestätigt am 10.12.2026.
 
-### Festlegungen 1.11.84 (Bitte bestätigen)
+### Festlegungen 1.11.84 (bestätigt am 10.12.2026)
 
 1. Geprüft wird, was nginx ausliefert: je Name ein TLS-Handshake an 127.0.0.1:443 mit SNI -- keine Datei unter /etc/letsencrypt.
 2. Die fünf Namen stehen fest im Prüfer (app., dachkonzepte.gmbh, www., kunde., web.); ein neuer Name ist eine neue Version.
@@ -198,7 +198,7 @@ Lesen kann das ERP den Status: der Ordner gehört `dkzert` mit 0755, die Datei 0
 
 keine
 
-### Festlegungen 1.11.85 (Bitte bestätigen)
+### Festlegungen 1.11.85 (bestätigt am 10.12.2026)
 
 1. Hinweis, sobald weniger als ein Viertel der Laufzeit des ausgelieferten Zertifikats (Ende − Beginn) übrig ist; genau ein Viertel noch nicht. Die Laufzeit
    kommt aus dem Zertifikat -- so gilt die Grenze auch für 64 und 45 Tage.
@@ -282,3 +282,21 @@ der erste Durchgang davor (24 Gegenproben) ebenso; 13b lief dort nach einem eind
 
 Ohne Gegenprobe hier: dass das ERP den Status auf dem Server lesen kann (Rechte von /var/lib/dk-zertifikate, `ProtectSystem=full` der Einheiten) --
 lokal nicht messbar, am Server in den Server-Schritten (Hinweis auf „Start“ und Journal von erp-sicherung).
+
+## Eingespielt am 10.12.2026 (1.11.84 mit 1.11.85, Pull bis 6642a7af)
+
+Eingespielt mit `server_schritte_zertifikate_a5e3e4b5.txt` (seitdem im Archiv der Berichte), ohne Befund (Betreiberangabe 10.12.2026):
+
+- Schritt 0: `certbot.timer` mit `OnCalendar=*-*-* 00,12:00:00`, `RandomizedDelaySec=43200`, `Persistent=true` -- zweimal am Tag, je bis zu zwölf Stunden
+  verzögert (die Annahme „zweimal am Tag“ aus dem Paket stimmt). `renew_before_expiry` steht in allen vier Erneuerungsdateien nur auskommentiert -- es gilt
+  die Regel von certbot 4.0.0 (ein Drittel der Laufzeit).
+- update.sh mit genau den erwarteten „!!!“ (die neuen Einheiten und der Prüfer vor ihrer Installation).
+- `dkzert` bekam uid 997 und gid 981 -- die Nummern des früher gelöschten Benutzers `plantafel`; es gibt keine Dateien mit diesen Nummern (geprüft).
+  `ls /etc/letsencrypt/live` als dkzert: „Permission denied“. Der Prüfer an seinem Ort: verify 0.
+- Erster Lauf: alle fünf Namen gültig wie im Befund vom 09.12., certbot zuletzt „success“ (07:16 UTC). Das ERP: Zertifikate 0 Gründe, Vergleich
+  (`pruefe_einheiten.py`) Rückgabe 0, „Start“ ohne Hinweis.
+- Die Mail „Status fehlt“ kam einmal um 08:10 -- der stündliche Lauf von erp-sicherung lag zwischen Schritt 1 (Pull, ab da meldet das ERP) und
+  Schritt 5 (erster Lauf des Prüfers). Erwartet, so in den Server-Schritten genannt.
+
+Bestätigt: die Festlegungen 1.11.84-1 bis -12 und 1.11.85-1 bis -17 und die Abweichung „fester Benutzer dkzert statt DynamicUser“. Offen: Schritt 7 der
+Server-Schritte (die erste echte Erneuerung, nur lesend) um den 21.12.2026.
