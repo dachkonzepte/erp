@@ -946,7 +946,7 @@ wurden. Bitte in jeder neuen Sitzung beachten, nicht neu lernen müssen:
     Permissions-Policy wie im Portal, COOP und CORP `same-origin` --, an HTML dazu `object-src 'none'; base-uri 'none'; form-action 'self'` (`CSP_HTML`,
     nicht an PDFs und Dateien), `Cache-Control: no-store` auch ohne Anmeldung (außer einer Design-Datei mit 200); ein Wert des Endpunkts wird ersetzt.
     Gesetzt nur in `_schutzkoepfe()`, nie zusätzlich in nginx (zwei Zeilen); nginx setzt den Satz mit „always“ nur an seiner eigenen Seite für 502/504
-    (`scripts/server/nginx-erp.conf`, seit 1.11.87 im Repo und im Vergleich von update.sh, `tests/test_v875_nginx_erp.py`; seit 1.11.91 ebenso die Seite des
+    (`scripts/server/nginx-erp.conf`, seit 1.11.87 im Repo und im Vergleich von update.sh, `tests/test_v875_nginx_erp.py`; seit 1.11.96 mit `http2 on;` wie das Portal; seit 1.11.91 ebenso die Seite des
     Portals in `nginx-kunde.conf` mit dem Satz des Portals, `tests/test_v812_portal_wartung.py`). Das Soll steht fest in `tests/test_v874_schutzkoepfe.py` (Rundgang mit und
     ohne Anmeldung, jede Art Antwort, auf der Leitung genau einmal); eine neue Kopfzeile kommt in `SCHUTZKOEPFE` und dorthin.
 

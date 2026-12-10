@@ -1769,3 +1769,55 @@ Abweichung (Referrer-Policy no-referrer an der Seite des Portals).
 Antworten des Betriebs vom 10.12.2026 auf die Fragen des Berichts, wörtlich: „1. Die Portal-Seite bleibt bei no-referrer, wie das übrige Portal. 2. Kein
 /favicon.ico im Portal; der 404 beim PDF im Tab ist unsichtbar für Kunden, kein weiterer öffentlicher Pfad. 3. Bitte jetzt http2 für app. als eigenen kleinen
 Schritt vorbereiten (nur nginx-erp.conf, wie bei kunde. mit „http2 on“).“ -- Antwort 3 als 1.11.96.
+
+### HTTP/2 für app. (seit 1.11.96)
+
+Antwort 3 des Betriebs vom 10.12.2026: „Bitte jetzt http2 für app. als eigenen kleinen Schritt vorbereiten (nur nginx-erp.conf, wie bei kunde. mit „http2
+on“).“
+
+**Stand vor 1.11.96.** Der Block des ERP für 443 in `scripts/server/nginx-erp.conf` hatte kein HTTP/2 -- die Datei vom Server war so übernommen
+(Festlegung 1.11.87-6: „kein http2 neu“). app. antwortete mit HTTP/1.1 (Server-Schritte zu 1.11.86 am 10.12.2026: „HTTP/1.1 200 OK“), kunde. seit 1.11.40
+mit HTTP/2 (`http2 on;`, nginx-kunde.conf). Seit nginx 1.25.1 gilt die Anweisung `http2` je server{} (gewählt über den Namen beim TLS-Handshake), der
+Parameter `http2` von `listen` ist veraltet und galt für jeden Block an derselben Adresse.
+
+**Umsetzung 1.11.96.** Im Block für 443 direkt unter `listen 443 ssl; # managed by Certbot` die Zeile `http2 on;` mit Kommentar, im Kopf der Datei „und
+„http2 on;““ unter dem, was von der Datei vom Server abweicht. Die Zeilen von certbot bleiben unverändert; „certbot renew“ fasst die Datei nicht an. Sonst
+nichts: nur diese Datei, nur dieser Name (dachkonzepte.gmbh und web. bleiben, wie sie sind).
+
+Was sich für das ERP damit ändert -- geprüft im Code, nicht nur angenommen:
+- Zwischen nginx und dem ERP bleibt alles wie bisher (`proxy_pass` ohne `proxy_http_version` -- HTTP/1.0, die Vorgabe von nginx): die App sieht dieselben
+  Anfragen, `Host` aus `$host`, dieselben `X-Forwarded-*`.
+- Auf der Leitung zum Browser sind die Namen der Kopfzeilen klein (Regel von HTTP/2). Die Anmeldeschranke liest Kopfzeilen über Starlette
+  (`request.headers.get(…)`, ohne Rücksicht auf Groß und Klein), der Baustein `_speichern.html` über `antwort.headers.get('X-DK-Anmeldung')` (ebenso). Die
+  Kopfzeilen selbst und ihre Zahl setzt weiter nur das ERP (`tests/test_v874_schutzkoepfe.py`).
+- Kein WebSocket und keine EventSource im ERP (nichts unter `app/templates`) -- nichts, was über HTTP/2 anders liefe.
+- Hochladen: `client_max_body_size 25M` gilt für HTTP/2 wie für HTTP/1.1; über der Grenze geht ohnehin nichts hinaus (Baustein seit 1.11.90).
+- Eine Verbindung teilen sich app. und kunde. nicht: jeder Name hat sein eigenes Zertifikat (Archiv „Zertifikate“), ein Browser nimmt eine Verbindung nur
+  für Namen, die ihr Zertifikat nennt.
+
+**Abweichungen.** Keine. Festlegung 1.11.87-6 gilt für das http2 nicht mehr (dort: „kein http2 neu“, weil die Datei vom Server keins hatte) -- auf
+Anweisung des Betriebs, siehe Festlegung 1.11.96-1; „je server{} ein listen über IPv4“ bleibt.
+
+**Festlegungen 1.11.96 (Bitte bestätigen)**
+
+1. Der Block des ERP für 443 schaltet HTTP/2 mit eigener Anweisung ein (`http2 on;`), wie der des Portals -- kein „listen … http2“, der Block für 80 ohne;
+   ein Test hält beide Dateien gleich.
+
+**Tests und Prüfung 1.11.96.** Neu in `tests/test_v875_nginx_erp.py`: `test_http2_mit_eigener_anweisung_wie_das_portal` (je Block die Zeilen „http2“:
+443 genau `http2 on;`, 80 keine; kein `listen … http2`; nginx-kunde.conf ebenso `http2 on;`). Unverändert grün: übrige `test_v875`, `test_v815`, `test_v819`
+(der Vergleich meldet die geänderte Datei mit dem Befehl), `test_v878`, `test_v879` (lesen `client_max_body_size`). Angepasste Erwartungen: keine.
+Klicktest `klicktest_zu_gross` (liest die Grenze aus der Datei). nginx selbst und HTTP/2 lassen sich lokal nicht prüfen (kein nginx, die Klicktests sprechen
+direkt mit uvicorn) -- dafür die Server-Schritte: `nginx -t`, `%{http_version}` vorher 1.1 und nachher 2, die Kopfzeilen über HTTP/2 je genau einmal, der
+Browser.
+
+**Gegenproben 1.11.96.** Je eine Stelle ausgehebelt (Marker `GEGENPROBE`), die genannten Tests FAILED, danach byte-genau zurück (Prüfsumme) -- 6 von 6 wie
+erwartet.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | http2 an | die Zeile auskommentiert (wie vor 1.11.96) | `test_http2_mit_eigener_anweisung_wie_das_portal` |
+| 1 | kein „listen … http2“ | `listen 443 ssl http2;` statt der eigenen Anweisung | `test_http2_…`, `test_je_block_ein_listen_ueber_ipv4` |
+| 1 | nicht im Block für 80 | `http2 on;` auch dort | `test_http2_…` |
+| 1 | an, nicht aus | `http2 off;` | `test_http2_…` |
+| 1 | genau einmal | zweimal im Block für 443 | `test_http2_…` |
+| 1 | wie das Portal | in nginx-kunde.conf auskommentiert | `test_http2_…`, `test_v815::test_je_block_genau_ein_listen_ueber_ipv4` |

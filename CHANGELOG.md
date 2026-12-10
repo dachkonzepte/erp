@@ -4,6 +4,14 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.96 – HTTP/2 für app.
+
+Antwort 3 des Betriebs vom 10.12.2026: „Bitte jetzt http2 für app. als eigenen kleinen Schritt vorbereiten (nur nginx-erp.conf, wie bei kunde. mit
+„http2 on“).“ Der Block des ERP für 443 in `scripts/server/nginx-erp.conf` schaltet HTTP/2 mit eigener Anweisung ein (`http2 on;`, wie das Portal seit
+1.11.40) -- nicht als Parameter von `listen` (veraltet seit nginx 1.25.1). Bis 1.11.95 sprach app. nur HTTP/1.1, kunde. schon HTTP/2. Sonst ändert sich
+nichts: die Weiterleitung an das ERP bleibt HTTP/1.x, Grenzen, Zeitlimit, Kopfzeilen und die Seite für 502/504 wie bisher. `tests/test_v875_nginx_erp.py`
+prüft die Anweisung im Block für 443, keine im Block für 80, kein „listen … http2“.
+
 ## 1.11.95 – Tab-Symbol des ERP
 
 Antwort auf die Rückfrage vom 10.12.2026: „Portal und ERP“ -- dieselbe Bildmarke wie im Portal (1.11.94) auch als Tab-Symbol im ERP. Bis 1.11.94 hatte das

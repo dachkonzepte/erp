@@ -5,6 +5,8 @@
                 Name, Größe der Anfrage, Weiterleitung an 127.0.0.1:8000 mit Zeitlimit 120 s, die Zeilen von certbot, je server{} ein listen über IPv4
     502/504     error_page auf einen internen Ort mit der festen Seite scripts/server/erp-wartung.html (/etc/nginx/dk-erp/wartung.html); proxy_intercept_errors
                 nicht an (Antworten des ERP gehen unverändert durch)
+    http2       seit 1.11.96 (Antwort 3 des Betriebs vom 10.12.2026): der Block für 443 mit „http2 on;“ wie nginx-kunde.conf, kein „listen … http2“, der
+                Block für 80 ohne
     Satz        dort jede Kopfzeile mit „always“, genau der Satz der App (tests/test_v874_schutzkoepfe.py::SOLL) mit no-store und HSTS, die CSP eigen (mit der
                 Prüfsumme des Stils); sonst nirgends ein add_header -- App und nginx schickten sonst zwei Zeilen
     Seite       kein Skript, nichts von außen, kein Link, genau ein <style>, hell und dunkel, die Bildmarke der Leiste
@@ -101,6 +103,17 @@ def test_je_block_ein_listen_ueber_ipv4():
     listen = [[z.split("#")[0].strip() for z in b.splitlines() if z.split("#")[0].strip().startswith("listen")] for b in bloecke]
     assert listen == [["listen 443 ssl;"], ["listen 80;"]]
     assert not [z for z in ZEILEN if "[::" in z or "ipv6only" in z]
+
+
+def test_http2_mit_eigener_anweisung_wie_das_portal():
+    """Seit 1.11.96: „http2 on;“ im Block für 443, wie im Block des Portals (nginx-kunde.conf, seit 1.11.40) -- nie als Parameter von listen (veraltet
+    seit nginx 1.25.1, warnt bei nginx -t), nicht im Block für 80 (dort nur die Weiterleitung, ohne TLS kein HTTP/2 im Browser)."""
+    bloecke = re.split(r"(?m)^server \{", CONF)[1:]
+    http2 = [[z.split("#")[0].strip() for z in b.splitlines() if z.split("#")[0].strip().startswith("http2")] for b in bloecke]
+    assert http2 == [["http2 on;"], []]
+    assert not [z for z in ZEILEN if z.startswith("listen") and "http2" in z]
+    kunde = (SERVER / "nginx-kunde.conf").read_bytes().decode("utf-8").replace("\r\n", "\n")
+    assert [z.split("#")[0].strip() for z in kunde.splitlines() if z.split("#")[0].strip().startswith("http2")] == ["http2 on;"]
 
 
 def test_der_vergleich_kennt_beide():
