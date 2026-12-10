@@ -1726,3 +1726,32 @@ Datei (das Skript ersetzte nur Werte); mit Marker wiederholt: 5 von 5.
 | 2 | ein Jahr im Speicher | ohne `Cache-Control` | `test_ausgeliefert_mit_festem_typ_und_der_csp_des_portals` |
 | 2 | im Kopf | Link fehlt | `test_die_seite_nennt_das_symbol_im_kopf` |
 | 2 | mit Prüfsumme | ohne `?v=` | `test_die_seite_nennt_das_symbol_im_kopf` |
+
+**Umsetzung 1.11.95 (ERP).** Im ERP kein Weg: `_ds_kopf.html`, den jede Seite einbindet (Regel 37), nennt zuletzt
+`<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,…">` mit genau der Datei des Portals, kodiert nur `<`, `>` und `#` (# beendete sonst die
+Adresse). So geht nichts an der Anmeldeschranke vorbei (kein neuer Eintrag in `OEFFENTLICH`), und es gibt keine Anfrage; die CSP des ERP an HTML
+(`CSP_HTML`: object-src, base-uri, form-action, frame-ancestors) beschränkt keine Bilder. Eine Datei unter `/static/` ginge nicht -- dort liegen nur `.css`,
+`.woff2` und Lizenztexte (Regel 37).
+
+**Abweichungen.** Keine. (Ein Weg `/favicon.ico` oder `/symbol.svg` im ERP wäre ein neuer öffentlicher Pfad gewesen -- nicht nötig.)
+
+**Festlegungen 1.11.95 (Bitte bestätigen)**
+
+1. Im ERP nennt `_ds_kopf.html` das Tab-Symbol als data:-Adresse mit genau der Datei des Portals (ein Test hält beide gleich) -- kein neuer öffentlicher
+   Weg; jede Seite hat es, weil jede Seite den Kopf einbindet.
+
+**Tests und Prüfung 1.11.95.** Neu `tests/test_v881_erp_tab_symbol.py` (die Adresse enthält genau die Datei des Portals, nur `<`, `>`, `#` kodiert; jede Seite
+nennt sie genau einmal im Kopf; die CSP des ERP lässt das Bild zu). Angepasste Erwartung: `tests/test_v432_design_fundament.py::
+test_ds_kopf_bindet_ds_css_und_ds_basis_mit_pruefsumme_ein` -- die Zeilen des Kopfs (alt: vier Stilblätter; neu: dieselben vier und zuletzt der Link des
+Tab-Symbols). Klicktest `klicktest_schutzkoepfe` (die Seiten des ERP mit allen Kopfzeilen und den Meldungen von Chrome).
+
+**Gegenproben 1.11.95.** Je eine Stelle ausgehebelt (Marker `GEGENPROBE`, im Kopf als Jinja-Kommentar), die genannten Tests FAILED, danach
+byte-genau zurück (Prüfsumme) -- 5 von 5 wie erwartet.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | im Kopf | `rel="nicht-icon"` | `test_der_kopf_nennt_die_datei_des_portals`, `test_jede_seite_hat_das_symbol` |
+| 1 | die Datei des Portals | eine Farbe der Marke in der Adresse anders | `test_der_kopf_nennt_die_datei_des_portals` |
+| 1 | richtig kodiert | `#` nicht kodiert | `test_nur_die_noetigen_zeichen_kodiert` (der Vergleich des Inhalts bliebe grün: unquote ändert ein `#` nicht) |
+| 1 | genau einmal | ein zweiter Link | `test_der_kopf_nennt_die_datei_des_portals`, `test_jede_seite_hat_das_symbol` |
+| 1 | Bild erlaubt | `img-src 'self'` in `CSP_HTML` | `test_die_csp_des_erp_laesst_das_bild_zu` |

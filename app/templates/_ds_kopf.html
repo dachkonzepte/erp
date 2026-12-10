@@ -5,8 +5,11 @@
     Steuerelemente, nur unter .ds-seite -- sie wirken erst, wenn eine Seite beim Umzug die Klasse an ihr <body> setzt. Seit 1.9.5
     ds-alte-namen.css: die alten Farbnamen der Seiten (--bg, --card, --ink, --accent …) zeigen dort zentral auf die --ds-*-Werte, die
     Seiten tragen keine Kopie der alten Palette mehr. Seit 1.9.122 ds-gesperrt.css: eine Regel für gesperrte und nur lesbare Felder
-    auf jeder Seite (Fläche --ds-feld-gesperrt, gedämpfte Schrift, Mauszeiger „nicht erlaubt“) statt Regeln je Seite. -#}
+    auf jeder Seite (Fläche --ds-feld-gesperrt, gedämpfte Schrift, Mauszeiger „nicht erlaubt“) statt Regeln je Seite. Seit 1.11.95 das
+    Tab-Symbol: die Bildmarke auf weißer Kachel, dieselbe Datei wie im Portal (app/portal/seiten/symbol.svg) als data:-Adresse -- kein Weg an
+    der Anmeldeschranke vorbei, keine Anfrage (ohne fragte Chrome /favicon.ico); tests/test_v881_erp_tab_symbol.py hält beide gleich. -#}
 <link rel="stylesheet" href="/static/ds/ds.css?v={{ ds_css_pruefsumme }}">
 <link rel="stylesheet" href="/static/ds/ds-basis.css?v={{ ds_basis_pruefsumme }}">
 <link rel="stylesheet" href="/static/ds/ds-alte-namen.css?v={{ ds_alte_namen_pruefsumme }}">
 <link rel="stylesheet" href="/static/ds/ds-gesperrt.css?v={{ ds_gesperrt_pruefsumme }}">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='140 -181.5 1641 1641'%3E%3Crect x='140' y='-181.5' width='1641' height='1641' rx='300' fill='%23FFFFFF'/%3E%3Cpolygon fill='%23A7CD5D' points='240,402 972,47 972,316 240,670'/%3E%3Cpolygon fill='%23A7CD5D' points='240,962 972,607 972,877 240,1231'/%3E%3Cpolygon fill='%23367337' points='972,47 1681,390 1681,1220 972,877 972,607 1438,832 1438,542 972,316'/%3E%3C/svg%3E">
