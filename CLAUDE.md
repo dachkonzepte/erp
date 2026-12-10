@@ -862,7 +862,8 @@ wurden. Bitte in jeder neuen Sitzung beachten, nicht neu lernen müssen:
     "unklar" (Fehler, Hinweis oben "Seite neu laden", bis zum Neuladen geht dort nichts mehr hinaus); solange ein Speichern läuft oder wartet,
     warnt die Seite beim Verlassen (seit 1.8.96). Ein Hochladen über der Grenze von nginx (`DK_HOCHLADEN_GRENZE` = `client_max_body_size`, 25 MiB) geht
     seit 1.11.90 gar nicht hinaus -- die Seite bekommt eine 413 mit Meldung (Name, Größe, Grenze); eine 413 ohne JSON (nginx) wird lesbar
-    (`tests/test_v878_hochladen_zu_gross.py`). **Abschließende Aktionen** (Unterschrift, Festschreiben, Versand, Buchung, Storno, Abnahme,
+    (`tests/test_v878_hochladen_zu_gross.py`); seit 1.11.92 liegt keine Grenze der App darüber (Kunde, Projekt, Objekt je Datei 25 MiB, Abnahme und
+    Mangel zusammen 25 MB; `tests/test_v879_grenzen_25_mb.py`). **Abschließende Aktionen** (Unterschrift, Festschreiben, Versand, Buchung, Storno, Abnahme,
     Mangel u. ä.) über `abschliessen()`: gesendet erst, wenn jedes beim Klick laufende oder wartende Speichern der Seite zurück ist, gar
     nicht in einem unklaren Bereich und nicht, solange in einem Bereich das letzte Speichern gescheitert ist (seit 1.8.99 auch vor dem
     Klick, bis ein späteres Speichern im selben Bereich gelingt; eine abgelehnte abschließende Aktion sperrt keine weitere; seit 1.8.109 auch

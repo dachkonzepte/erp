@@ -337,7 +337,7 @@ def upload_project_document(
         raise HTTPException(status_code=400, detail="Bitte eine Datei auswählen.")
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="Datei ist größer als 50 MB.")
+        raise HTTPException(status_code=413, detail=f"Datei ist größer als {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
     stored = make_stored_filename(file.filename)
     target = project_directory(project_id) / stored
     target.write_bytes(data)

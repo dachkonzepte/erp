@@ -74,7 +74,7 @@ REGULAR_HINT = "ohne Hemmung oder Neubeginn"  # seit 1.8.47 neben jedem "Gewähr
 
 MAX_FILES = 5
 MAX_FILE_BYTES = 15_000_000  # wie der Beleg einer Zustellung (app/email_dispatch.py::MAX_RECEIPT_BYTES)
-MAX_TOTAL_BYTES = 30_000_000  # alle Belege eines Eintrags zusammen -- Speicherbudget des Servers
+MAX_TOTAL_BYTES = 25_000_000  # alle Belege eines Eintrags zusammen -- seit 1.11.92 (bis 1.11.91 30_000_000) mit Rahmen und Feldern unter nginx (25M)
 SCOPE_TEXT_MAX = 2000
 TEXT_MAX = 5000
 REASON_MAX = 2000

@@ -4,6 +4,18 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.92 – Überall 25 MB
+
+Antwort 2 des Betriebs vom 10.12.2026: „Überall 25 MB: die Grenzen der App (Kunde, Projekt, Objekt 50 MB; Abnahme und Mangel zusammen 30 MB) auf 25 MB
+senken, Dialoge entsprechend.“ Hinter nginx (`client_max_body_size 25M`) waren diese Grenzen nie erreichbar, der Dialog von Abnahme und Mangel nannte aber
+„zusammen 30 MB“ und die Arbeitsvorbereitung beim Lieferschein „max. 50 MB“.
+
+Seit 1.11.92 nimmt das ERP je Datei an Kunde, Projekt (auch den Lieferschein der Arbeitsvorbereitung) und Objekt (auch aus /mobil) höchstens 25 MiB --
+gleich nginx und der Grenze des Bausteins `_speichern.html` --, und die Meldung 413 nennt die Grenze aus der Konstante („Datei ist größer als 25 MB.“ statt
+„50 MB“ von Hand). Abnahme und Mangel nehmen zusammen höchstens 25.000.000 Bytes (sie zählen wie ihre Grenze je Datei, 15 MB, in Millionen Bytes; mit dem
+Rahmen je Datei und den übrigen Feldern bleibt eine Anfrage darunter auch unter der Grenze von nginx), ihre Dialoge nennen „zusammen 25 MB“ aus den Optionen.
+Ein Wächter (`tests/test_v879_grenzen_25_mb.py`) lässt keine Grenze der App (`MAX_…BYTES` unter app/) über der von nginx zu.
+
 ## 1.11.91 – Seite für 502/504 des Portals mit dem vollen Satz
 
 Antwort 1 des Betriebs vom 10.12.2026: „Ja, die Seite für 502/504 des Portals bekommt denselben vollen Satz wie die des ERP.“ Bis 1.11.90 setzte nginx an der

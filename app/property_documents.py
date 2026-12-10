@@ -32,7 +32,7 @@ from .models import DocumentCategory, Project, PropertyDocument, ProjectDocument
 from .paths import data_dir
 
 PROPERTY_ROOT = Path(os.getenv("DACHKONZEPTE_PROPERTY_FILE_ROOT", data_dir() / "property_files"))
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # Rohdatei vor einer eventuellen Bild-Verkleinerung
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # Rohdatei vor einer eventuellen Bild-Verkleinerung; seit 1.11.92 wie nginx (25M), bis 1.11.91 50 * 1024 * 1024
 MAX_IMAGE_DIMENSION = 1600  # längste Kante nach der Verkleinerung, wie bei Berichtsfotos (1.2.17)
 IMAGE_JPEG_QUALITY = 82
 

@@ -123,11 +123,11 @@ def test_eine_413_von_nginx_wird_lesbar_eine_des_erp_bleibt():
         await hochgeladen(0); await antworteXhr(0,413,'<html><head><title>413 Request Entity Too Large</title></head></html>');
         log.push('nginx: '+(await a));
         const b=speichern('b',()=>fetch('/api/b',{{method:'POST',body:f()}})).then(async r=>r.status+' '+JSON.stringify(await r.json()));
-        await ruhe(); await hochgeladen(1); await antworteXhr(1,413,'{{"detail":"Datei ist größer als 50 MB."}}');
+        await ruhe(); await hochgeladen(1); await antworteXhr(1,413,'{{"detail":"Die Belege sind zusammen größer als 25 MB."}}');
         log.push('erp: '+(await b));
     """, vorspann=XHR)
     assert log == ["xhr gesendet POST /api/a", "übertragen /api/a", 'nginx: 413 {"detail":"Zu groß zum Hochladen (höchstens 25 MB)."}',
-                   "xhr gesendet POST /api/b", "übertragen /api/b", 'erp: 413 {"detail":"Datei ist größer als 50 MB."}']
+                   "xhr gesendet POST /api/b", "übertragen /api/b", 'erp: 413 {"detail":"Die Belege sind zusammen größer als 25 MB."}']
 
 
 @nur_mit_node

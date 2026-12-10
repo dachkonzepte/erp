@@ -94,7 +94,7 @@ REMEDY_RULE = ("§ 13 Abs. 5 Nr. 1 Satz 3 VOB/B: für die Mängelbeseitigung beg
 
 MAX_FILES = 10
 MAX_FILE_BYTES = 15_000_000
-MAX_TOTAL_BYTES = 30_000_000  # je Speichern -- Speicherbudget des Servers
+MAX_TOTAL_BYTES = 25_000_000  # je Speichern -- seit 1.11.92 (bis 1.11.91 30_000_000) mit Rahmen und Feldern unter nginx (25M)
 DESCRIPTION_MAX = 5000
 LOCATION_MAX = 500
 REASON_MAX = 2000

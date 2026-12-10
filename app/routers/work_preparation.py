@@ -279,7 +279,7 @@ def upload_work_preparation_delivery_note(
         supplier=db.get(Supplier,supplier_id)
         if supplier is None: raise HTTPException(status_code=422,detail="Lieferant nicht gefunden.")
     data=file.file.read(MAX_UPLOAD_BYTES+1)
-    if len(data)>MAX_UPLOAD_BYTES: raise HTTPException(status_code=413,detail="Datei ist größer als 50 MB.")
+    if len(data)>MAX_UPLOAD_BYTES: raise HTTPException(status_code=413,detail=f"Datei ist größer als {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
     from datetime import date as _date
     parsed_date=None
     if document_date:

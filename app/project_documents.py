@@ -6,7 +6,7 @@ from .models import ProjectDocument
 from .paths import data_dir
 
 PROJECT_ROOT = Path(os.getenv("DACHKONZEPTE_PROJECT_FILE_ROOT", data_dir() / "project_files"))
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # seit 1.11.92 wie nginx (client_max_body_size 25M, scripts/server/nginx-erp.conf), bis 1.11.91 50 * 1024 * 1024 -- tests/test_v879_grenzen_25_mb.py
 
 
 def project_directory(project_id: int) -> Path:

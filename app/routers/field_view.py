@@ -478,7 +478,7 @@ def upload_field_view_property_document(
         raise HTTPException(status_code=400, detail="Bitte eine Datei auswählen.")
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="Datei ist größer als 50 MB.")
+        raise HTTPException(status_code=413, detail=f"Datei ist größer als {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
     doc = create_property_document(
         db, property_id, category_id=category_id, file_data=data, original_filename=file.filename,
         description=description, uploaded_by_employee_id=user.employee_id,

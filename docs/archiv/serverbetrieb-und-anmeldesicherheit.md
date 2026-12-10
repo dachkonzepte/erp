@@ -1590,3 +1590,59 @@ Dateien); `klicktest_portal_dateien` läuft mit, weil die Attrappe die geändert
 | 1 | mit „always“ | Permissions-Policy ohne „always“ | beide |
 | 1 | dazu no-store | ohne Cache-Control | beide |
 | 2 | Werte des Portals | Referrer-Policy same-origin | beide |
+
+### Überall 25 MB (seit 1.11.92)
+
+Antwort 2 des Betriebs vom 10.12.2026: „Überall 25 MB: die Grenzen der App (Kunde, Projekt, Objekt 50 MB; Abnahme und Mangel zusammen 30 MB) auf 25 MB
+senken, Dialoge entsprechend.“
+
+**Stand vor 1.11.92.** Je Datei `MAX_UPLOAD_BYTES = 50 * 1024 * 1024` in `app/customer_documents.py`, `app/project_documents.py` (auch der Lieferschein der
+Arbeitsvorbereitung, `app/routers/work_preparation.py`) und `app/property_documents.py` (auch das Objekt in /mobil, `app/routers/field_view.py`); die fünf
+Wege meldeten „Datei ist größer als 50 MB.“ von Hand. Abnahme und Mangel: je Datei 15.000.000, zusammen `MAX_TOTAL_BYTES = 30_000_000`, die Dialoge
+(`_abnahme.html`, `_maengel.html`) lesen „je … MB, zusammen … MB“ aus den Optionen (`acceptance_options()`, `defect_options()`, in Millionen Bytes). Die
+Arbeitsvorbereitung nannte beim Lieferschein „max. 50 MB“ fest im Markup. Alle übrigen Grenzen fürs Hochladen lagen schon darunter (Logo 5 MiB, Briefbogen,
+Dachskizze, Betriebsmittel, Eingangsrechnungen, wiederkehrende Kosten je 10 MiB, Fotos 15 MiB, Belege, Vollmacht, Scan je 15 MB).
+
+**Umsetzung 1.11.92.**
+
+- Je Datei 25 MiB (`25 * 1024 * 1024`) an den drei Konstanten -- gleich `client_max_body_size 25M` und `DK_HOCHLADEN_GRENZE` des Bausteins; die fünf
+  Meldungen 413 aus der Konstante (`f"Datei ist größer als {MAX_UPLOAD_BYTES // (1024 * 1024)} MB."`), der Lieferschein nennt „max. 25 MB“.
+- Abnahme und Mangel zusammen `MAX_TOTAL_BYTES = 25_000_000` -- in der Einheit dieser Module (je Datei 15.000.000, angezeigt „je 15 MB“). Mit 25 MiB
+  wäre eine Anfrage mit vollen Belegen, dem Rahmen je Datei und den übrigen Feldern über der Grenze von nginx gelandet; so bleibt sie darunter (der Test
+  rechnet 512 Bytes je Datei wie der Baustein und 64 KiB für die Felder). Die Dialoge zeigen „zusammen 25 MB“ ohne Änderung an den Vorlagen.
+
+**Abweichungen.** Keine. (Lesart von „25 MB“ bei Abnahme und Mangel: 25.000.000 Bytes wie dort „je 15 MB“ -- Festlegung 2.)
+
+**Festlegungen 1.11.92 (Bitte bestätigen)**
+
+1. Je Datei an Kunde, Projekt (auch Lieferschein der Arbeitsvorbereitung) und Objekt (auch aus /mobil) höchstens 25 MiB, gleich nginx; die Meldung 413
+   nennt die Grenze aus der Konstante, keine Zahl von Hand.
+2. Abnahme und Mangel zusammen höchstens 25.000.000 Bytes (Einheit dieser Module, wie „je 15 MB“) -- mit Rahmen und Feldern unter der Grenze von nginx;
+   die Dialoge nennen „zusammen 25 MB“ aus den Optionen.
+3. Keine Grenze der App fürs Hochladen liegt über der von nginx: jede Konstante `MAX_…BYTES` unter app/ höchstens `client_max_body_size` der nginx-Datei
+   des ERP (Wächter).
+
+**Tests und Prüfung 1.11.92.** Neu `tests/test_v879_grenzen_25_mb.py`: Wächter über jede Konstante `MAX_…BYTES` unter app/ (über den Import, mindestens 15
+gefunden), je Datei 25 MiB wie nginx (drei Module), zusammen 25.000.000 und mit Rahmen unter nginx (Abnahme, Mangel), die Dialoge, die fünf Meldungen aus
+der Konstante, kein „50 MB“ und kein „30 MB“ mehr unter app/, ein echter Aufruf an die Kundenakte mit 25 MiB + 1 Byte (413 „Datei ist größer als 25 MB.“,
+nichts abgelegt). Angepasste Erwartung: `tests/test_v878_hochladen_zu_gross.py::test_eine_413_von_nginx_wird_lesbar_eine_des_erp_bleibt`, Beispiel einer
+413 des ERP (alt „Datei ist größer als 50 MB.“, neu „Die Belege sind zusammen größer als 25 MB.“) -- nur der Text des Beispiels, die Prüfung bleibt.
+Klicktests der betroffenen Seiten: `klicktest_abnahme`, `klicktest_maengel`, `klicktest_maengel_monteur`, `klicktest_arbeitsvorbereitung`,
+`klicktest_kundenakte`, `klicktest_zu_gross`, `klicktest_dateien_nie_aktiv`, `klicktest_hochladen`.
+
+**Gegenproben 1.11.92.** Je eine Stelle ausgehebelt (Marker `GEGENPROBE`), die genannten Tests FAILED, danach byte-genau zurück (Prüfsumme) -- 11 von 11 wie
+erwartet.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | Kunde 25 MiB | `app/customer_documents.py` wieder 50 MiB | `test_je_datei_25_mib_wie_nginx[app.customer_documents]`, `test_keine_grenze_ueber_der_von_nginx` |
+| 1 | Objekt 25 MiB | `app/property_documents.py` wieder 50 MiB | `test_je_datei_25_mib_wie_nginx[app.property_documents]`, `test_keine_grenze_ueber_der_von_nginx` |
+| 1 | Meldung aus der Konstante | „25 MB“ von Hand in `app/routers/customers.py` | `test_meldung_nennt_die_grenze_aus_der_konstante[customers.py]` (der echte Aufruf bleibt grün: der Text stimmt zufällig) |
+| 1 | Meldung in MiB | `// 1_000_000` statt `// (1024 * 1024)` | `test_meldung_…[customers.py]`, `test_kunde_ueber_25_mb_wird_abgelehnt_mit_der_grenze` („26 MB“) |
+| 1 | Lieferschein | alte Meldung „50 MB“ in `app/routers/work_preparation.py` | `test_meldung_…[work_preparation.py]`, `test_keine_50_mb_und_keine_30_mb_mehr_unter_app` |
+| 1 | Dialog Lieferschein | „max. 50 MB“ in `work_preparation.html` | `test_keine_50_mb_und_keine_30_mb_mehr_unter_app` |
+| 2 | Abnahme 25 MB | `app/acceptances.py` wieder 30.000.000 | `test_zusammen_25_mb_und_mit_rahmen_unter_nginx[app.acceptances]`, `test_dialoge_nennen_25_mb` |
+| 2 | Einheit Millionen Bytes | `app/defects.py` 25 MiB | `test_zusammen_…[app.defects]`, `test_dialoge_nennen_25_mb` |
+| 2 | Dialog aus den Optionen | „zusammen 30 MB“ fest in `_maengel.html` | `test_dialoge_nennen_25_mb`, `test_keine_50_mb_und_keine_30_mb_mehr_unter_app` |
+| 2 | Optionen aus der Konstante | `"max_total_mb": 30` in `defect_options()` | `test_dialoge_nennen_25_mb` |
+| 3 | Wächter | neue Konstante `MAX_PROBE_BYTES = 30 MiB` in `app/checklists.py` | `test_keine_grenze_ueber_der_von_nginx` |
