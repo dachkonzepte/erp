@@ -4,6 +4,20 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.90 – Hochladen über 25 MB: eine verständliche Meldung
+
+Antwort 2 des Betriebs vom 10.12.2026: „413 und 400 so lassen. Bitte prüfen, ob das ERP bei einem Upload über 25 MB eine verständliche Meldung zeigt.“
+Geprüft: nein. Vor dem ERP steht nginx mit `client_max_body_size 25M`; eine größere Anfrage beantwortet nginx selbst mit 413 und einer HTML-Seite, das ERP
+sieht sie nie. Die Seiten lesen eine Ablehnung über `fehlerText()`, das für eine Antwort ohne JSON nur den Status kennt -- auf der Kundenakte stand
+„Fehler nach 0 Datei(en): Fehler 413“, im Objekt „Fehler: Fehler 413“ (gemessen im Browser mit der Antwort von nginx, `klicktest_zu_gross.py`). Bricht nginx
+die Verbindung ab, bevor der Browser die Antwort liest, hieße es „Failed to fetch“.
+
+Seit 1.11.90 prüft der Baustein `app/templates/_speichern.html` jedes Hochladen vor dem Senden: liegt der Body über `DK_HOCHLADEN_GRENZE` (25 MiB, gleich
+`client_max_body_size` in `scripts/server/nginx-erp.conf` -- ein Test vergleicht beide), geht nichts hinaus, und die Seite bekommt eine Antwort 413 mit der
+Meldung -- „„Dach.pdf“ ist zu groß zum Hochladen (26,0 MB, höchstens 25 MB).“, bei mehreren Dateien die zu großen mit Größe, bei mehreren kleinen die Summe.
+Eine 413 ohne JSON (von nginx) wird „Zu groß zum Hochladen (höchstens 25 MB).“; eine 413 des ERP bleibt. Jede Seite, die über `speichern()` hochlädt, zeigt
+das ohne eigene Änderung. Neu `tests/test_v878_hochladen_zu_gross.py`, `scripts/klicktest_zu_gross.py` (Kundenakte, Akte, Objekt, Objekt in /mobil).
+
 ## 1.11.89 – Permissions-Policy ohne interest-cohort
 
 Der Chrome des Betriebs meldete an jeder Seite von ERP und Portal in der Konsole „Error with Permissions-Policy header: Unrecognized feature:

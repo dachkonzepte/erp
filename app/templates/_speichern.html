@@ -164,6 +164,57 @@ function _dkHochladen(init) {
   return (typeof FormData !== 'undefined' && body instanceof FormData) || (typeof Blob !== 'undefined' && body instanceof Blob)
     || (typeof ArrayBuffer !== 'undefined' && (body instanceof ArrayBuffer || ArrayBuffer.isView(body)));
 }
+/* Seit 1.11.90 (Antwort 2 des Betriebs vom 10.12.2026): vor dem ERP steht nginx mit client_max_body_size 25M (scripts/server/nginx-erp.conf) -- eine
+   größere Anfrage beantwortet nginx selbst mit 413 und einer HTML-Seite (oder bricht die Verbindung ab), das ERP sieht sie nie; die Seiten zeigten dann
+   „Fehler 413“ bzw. „Failed to fetch“. Darum prüft der Baustein ein Hochladen vor dem Senden: liegt der Body über der Grenze von nginx (geschätzt nach
+   oben: Dateien, Texte und je Eintrag 512 Bytes für den Rahmen von multipart), geht nichts hinaus, und die Seite bekommt eine Antwort 413 mit der
+   Meldung als detail -- wie eine Ablehnung des Servers (fehlerText() zeigt sie, abschließende Aktionen sperrt sie wie jede). Eine 413 ohne JSON (von nginx)
+   wird dieselbe Meldung ohne Größe. DK_HOCHLADEN_GRENZE = client_max_body_size, verglichen in tests/test_v878_hochladen_zu_gross.py. */
+var DK_HOCHLADEN_GRENZE = 25 * 1024 * 1024;
+var DK_HOCHLADEN_GRENZE_TEXT = '25 MB';
+function _dkMb(bytes) {
+  // aufgerundet auf eine Stelle -- nie „25,0 MB“ für etwas über der Grenze; ohne toFixed (Regel 34), das Komma aus der Rechnung
+  const zehntel = Math.ceil(bytes / 104857.6);
+  return Math.floor(zehntel / 10) + ',' + (zehntel % 10);
+}
+function _dkHochladenGroesse(body) {
+  // Bytes des Bodys (nach oben geschätzt) und die Dateien darin; null, wenn kein Hochladen
+  const bytes = s => typeof TextEncoder === 'function' ? new TextEncoder().encode(String(s)).length : String(s).length * 3;
+  const istDatei = w => typeof Blob !== 'undefined' && w instanceof Blob;
+  if (istDatei(body)) return {groesse: body.size, dateien: [body]};
+  if (typeof ArrayBuffer !== 'undefined' && (body instanceof ArrayBuffer || ArrayBuffer.isView(body))) return {groesse: body.byteLength, dateien: []};
+  if (typeof FormData !== 'undefined' && body instanceof FormData) {
+    let groesse = 0;
+    const dateien = [];
+    for (const [name, wert] of body.entries()) {
+      groesse += 512 + bytes(name);
+      if (istDatei(wert)) { groesse += wert.size + bytes(wert.name || ''); dateien.push(wert); }
+      else groesse += bytes(wert);
+    }
+    return {groesse, dateien};
+  }
+  return null;
+}
+function _dkZuGross(body) {
+  // die Meldung, wenn der Body über der Grenze von nginx liegt, sonst null
+  const g = _dkHochladenGroesse(body);
+  if (!g || g.groesse <= DK_HOCHLADEN_GRENZE) return null;
+  const name = d => '„' + (d.name || 'Datei') + '“';
+  const gross = g.dateien.filter(d => d.size > DK_HOCHLADEN_GRENZE);
+  if (gross.length === 1 && g.dateien.length === 1)
+    return `${name(gross[0])} ist zu groß zum Hochladen (${_dkMb(gross[0].size)} MB, höchstens ${DK_HOCHLADEN_GRENZE_TEXT}).`;
+  if (gross.length)
+    return `Zu groß zum Hochladen (höchstens ${DK_HOCHLADEN_GRENZE_TEXT} auf einmal): ` + gross.map(d => `${name(d)} (${_dkMb(d.size)} MB)`).join(', ') + '.';
+  return `Zu groß zum Hochladen: zusammen ${_dkMb(g.groesse)} MB, höchstens ${DK_HOCHLADEN_GRENZE_TEXT} auf einmal.`;
+}
+function _dk413(text) {
+  return new Response(JSON.stringify({detail: text}), {status: 413, statusText: 'Request Entity Too Large', headers: {'Content-Type': 'application/json'}});
+}
+function _dkGrenzeVonNginx(antwort) {
+  // eine 413 ohne JSON kommt von nginx (das ERP antwortet immer mit JSON) -- dieselbe Meldung, ohne Größe
+  if (!antwort || antwort.status !== 413 || /json/i.test((antwort.headers && antwort.headers.get('Content-Type')) || '')) return antwort;
+  return _dk413(`Zu groß zum Hochladen (höchstens ${DK_HOCHLADEN_GRENZE_TEXT}).`);
+}
 function _dkPerXhr(input, init, uebertragen) {
   // Wie fetch(), aber über XMLHttpRequest: dessen upload-Ereignis loadend meldet das Ende der Übertragung (fetch kennt keins).
   // Ergebnis eine gewöhnliche Response; Netzfehler TypeError, Abbruch über das Signal AbortError -- wie bei fetch.
@@ -290,10 +341,14 @@ function _dkSpeichern(bereich, anfrage, optionen, voraussetzung) {
       uebertragungen.push(new Promise(r => { uebertragen = r; }));
       const self = this;
       return freigabe.then(() => {
+        if (_dkHochladen(init)) {
+          const zuGross = _dkZuGross(init.body);  // seit 1.11.90: über der Grenze von nginx geht nichts hinaus
+          if (zuGross) { uebertragen(); return _dk413(zuGross); }
+        }
         if (_dkHochladen(init) && typeof XMLHttpRequest === 'function') return _dkPerXhr(input, init, uebertragen);
         uebertragen();  // ohne Datei: das Zeitlimit läuft ab dem Senden
         return echtesFetch.call(self, input, init);
-      }).then(_dkAbgelaufenPruefen);
+      }).then(_dkGrenzeVonNginx).then(_dkAbgelaufenPruefen);
     };
     try { laufend = Promise.resolve(anfrage()); } finally { window.fetch = echtesFetch; }
     if (!gebaut) console.error(`speichern('${bereich}'): die Anfrage ging nicht sofort über fetch() -- sie wartet nicht auf das vorige Speichern`);

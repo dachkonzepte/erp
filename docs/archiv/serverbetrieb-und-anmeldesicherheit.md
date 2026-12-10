@@ -1452,3 +1452,70 @@ am Klicktest -- 6 von 6 wie erwartet.
 Erwartung korrigiert (nicht der Test): in Gegenprobe 1 erwartete ich zuerst auch `test_v875::test_am_ort_der_satz_der_app_mit_always` rot -- der Test vergleicht
 die nginx-Datei mit dem festen Soll aus `test_v874`, nicht mit der App; eine Änderung nur an der App lässt ihn zu Recht grün (Gegenprobe 1 danach mit den
 zwei Tests von `test_v874` wiederholt).
+
+### Hochladen über 25 MB (seit 1.11.90)
+
+Antwort 2 des Betriebs vom 10.12.2026: „413 und 400 so lassen. Bitte prüfen, ob das ERP bei einem Upload über 25 MB eine verständliche Meldung zeigt.“
+
+**Prüfung (vor 1.11.90).** nginx nimmt höchstens 25 MiB je Anfrage (`client_max_body_size 25M`, 26.214.400 Bytes); darüber antwortet es selbst mit 413 und
+einer HTML-Seite. Die Seiten laden über `speichern()` (Baustein, XMLHttpRequest) und lesen eine Ablehnung über `fehlerText(body, status, …)`: ohne JSON
+bleibt nur „Fehler 413“. Gemessen in `scripts/klicktest_zu_gross.py` mit der Antwort von nginx im Browser (Fetch.fulfillRequest, HTML, Status 413) auf
+dem Stand von 1.11.89 (0ab27dda):
+
+| Seite | Meldung mit der 413 von nginx (HTML) |
+|---|---|
+| Kundenakte, Dokumente | „Fehler nach 0 Datei(en): Fehler 413“ |
+| Akte, Dateien | „Fehler nach 0 Datei(en): Fehler 413“ |
+| Objekt, Dokumente | „Fehler: Fehler 413“ |
+| Objekt in /mobil (Monteurin, 412 px) | „Fehler 413“ |
+
+Lokal ohne nginx geht eine Datei bis 50 MB durch (Grenzen der App: Kunde, Projekt, Objekt je 50 MiB; Abnahme und Mangel zusammen 30 MB) -- hinter nginx sind
+diese Grenzen nicht erreichbar, der Dialog von Abnahme und Mangel nennt aber „zusammen 30 MB“. Frage im Bericht, nicht geändert. Bricht nginx bei einer
+langsamen Übertragung die Verbindung ab, bevor der Browser die 413 liest, zeigt die Seite „Failed to fetch“ (der Baustein meldet einen Netzfehler).
+
+**Umsetzung 1.11.90.** Im Baustein `app/templates/_speichern.html`, nicht je Seite (Regel 29: jedes Hochladen geht über `speichern()`):
+
+- `DK_HOCHLADEN_GRENZE = 25 * 1024 * 1024`, `DK_HOCHLADEN_GRENZE_TEXT = '25 MB'` (als `var`, der Baustein ist mehrfach einbindbar); `tests/test_v878` vergleicht
+  beide mit `client_max_body_size` der nginx-Datei des ERP.
+- Vor dem Senden (`_dkZuGross()`): die Größe des Bodys nach oben geschätzt -- Dateien, Texte, je Eintrag eines FormData 512 Bytes für den Rahmen von multipart
+  (`_dkHochladenGroesse()`). Darüber geht keine Anfrage hinaus; die Seite bekommt eine Response 413 mit `{"detail": …}` (`_dk413()`), wie eine Ablehnung des
+  Servers -- `fehlerText()` zeigt den Text, der Bereich gilt als gescheitert (abschließende Aktionen sperrt das wie jede Ablehnung), nicht als „unklar“.
+- Meldungen: eine Datei „„<Name>“ ist zu groß zum Hochladen (<x> MB, höchstens 25 MB).“; mehrere zu große „Zu groß zum Hochladen (höchstens 25 MB auf
+  einmal): „a“ (x MB), „b“ (y MB).“; zusammen zu groß „Zu groß zum Hochladen: zusammen <x> MB, höchstens 25 MB auf einmal.“ Größen in MiB, auf eine Stelle
+  aufgerundet (nie „25,0 MB“ über der Grenze), Komma aus der Rechnung (`_dkMb()`, ohne toFixed -- Regel 34).
+- Nach dem Senden (`_dkGrenzeVonNginx()`): eine 413 ohne JSON (das ERP antwortet immer mit JSON) wird „Zu groß zum Hochladen (höchstens 25 MB).“; eine 413
+  des ERP („Datei ist größer als 50 MB.“) bleibt.
+
+**Abweichungen.** Keine. (Die Antwort von nginx bleibt, wie sie ist -- „413 und 400 so lassen“; geändert ist nur, was die Seiten daraus machen.)
+
+**Festlegungen 1.11.90 (Bitte bestätigen)**
+
+1. Die Grenze fürs Hochladen im Browser ist die von nginx (`client_max_body_size` der nginx-Datei des ERP, heute 25 MiB) -- eine Stelle im Baustein, an
+   die Datei gebunden durch einen Test.
+2. Über der Grenze geht nichts hinaus; die Seite bekommt eine Ablehnung 413 mit Meldung (Name, Größe, Grenze), wie vom Server.
+3. Geschätzt wird nach oben (512 Bytes Rahmen je Eintrag, mehr als Trennzeile und Kopfzeilen eines Eintrags brauchen): knapp unter 25 MiB kann der
+   Baustein ablehnen, was nginx noch nähme -- lieber so als umgekehrt.
+4. Größen in MB = MiB, auf eine Stelle aufgerundet; Grenze als „25 MB“.
+5. Eine 413 ohne JSON gilt als die von nginx und wird „Zu groß zum Hochladen (höchstens 25 MB).“; eine 413 mit JSON (das ERP) bleibt.
+6. Eine Datei unter der Grenze, aber über der Grenze der App (Logo 5 MB, Briefbogen 10 MB …), lehnt weiter das ERP mit seiner Meldung ab -- der Baustein
+   prüft nur die Grenze von nginx.
+
+**Tests und Prüfung 1.11.90.** Neu `tests/test_v878_hochladen_zu_gross.py` (Grenze wie nginx; eine Datei über der Grenze geht nicht hinaus; genau an der
+Grenze geht es hinaus, ein Byte darüber nicht -- als Blob und als Binärdaten; mehrere Dateien; knapp unter der Grenze zählt der Rahmen im FormData mit;
+413 von nginx lesbar, 413 des ERP bleibt; der Text über `fehlerText()` wie auf einer Seite), `scripts/klicktest_zu_gross.py` (Kundenakte, Akte, Objekt als
+Büro – Auftrag, Objekt in /mobil als Monteurin bei 412 px: über 25 MB Meldung ohne Anfrage, die 413 von nginx lesbar, nichts gespeichert -- vor 1.11.90
+10 von 23 Prüfungen wie erwartet, danach 23 von 23). Angepasste Erwartungen: keine.
+
+**Gegenproben 1.11.90.** Je eine Stelle im Baustein ausgehebelt (Marker `GEGENPROBE`), die genannten Tests FAILED, danach byte-genau zurück (Prüfsumme);
+dazu eine am Klicktest -- 7 von 7 wie erwartet.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | Grenze von nginx | `DK_HOCHLADEN_GRENZE` 30 MiB | `test_grenze_wie_nginx`, `test_eine_datei_ueber_der_grenze_geht_nicht_hinaus` |
+| 2 | über der Grenze geht nichts hinaus | Prüfung vor dem Senden aus (`if (false && zuGross)`) | `test_eine_datei_ueber_der_grenze_geht_nicht_hinaus`, `test_genau_an_der_grenze_geht_es_hinaus_ein_byte_darueber_nicht`, `test_mehrere_dateien`, `test_die_seite_zeigt_den_text_ueber_fehlertext` |
+| 2 | dasselbe im Browser | wie Nr. 2 | `klicktest_zu_gross`: je Seite „über 25 MB -- keine Anfrage hinaus“ und „-- Meldung“, „nichts gespeichert (Kunde, Projekt, Objekt)“ (9 rote Prüfungen) |
+| 3 | nach oben geschätzt | Rahmen 0 statt 512 Bytes | `test_knapp_unter_der_grenze_zaehlt_der_rahmen` -- im ersten Lauf blieb die Gegenprobe grün (kein Test sah den Rahmen: bei 26 MB fällt er in der Rundung weg); Test nachgezogen, dieselbe Gegenprobe noch einmal: rot |
+| 4 | aufgerundet | `Math.round` statt `Math.ceil` | `test_genau_an_der_grenze_geht_es_hinaus_ein_byte_darueber_nicht` („25,0 MB“ für ein Byte darüber) |
+| 5 | 413 von nginx lesbar | `_dkGrenzeVonNginx` aus der Kette genommen | `test_eine_413_von_nginx_wird_lesbar_eine_des_erp_bleibt` |
+| 5 | 413 des ERP bleibt | jede 413 ersetzt (ohne Blick auf JSON) | `test_eine_413_von_nginx_wird_lesbar_eine_des_erp_bleibt` |
+| 6 | -- | keine Gegenprobe: reine Abgrenzung (der Baustein prüft keine Grenze der App), nichts, was sich aushebeln ließe | -- |
