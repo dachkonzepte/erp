@@ -40,6 +40,12 @@ Seit 1.11.87 (Befund Schutz-Kopfzeilen, Antwort 3 des Betriebs vom 10.12.2026) d
 Datei, muss die Seite schon da sein. Vor dem Übernehmen der nginx-Datei sichert der Befehl die installierte nach /home/tobias (…vor-<VERSION>, tobias
 gehört sie, lesbar ohne sudo -- wie jede Sicherung der Server-Schritte, Vorgabe des Betriebs vom 28.11.2026).
 
+Seit 1.11.88 (Antworten 1 und 4 des Betriebs vom 10.12.2026) dazu die nginx-Datei des Portals (nginx-kunde.conf ->
+/etc/nginx/conf.d/kunde.dachkonzepte.gmbh.conf) und ihre Seite für 502/504 (portal-wartung.html -> /etc/nginx/dk-portal/wartung.html), die Seite zuerst.
+Und jeder Befehl „Übernehmen“ -- Einheit wie Datei -- sichert vorher die installierte Fassung nach /home/tobias/<Name>.vor-<VERSION> (_mit_sicherung(),
+tobias gehört sie; ein „/“ im Namen wird „-“). Gemeldet wird „Übernehmen“ nur für eine Datei, die da ist und abweicht -- die Sicherung findet also immer
+eine Quelle; „noch nicht“ (ohne Empfänger) bleibt ohne Befehl.
+
 Rückgabe 0: alles wie im Repo. 1: mindestens eine Abweichung, eine fehlende oder nicht lesbare Datei, eine authorized_keys bei nasbackup, age fehlt oder
 weicht ab, ein Befund an der ACL von /home/tobias oder an den Ordnern. Nur Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
 """
@@ -61,8 +67,11 @@ ZIEL = Path("/etc/systemd/system")
 ROOT_INSTALL = "sudo install -m 755 -o root -g root {quelle} {ziel}"
 CONF_INSTALL = "sudo install -m 644 -o root -g root {quelle} {ziel}"
 FAIL2BAN_NEU = " && sudo fail2ban-client -t && sudo systemctl restart fail2ban"
-# seit 1.11.87: die Fassung des Repos für den Namen der Sicherung der nginx-Datei (Betreibervorgabe 28.11.2026: Sicherungen nach /home/tobias/…vor-<Version>)
+NGINX_NEU = " && sudo nginx -t && sudo systemctl reload nginx && sleep 2"
+# seit 1.11.87: die Fassung des Repos für den Namen der Sicherung (Betreibervorgabe 28.11.2026: Sicherungen nach /home/tobias/…vor-<Version>);
+# seit 1.11.88 vor jedem Befehl „Übernehmen“ (Antwort 4 des Betriebs vom 10.12.2026)
 FASSUNG = (REPO / "VERSION").read_text(encoding="utf-8").strip() if (REPO / "VERSION").exists() else "unbekannt"
+SICHERUNG = "sudo install -m 644 -o tobias -g tobias {ort} /home/tobias/{name}.vor-{fassung}"
 # (Datei in scripts/server/, Ort auf dem Server, Befehl zum Übernehmen)
 DATEIEN = (
     ("backup.sh", "/home/tobias/backup.sh", "cp {quelle} {ziel}   (als tobias; behält die Rechte der installierten Datei)"),
@@ -80,10 +89,12 @@ DATEIEN = (
     # seit 1.11.84: die Prüfung der Zertifikate (läuft als dkzert über dk-zertifikate-pruefen.timer -- kein Neustart nötig)
     ("dk_zertifikate_pruefen.py", "/usr/local/lib/dk-zertifikate/dk_zertifikate_pruefen.py", ROOT_INSTALL),
     # seit 1.11.87: die Seite von nginx für 502/504 und die nginx-Datei des ERP -- die Seite zuerst (die Datei verweist auf sie); nach dem Neuladen
-    # sleep 2 (Betreibervorgabe 28.11.2026), die installierte Datei vorher nach /home/tobias (Betreibervorgabe 04.12.2026)
+    # sleep 2 (Betreibervorgabe 28.11.2026); die Sicherung davor setzt seit 1.11.88 _mit_sicherung() wie für jede Datei
     ("erp-wartung.html", "/etc/nginx/dk-erp/wartung.html", "sudo install -D -m 644 -o root -g root {quelle} {ziel}"),
-    ("nginx-erp.conf", "/etc/nginx/sites-available/erp",
-     f"sudo install -m 644 -o tobias -g tobias {{ziel}} /home/tobias/nginx-erp.vor-{FASSUNG} && " + CONF_INSTALL + " && sudo nginx -t && sudo systemctl reload nginx && sleep 2"),
+    ("nginx-erp.conf", "/etc/nginx/sites-available/erp", CONF_INSTALL + NGINX_NEU),
+    # seit 1.11.88 (Antwort 1 des Betriebs vom 10.12.2026): dasselbe für das Portal, der Ort am Server laut Betrieb
+    ("portal-wartung.html", "/etc/nginx/dk-portal/wartung.html", "sudo install -D -m 644 -o root -g root {quelle} {ziel}"),
+    ("nginx-kunde.conf", "/etc/nginx/conf.d/kunde.dachkonzepte.gmbh.conf", CONF_INSTALL + NGINX_NEU),
 )
 # Seit 1.11.76: solange im Repo keine zwei Empfänger stehen, nennt die Meldung für diese beiden statt des Befehls den Grund -- backup.sh ab 1.11.76 bricht
 # ohne Empfänger jede Nacht ab, die alte Fassung sichert bis dahin weiter.
@@ -299,6 +310,11 @@ def _uebernehmen(datei: Path, ziel: Path) -> str:
     return befehl + f" && sudo systemctl restart {datei.name}"
 
 
+def _mit_sicherung(ort: str, name: str, befehl: str) -> str:
+    """Seit 1.11.88: vor dem Befehl die installierte Fassung nach /home/tobias (Antwort 4 des Betriebs vom 10.12.2026)."""
+    return SICHERUNG.format(ort=ort, name=name.replace("/", "-"), fassung=FASSUNG) + " && " + befehl
+
+
 def _auf_dem_server(wurzel: Path, ort: str) -> Path:
     """Der Ort unter der Wurzel (auf dem Server „/“, in Tests ein Ordner)."""
     return wurzel.joinpath(*PurePosixPath(ort).parts[1:])
@@ -325,7 +341,8 @@ def vergleichen(ziel: Path = ZIEL, ordner: Path = EINHEITEN) -> list[str]:
     zeilen: list[str] = []
     for datei in einheiten(ordner):
         installiert = ziel / datei.name
-        _gleich(datei, installiert, datei.name, zeilen, _uebernehmen(datei, ziel), anzeige=installiert.as_posix())
+        _gleich(datei, installiert, datei.name, zeilen, _mit_sicherung(installiert.as_posix(), datei.name, _uebernehmen(datei, ziel)),
+                anzeige=installiert.as_posix())
     return zeilen
 
 
@@ -338,7 +355,9 @@ def dateien_vergleichen(wurzel: Path = Path("/"), ordner: Path = EINHEITEN) -> l
         installiert = _auf_dem_server(wurzel, ort)
         if name in ERST_MIT_EMPFAENGERN and not bereit:
             befehl = NOCH_OHNE_EMPFAENGER
-        _gleich(quelle, installiert, name, zeilen, befehl.format(quelle=quelle.as_posix(), ziel=ort), anzeige=ort, mit_cmp=True)
+        else:
+            befehl = _mit_sicherung(ort, name, befehl.format(quelle=quelle.as_posix(), ziel=ort))
+        _gleich(quelle, installiert, name, zeilen, befehl, anzeige=ort, mit_cmp=True)
     for ort in NIE_DA:
         pfad = _auf_dem_server(wurzel, ort)
         try:

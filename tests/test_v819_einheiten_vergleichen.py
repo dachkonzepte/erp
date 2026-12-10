@@ -14,6 +14,9 @@ in update.sh ein, nur vor genau einer Zeile FERTIG (Server-Schritt S11).
     age          seit 1.11.77: die Zusammenfassung „age: …“ vor „Ordner: …“; die Wurzel trägt eine Attrappe von /usr/local/bin/age, in-process mit
                  ihrer Prüfsumme (GUT), als Kindprozess aus einer Kopie des Repos, deren age.sha256 sie nennt -- die Prüfung selbst in
                  tests/test_v866_age_pruefsumme.py
+    Sicherung    seit 1.11.88 (Antwort 4 des Betriebs vom 10.12.2026): jeder Befehl „Übernehmen“, Einheit wie Datei, sichert zuerst die installierte
+                 Fassung nach /home/tobias/<Name>.vor-<VERSION> (tobias gehört sie, „/“ im Namen wird „-“); dazu nginx-kunde.conf und
+                 portal-wartung.html (Antwort 1)
 """
 
 import hashlib
@@ -28,6 +31,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()   # seit 1.11.88: die Fassung im Namen der Sicherung
 # seit 1.11.61 dazu der Timer der NAS-Sicherung (dk-sicherung-pruefen, als root), seit 1.11.62 der Timer der Mail (erp-sicherung), seit 1.11.84 die
 # Prüfung der Zertifikate (dk-zertifikate-pruefen, als dkzert)
 EINHEITEN = ["dk-sicherung-pruefen.service", "dk-sicherung-pruefen.timer", "dk-zertifikate-pruefen.service", "dk-zertifikate-pruefen.timer",
@@ -59,7 +63,8 @@ def _installiert(tmp_path: Path, *, ohne=(), anders=()) -> Path:
 
 DATEIEN = ["backup.sh", "dk_nas_abholung.py", "dk_sicherung_pruefen.py", "sshd-nasbackup.conf", "fail2ban-dachkonzepte.local", "fail2ban.local",
            "erp.service.d/umask.conf", "sicherung-empfaenger.txt", "dk_zertifikate_pruefen.py",       # seit 1.11.84 die Prüfung der Zertifikate
-           "erp-wartung.html", "nginx-erp.conf"]                                                    # seit 1.11.87 nginx des ERP
+           "erp-wartung.html", "nginx-erp.conf",                                                    # seit 1.11.87 nginx des ERP
+           "portal-wartung.html", "nginx-kunde.conf"]                                               # seit 1.11.88 nginx des Portals
 # seit 1.11.78 mit der Standard-ACL von backups
 ORDNER_GUT = "Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750, Standard-ACL ohne andere."
 AGE_GUT = "age: /usr/local/bin/age mit der Prüfsumme aus dem Repo (1.4.0)."                       # seit 1.11.77
@@ -128,7 +133,8 @@ def test_abweichung_und_fehlende_mit_befehl_nichts_installiert(tmp_path):
     quelle, installiert = (ROOT / "scripts" / "server" / "erp-portal.service").as_posix(), (ziel / "erp-portal.service").as_posix()
     assert "!!! erp-portal.service weicht vom Repo ab -- installiert ist eine andere Fassung." in zeilen
     assert f"    Ansehen:    diff -u {installiert} {quelle}" in zeilen
-    assert (f"    Übernehmen: sudo install -m 644 -o root -g root {quelle} {ziel.as_posix()}/ && sudo systemctl daemon-reload "
+    assert (f"    Übernehmen: sudo install -m 644 -o tobias -g tobias {installiert} /home/tobias/erp-portal.service.vor-{VERSION} && "  # seit 1.11.88
+            f"sudo install -m 644 -o root -g root {quelle} {ziel.as_posix()}/ && sudo systemctl daemon-reload "
             "&& sudo systemctl restart erp-portal.service") in zeilen
     assert f"!!! erp-webanfragen.timer ist nicht installiert ({(ziel / 'erp-webanfragen.timer').as_posix()} fehlt)" in text
     assert "erp-portalpost.service" not in text and "erp-webanfragen.service" not in text  # gleich -- nicht gemeldet
@@ -142,6 +148,8 @@ def test_dienst_mit_timer_ohne_neustart(tmp_path):
     assert pe.main(["--ziel", str(ziel), "--wurzel", str(_wurzel(tmp_path))], ausgabe=zeilen.append, **GUT) == 1
     [uebernehmen] = [z for z in zeilen if "Übernehmen:" in z]
     assert uebernehmen.endswith("sudo systemctl daemon-reload   (läuft über erp-webanfragen.timer -- kein Neustart nötig)"), uebernehmen
+    assert uebernehmen.startswith(f"    Übernehmen: sudo install -m 644 -o tobias -g tobias {(ziel / 'erp-webanfragen.service').as_posix()} "
+                                  f"/home/tobias/erp-webanfragen.service.vor-{VERSION} && sudo install -m 644 -o root -g root "), uebernehmen
     assert "restart" not in uebernehmen
 
 
@@ -228,7 +236,9 @@ def test_die_dateien_des_repos():
                     "erp.service.d/umask.conf": "/etc/systemd/system/erp.service.d/umask.conf",
                     "sicherung-empfaenger.txt": "/etc/dk-sicherung/empfaenger.txt",
                     "dk_zertifikate_pruefen.py": zertifikate.INSTALLIERT,
-                    "erp-wartung.html": "/etc/nginx/dk-erp/wartung.html", "nginx-erp.conf": "/etc/nginx/sites-available/erp"}
+                    "erp-wartung.html": "/etc/nginx/dk-erp/wartung.html", "nginx-erp.conf": "/etc/nginx/sites-available/erp",
+                    "portal-wartung.html": "/etc/nginx/dk-portal/wartung.html",                      # seit 1.11.88, Ort laut Betrieb
+                    "nginx-kunde.conf": "/etc/nginx/conf.d/kunde.dachkonzepte.gmbh.conf"}
     assert pe.NIE_DA == ("/home/nasbackup/.ssh/authorized_keys", "/home/nasbackup/.ssh/authorized_keys2")
 
 
@@ -239,6 +249,9 @@ def test_fail2ban_wie_am_server():
                         ("fail2ban.local", "38ef256b8fad90c8c954dd2050ba7b348a45d503de3e9dbb14cb915c3d6b1ad2")):
         inhalt = (pe.EINHEITEN / name).read_bytes().replace(b"\r\n", b"\n")
         assert inhalt.isascii() and hashlib.sha256(inhalt).hexdigest() == summe, name
+
+
+SICHERUNG_NAME = {"erp.service.d/umask.conf": "erp.service.d-umask.conf"}   # seit 1.11.88: kein „/“ im Namen der Sicherung
 
 
 @pytest.mark.parametrize("name, befehl", [
@@ -254,19 +267,24 @@ def test_fail2ban_wie_am_server():
     ("erp.service.d/umask.conf", "sudo install -D -m 644 -o root -g root {quelle} /etc/systemd/system/erp.service.d/umask.conf && "
                                  "sudo systemctl daemon-reload && sudo systemctl restart erp"),
     ("sicherung-empfaenger.txt", "sudo install -D -m 644 -o root -g root {quelle} /etc/dk-sicherung/empfaenger.txt"),
+    ("dk_zertifikate_pruefen.py", "sudo install -m 755 -o root -g root {quelle} /usr/local/lib/dk-zertifikate/dk_zertifikate_pruefen.py"),  # 1.11.84
     ("erp-wartung.html", "sudo install -D -m 644 -o root -g root {quelle} /etc/nginx/dk-erp/wartung.html"),     # seit 1.11.87
-    ("nginx-erp.conf", "sudo install -m 644 -o tobias -g tobias /etc/nginx/sites-available/erp /home/tobias/nginx-erp.vor-" + pe.FASSUNG
-                       + " && sudo install -m 644 -o root -g root "
+    ("nginx-erp.conf", "sudo install -m 644 -o root -g root "
                        "{quelle} /etc/nginx/sites-available/erp && sudo nginx -t && sudo systemctl reload nginx && sleep 2"),
+    ("portal-wartung.html", "sudo install -D -m 644 -o root -g root {quelle} /etc/nginx/dk-portal/wartung.html"),     # seit 1.11.88
+    ("nginx-kunde.conf", "sudo install -m 644 -o root -g root {quelle} /etc/nginx/conf.d/kunde.dachkonzepte.gmbh.conf && sudo nginx -t && "
+                         "sudo systemctl reload nginx && sleep 2"),
 ])
 def test_datei_weicht_ab_mit_befehl(tmp_path, name, befehl):
+    ort = dict(d[:2] for d in pe.DATEIEN)[name]
     if name in pe.ERST_MIT_EMPFAENGERN and not pe.empfaenger_bereit():
         befehl = pe.NOCH_OHNE_EMPFAENGER       # seit 1.11.76: ohne zwei Empfänger im Repo kein Befehl für backup.sh und die Empfängerdatei
+    else:                                      # seit 1.11.88: davor die Sicherung nach /home/tobias (Antwort 4 des Betriebs vom 10.12.2026)
+        befehl = f"sudo install -m 644 -o tobias -g tobias {ort} /home/tobias/{SICHERUNG_NAME.get(name, name)}.vor-{VERSION} && " + befehl
     wurzel = _wurzel(tmp_path, anders=(name,))
     vorher, zeilen = _stand_tief(wurzel), []
     assert pe.main(["--ziel", str(_installiert(tmp_path)), "--wurzel", str(wurzel)], ausgabe=zeilen.append, **GUT) == 1
     quelle = (pe.EINHEITEN / name).as_posix()
-    ort = dict(d[:2] for d in pe.DATEIEN)[name]
     assert zeilen == [f"!!! {name} weicht vom Repo ab -- installiert ist eine andere Fassung.", f"    Ansehen:    diff -u {ort} {quelle}",
                       f"    Übernehmen: {befehl.format(quelle=quelle)}", ALLES_GLEICH[0],
                       f"Dateien: {len(DATEIEN)} im Repo, mindestens eine weicht ab oder eine authorized_keys ist da -- nichts installiert.", AGE_GUT,

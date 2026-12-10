@@ -1350,3 +1350,57 @@ Antworten des Betriebs vom 10.12.2026 auf die Fragen des Berichts, wörtlich: �
 zeigt. 3. http2 für app. ja, aber als eigener Schritt nach dieser Runde. 4. Ja, jeder Befehl „Übernehmen“ sichert vorher nach /home/tobias.“ Dazu: „Chrome
 meldet in der Konsole „Error with Permissions-Policy header: Unrecognized feature: 'interest-cohort'“. Bitte interest-cohort aus der Permissions-Policy von
 ERP und Portal nehmen (App, nginx-erp.conf, nginx-kunde.conf); ERP und Portal bleiben gleich.“ -- als eine kleine Runde ab 1.11.88; http2 danach.
+
+### Vergleich: nginx des Portals, Sicherung vor jedem Übernehmen (seit 1.11.88)
+
+Antworten 1 und 4 (oben). **Umsetzung 1.11.88.**
+
+- `scripts/pruefe_einheiten.py`, DATEIEN: nach den beiden Dateien des ERP `portal-wartung.html` -> `/etc/nginx/dk-portal/wartung.html` (`install -D`, wie
+  S7 sie eingerichtet hat) und `nginx-kunde.conf` -> `/etc/nginx/conf.d/kunde.dachkonzepte.gmbh.conf` (`install`, `nginx -t`, Neuladen, `sleep 2`); die
+  Seite zuerst (die Datei verweist auf sie). Der gemeinsame Schluss `NGINX_NEU` für beide nginx-Dateien.
+- `_mit_sicherung(ort, name, befehl)`: vor jeden Befehl „Übernehmen“ -- Einheiten (`vergleichen()`) wie Dateien (`dateien_vergleichen()`) --
+  `sudo install -m 644 -o tobias -g tobias <installiert> /home/tobias/<Name>.vor-<VERSION> && `. Name = Name im Repo, „/“ -> „-“
+  (`erp.service.d-umask.conf.vor-…`); VERSION = die Fassung des Repos, also die, die eingespielt wird (wie „…vor-<Version>“ in den Server-Schritten).
+  Gemeldet wird „Übernehmen“ nur für eine Datei, die da ist und abweicht -- die Sicherung hat immer eine Quelle. „Noch nicht“ ohne zwei Empfänger bleibt ein
+  Grund ohne Befehl, ohne Sicherung. Der eigene Vorspann der nginx-Datei des ERP (1.11.87) entfällt -- er kommt jetzt von `_mit_sicherung()`.
+- Nicht im Vergleich bleiben `age.sha256` (die Prüfsummen; geprüft wird age selbst gegen sie), `portal.env.beispiel` und `update_einheiten_einfuegen.py`.
+- Unverändert und nicht Teil der Antwort 4: die Meldung zu einer authorized_keys bei nasbackup schlägt `sudo mv … /root/` vor (seit 1.11.63) -- das ist
+  kein Übernehmen, sondern ein Beiseitelegen; ob es nach `/home/tobias` soll, ist eine Frage im Bericht.
+
+**Abweichungen.** Keine. Zusatz ohne Vorgabe: die Seite für 502/504 des Portals steht mit im Vergleich (Festlegung 5) -- aus demselben Grund wie die des
+ERP: die nginx-Datei verweist auf sie.
+
+**Festlegungen 1.11.88 (Bitte bestätigen)**
+
+1. Die Sicherung heißt `/home/tobias/<Name im Repo>.vor-<VERSION>`, ein „/“ wird „-“; die der nginx-Datei des ERP damit `nginx-erp.conf.vor-…` (bis 1.11.87
+   `nginx-erp.vor-…`).
+2. Gesichert wird mit `sudo install -m 644 -o tobias -g tobias` -- auch Skripte (755 am Ort): die Sicherung ist eine Kopie zum Vergleichen und Zurückholen,
+   nicht ausführbar; auch backup.sh, dessen Übernahme selbst ohne sudo als tobias läuft.
+3. VERSION im Namen ist die Fassung des Repos, also die, die eingespielt wird; ein zweiter Lauf mit derselben Fassung überschreibt die Sicherung nur, solange
+   die installierte Datei noch nicht übernommen ist (danach keine Meldung mehr).
+4. „Noch nicht“ (ohne zwei Empfänger) bleibt ohne Befehl und ohne Sicherung.
+5. Die Seite für 502/504 des Portals (`portal-wartung.html` -> `/etc/nginx/dk-portal/wartung.html`) steht vor `nginx-kunde.conf` im Vergleich.
+6. Der Befehl für `nginx-kunde.conf`: `install -m 644 -o root -g root`, `nginx -t`, Neuladen, `sleep 2` -- wie für das ERP.
+
+**Tests und Prüfung 1.11.88.** `tests/test_v819_einheiten_vergleichen.py`: DATEIEN und Orte um die beiden Dateien; die Sicherung in jedem Befehl. Angepasste
+Erwartungen: `test_abweichung_und_fehlende_mit_befehl_nichts_installiert` (alt: „Übernehmen: sudo install … && sudo systemctl daemon-reload && sudo systemctl
+restart erp-portal.service“; neu: davor „sudo install -m 644 -o tobias -g tobias <installiert> /home/tobias/erp-portal.service.vor-<VERSION> && “);
+`test_dienst_mit_timer_ohne_neustart` (alt: nur das Ende geprüft; neu: dazu der Anfang mit der Sicherung); `test_datei_weicht_ab_mit_befehl` (alt: der Befehl
+je Datei; neu: davor die Sicherung, für `nginx-erp.conf` ohne den eigenen Vorspann von 1.11.87; dazu `dk_zertifikate_pruefen.py`, `portal-wartung.html`,
+`nginx-kunde.conf`); `test_alle_wie_im_repo` und die übrigen über `ALLES_GLEICH` (alt: elf Dateien; neu: dreizehn).
+
+**Gegenproben 1.11.88.** Je Festlegung `scripts/pruefe_einheiten.py` mit dem Marker `GEGENPROBE` geändert, die genannten Tests FAILED (nicht ERROR), danach
+byte-genau zurück -- 10 von 10 wie erwartet.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | „/“ wird „-“ | Name unverändert | `test_datei_weicht_ab_mit_befehl[erp.service.d/umask.conf…]` |
+| 1 | Name der nginx-Datei | wieder `nginx-erp.vor-…` | `test_datei_weicht_ab_mit_befehl[nginx-erp.conf…]` |
+| 2 | install -o tobias | `sudo cp -p` | 15 Tests (Einheit, Timer, jede Datei) |
+| 3 | Fassung des Repos | fest „1.11.87“ | 14 Tests |
+| 4 | „noch nicht“ ohne Sicherung | Sicherung auch davor | `test_noch_ohne_empfaenger_kein_befehl` (v865, die Fälle ohne zwei Empfänger) |
+| 4 | auch an Einheiten | Einheiten ohne Sicherung | `test_abweichung_und_fehlende_mit_befehl_nichts_installiert`, `test_dienst_mit_timer_ohne_neustart` |
+| 5 | Seite des Portals im Vergleich | nicht in DATEIEN | `test_die_dateien_des_repos`, `test_alle_wie_im_repo` |
+| 5 | Seite vor der Datei | Reihenfolge getauscht | `test_die_dateien_des_repos` |
+| 5 | Ort laut Betrieb | `/etc/nginx/sites-available/kunde` | `test_die_dateien_des_repos` |
+| 6 | `sleep 2` | ohne | `test_datei_weicht_ab_mit_befehl[nginx-kunde.conf…]`, `[nginx-erp.conf…]`, `test_der_vergleich_kennt_beide` |
