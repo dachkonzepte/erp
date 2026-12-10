@@ -31,8 +31,8 @@ MAX_KOERPER = 16 * 1024
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; "
        "base-uri 'none'; frame-ancestors 'none'; object-src 'none'; require-trusted-types-for 'script'")
-PERMISSIONS = ("accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), "
-               "interest-cohort=()")
+# seit 1.11.89 ohne interest-cohort -- der Chrome des Betriebs meldete es als unbekannt; wie das ERP (app/anmeldeschranke.py::PERMISSIONS)
+PERMISSIONS = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
 
 
 def schutz_kopfzeilen(nur_https: bool) -> list[tuple[bytes, bytes]]:

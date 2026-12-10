@@ -1404,3 +1404,51 @@ byte-genau zurück -- 10 von 10 wie erwartet.
 | 5 | Seite vor der Datei | Reihenfolge getauscht | `test_die_dateien_des_repos` |
 | 5 | Ort laut Betrieb | `/etc/nginx/sites-available/kunde` | `test_die_dateien_des_repos` |
 | 6 | `sleep 2` | ohne | `test_datei_weicht_ab_mit_befehl[nginx-kunde.conf…]`, `[nginx-erp.conf…]`, `test_der_vergleich_kennt_beide` |
+
+### Permissions-Policy ohne interest-cohort (seit 1.11.89)
+
+Betreiberangabe vom 10.12.2026: „Chrome meldet in der Konsole „Error with Permissions-Policy header: Unrecognized feature: 'interest-cohort'“. Bitte
+interest-cohort aus der Permissions-Policy von ERP und Portal nehmen (App, nginx-erp.conf, nginx-kunde.conf); ERP und Portal bleiben gleich.“
+
+**Umsetzung 1.11.89.**
+
+- `PERMISSIONS` in `app/anmeldeschranke.py` und `app/portal/schranke.py`: „accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(),
+  microphone=(), payment=(), usb=()“. Dieselbe Zeile in `scripts/server/nginx-erp.conf` (Seite für 502/504) und `scripts/server/nginx-kunde.conf`
+  (`location ^~ /_portal_dateien/`). Die Seite für 502/504 des Portals setzt keine Permissions-Policy (sie hat sie nie gehabt -- Frage im Bericht).
+- Gemessen: `klicktest_schutzkoepfe.py` liest die Meldungen von Chrome (`Log.enable`, `Log.entryAdded` -> `tab.browser_meldungen`, siehe Archiv
+  „Testablauf und Klicktests“) und verlangt keine zur Permissions-Policy. Die Meldung des Betriebs lässt sich lokal nicht nachstellen: Chrome 158 headless
+  (der Chrome dieses Rechners) meldet mit interest-cohort nichts -- die Vorher-Messung auf 377d47f1 war grün. Mit einer Antwort, deren Kopfzeile der Klicktest
+  selbst setzt (`Fetch.fulfillRequest`), gemessen: „camera=(), interest-cohort=()“ nichts; „camera=(), foo-bar=()“ „Error with Permissions-Policy header:
+  Unrecognized feature: 'foo-bar'.“ (source security, level warning); „camera=(), browsing-topics=()“ nichts; „camera=(); usb=()“ „… Parse of permissions
+  policy failed …“ (level error). Ob der Chrome des Betriebs eine andere Fassung ist, ist eine Frage im Bericht. Das Portal hat denselben Wert
+  (`test_der_satz_der_schranke_ist_das_soll`), seine Seiten misst der Klicktest nicht eigens.
+
+**Abweichungen.** Keine.
+
+**Festlegungen 1.11.89 (Bitte bestätigen)**
+
+1. Die Permissions-Policy von ERP und Portal ist „accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(),
+   usb=()“ -- ohne interest-cohort; App, Portal und beide nginx-Dateien gleich.
+2. Ein Merkmal, das Chrome nicht kennt, kommt nicht in die Permissions-Policy; geprüft über die Meldungen des Chrome des Klicktests
+   (`klicktest_schutzkoepfe.py`) -- was nur eine andere Fassung von Chrome meldet (wie hier interest-cohort), sieht der Klicktest nicht.
+
+**Tests und Prüfung 1.11.89.** Angepasste Erwartungen: `tests/test_v874_schutzkoepfe.py`, `SOLL["permissions-policy"]` (alt: „…, usb=(),
+interest-cohort=()“; neu: „…, usb=()“) -- trifft jeden Test der Datei, der `SOLL` vergleicht; `scripts/klicktest_schutzkoepfe.py`, `SOLL` ebenso (Prüfung
+„Start: der volle Satz, je einmal“). Neu im Klicktest: „Chrome meldet nichts zur Permissions-Policy“ und „Chrome hat gemeldet (die Probe-Anfragen -- Log.enable
+wirkt)“. Unverändert grün: `test_v875` (die Seite für 502/504 gegen die App), `test_v825` (die Dateien des Portals gegen den Dienst).
+
+**Gegenproben 1.11.89.** interest-cohort an je einer Stelle zurück (Marker `GEGENPROBE`), die genannten Tests FAILED, danach byte-genau zurück; dazu zwei
+am Klicktest -- 6 von 6 wie erwartet.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | ERP ohne interest-cohort | zurück in `app/anmeldeschranke.py` | `test_der_satz_der_schranke_ist_das_soll`, `test_jede_antwort_des_rundgangs_traegt_den_vollen_satz` (3 Rollen) |
+| 1 | Portal gleich | zurück in `app/portal/schranke.py` | `test_der_satz_der_schranke_ist_das_soll`, `test_v825::test_internal_block_vollstaendig` |
+| 1 | nginx des ERP gleich | zurück in `nginx-erp.conf` | `test_v875::test_am_ort_der_satz_der_app_mit_always` |
+| 1 | nginx des Portals gleich | zurück in `nginx-kunde.conf` | `test_v825::test_internal_block_vollstaendig` |
+| 2 | Chrome meldet nichts | „foo-bar=()“ in der App | `klicktest_schutzkoepfe`: „Chrome meldet nichts zur Permissions-Policy“ (dreimal „Unrecognized feature: 'foo-bar'“, security/warning), dazu „Start: der volle Satz“ |
+| T1 | Meldungen kommen an | Klicktest ohne `Log.enable` | `klicktest_schutzkoepfe`: „Chrome hat gemeldet (die Probe-Anfragen …)“ (0 Meldungen) |
+
+Erwartung korrigiert (nicht der Test): in Gegenprobe 1 erwartete ich zuerst auch `test_v875::test_am_ort_der_satz_der_app_mit_always` rot -- der Test vergleicht
+die nginx-Datei mit dem festen Soll aus `test_v874`, nicht mit der App; eine Änderung nur an der App lässt ihn zu Recht grün (Gegenprobe 1 danach mit den
+zwei Tests von `test_v874` wiederholt).

@@ -13,6 +13,10 @@
     PDF im Tab      „PDF-Vorschau“ im Angebot (window.open, echter Mausklick): ein neuer Tab mit application/pdf, window.opener bleibt (COOP same-origin
                     auf beiden Seiten)
     CSP             keine Verletzung der CSP auf Start, Angebot, Kundenakte, Einstellungen, Suche (Formular abgeschickt)
+    Konsole         seit 1.11.89: über alle diese Seiten keine Meldung von Chrome zur Permissions-Policy (Log.entryAdded -- dort, nicht in
+                    console.error, meldet Chrome „Error with Permissions-Policy header: Unrecognized feature: …“ für ein Merkmal, das er nicht kennt;
+                    der Chrome des Betriebs tat es für interest-cohort, Chrome 158 headless nicht, wohl aber für ein erfundenes); dass Meldungen
+                    ankommen, prüft eine eigene Zeile (die 404/403 der Probe-Anfragen)
 
 Ziel der POSTs ist eine Adresse ohne Endpunkt (/api/probe-ursprung): an der Schranke vorbei heißt 404, abgelehnt 403 -- nichts wird geschrieben.
 Feste Uhr 10:00.
@@ -41,8 +45,8 @@ SOLL = {
     "x-frame-options": "DENY",
     "x-content-type-options": "nosniff",
     "referrer-policy": "same-origin",
-    "permissions-policy": ("accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), "
-                           "interest-cohort=()"),
+    # seit 1.11.89 ohne interest-cohort (Chrome: „Unrecognized feature“)
+    "permissions-policy": "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()",
     "cross-origin-opener-policy": "same-origin",
     "cross-origin-resource-policy": "same-origin",
     "content-security-policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
@@ -156,6 +160,7 @@ async def _im_tab(tab, ziel: dict, ausdruck: str, bedingung: str):
 
 async def pruefen(tab, seed, p):
     await tab.cmd("Page.addScriptToEvaluateOnNewDocument", source=CSP_SAMMLER)
+    await tab.cmd("Log.enable")   # seit 1.11.89: Meldungen von Chrome selbst (tab.browser_meldungen), etwa zu einer Kopfzeile
     await tab.anmelden(seed["cookies"])
     eigen = tab.base
 
@@ -224,6 +229,16 @@ async def pruefen(tab, seed, p):
         verletzt[name] = await tab.js("window.__dkCsp")
     p.pruefe("keine Verletzung der CSP", verletzt, {name: [] for name in seiten})
     p.pruefe("kein Fehler im Skript der Seiten", tab.fehler, [])
+    # seit 1.11.89: der Chrome des Betriebs meldete „Error with Permissions-Policy header: Unrecognized feature: 'interest-cohort'“ (10.12.2026)
+    meldungen = [m for m in tab.browser_meldungen if "Permissions-Policy" in m.get("text", "")]
+    for m in meldungen[:3]:
+        print(f"    Chrome ({m.get('level')}, {m.get('url', '-')}): {m.get('text')}", flush=True)
+    p.pruefe("Chrome meldet nichts zur Permissions-Policy", [m.get("text") for m in meldungen], [])
+    arten = sorted({f"{m.get('source')}/{m.get('level')}" for m in tab.browser_meldungen})
+    print(f"    Meldungen von Chrome: {len(tab.browser_meldungen)} ({', '.join(arten)})", flush=True)
+    # dass Meldungen ankommen: die 404 und 403 der Probe-Anfragen (Abschnitte 2 bis 4) meldet Chrome als „Failed to load resource“
+    p.pruefe("Chrome hat gemeldet (die Probe-Anfragen -- Log.enable wirkt)",
+             any(m.get("source") == "network" and "/api/probe-ursprung" in (m.get("url") or "") for m in tab.browser_meldungen), True)
     await tab.oeffnen("/", "document.readyState==='complete'")
     await tab.bild("start_mit_satz")
 

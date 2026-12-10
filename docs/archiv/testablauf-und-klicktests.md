@@ -1947,3 +1947,18 @@ Schritt der letzte). Der Rundgang in `tests/test_v403_kein_cache.py` hält jede 
    `requestWillBeSent`/`responseReceived`.
 2. Ein Rundgang, der Kopfzeilen prüft, hält jede Zeile fest (`multi_items()`), nicht nur den zusammengefassten Wert -- sonst bleibt eine doppelte Zeile
    unsichtbar.
+
+## Meldungen von Chrome im Klicktest (seit 1.11.89)
+
+Was Chrome selbst über eine Seite meldet -- etwa „Error with Permissions-Policy header: Unrecognized feature: …“ (Betreiberangabe 10.12.2026 für
+interest-cohort; Chrome 158 headless meldet es für ein erfundenes Merkmal, source security) --, kommt nicht über `console.error` und nicht als Ausnahme,
+sondern als `Log.entryAdded`, und nur nach `Log.enable`. Das Werkzeug
+(`scripts/cdp_klicktest.py`, `Tab.cmd()`) schreibt diese Einträge seit 1.11.89 in `tab.browser_meldungen` (Wörterbuch wie von Chrome: level, source, text,
+url …); anders als `tab.fehler` setzt `oeffnen()` sie nicht zurück. `klicktest_schutzkoepfe.py` ruft `Log.enable` und prüft über alle seine Seiten keine
+Meldung zur Permissions-Policy, dazu, dass eine bekannte Meldung ankam -- „Failed to load resource“ der Probe-Anfragen auf `/api/probe-ursprung`
+(404/403, source network); ohne `Log.enable` bliebe „keine Meldung“ sonst still grün.
+
+**Festlegungen 1.11.89 zu Werkzeug und Testablauf (Bitte bestätigen)**
+
+1. Meldungen von Chrome selbst liest ein Klicktest aus `tab.browser_meldungen` nach `Log.enable`; eine Prüfung „keine Meldung zu …“ prüft daneben, dass
+   eine bekannte Meldung ankommt (nicht nur „irgendeine“).

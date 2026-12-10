@@ -806,7 +806,8 @@ return s.display!=='none'&&s.visibility!=='hidden'&&['auto','scroll'].includes(s
 class Tab:
     """Eine Browser-Seite. fehler sammelt JS-Ausnahmen und console.error seit dem letzten oeffnen(); netz (seit 1.8.97) zeichnet
     die Netzwerk-Ereignisse auf (Netzprotokoll); downloads (seit 1.8.101) die Downloads, die der Tab beginnt (Page.downloadWillBegin --
-    wohin sie gehen, legt ein Klicktest mit Page.setDownloadBehavior fest)."""
+    wohin sie gehen, legt ein Klicktest mit Page.setDownloadBehavior fest); browser_meldungen (seit 1.11.89) die Meldungen von Chrome selbst
+    (Log.entryAdded, nur nach Log.enable -- etwa „Error with Permissions-Policy header“, die nicht über console.error kommen)."""
 
     def __init__(self, ws, base_url: str, shots: Path, cdp_port: int | None = None, verbindungen: Path | None = None):
         self.ws, self.base, self.shots = ws, base_url, shots
@@ -814,6 +815,7 @@ class Tab:
         self.verbindungen = verbindungen  # seit 1.8.115, Verbindungsprotokoll des Servers
         self.n = 0
         self.fehler: list[str] = []
+        self.browser_meldungen: list[dict] = []  # seit 1.11.89: Log.entryAdded (nur nach Log.enable) -- Meldungen von Chrome selbst, etwa zu Kopfzeilen
         self.nicht_geladen: list[str] = []
         self.netz = Netzprotokoll(base_url, verbindungen)
         self.downloads: list[dict] = []  # seit 1.8.101: jeder Download, den der Tab beginnt ({"url", "name"})
@@ -847,6 +849,8 @@ class Tab:
                 self.fehler.append((d.get("exception", {}).get("description") or d.get("text", "?"))[:300])
             if msg.get("method") == "Runtime.consoleAPICalled" and msg["params"]["type"] == "error":
                 self.fehler.append(" ".join(str(a.get("value", a.get("description", ""))) for a in msg["params"]["args"])[:300])
+            if msg.get("method") == "Log.entryAdded":
+                self.browser_meldungen.append(dict(msg["params"].get("entry") or {}))
             if msg.get("method") == "Page.downloadWillBegin":
                 self.downloads.append({"url": msg["params"].get("url"), "name": msg["params"].get("suggestedFilename")})
             if msg.get("method") == "Page.javascriptDialogOpening":

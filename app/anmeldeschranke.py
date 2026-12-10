@@ -233,9 +233,11 @@ HSTS = "max-age=31536000" if NUR_HTTPS else None
 # bei einem klassischen Formular-POST „Origin: null“ schicken (Fetch-Standard, gemessen in scripts/klicktest_schutzkoepfe.py) -- ohne Sec-Fetch-Site
 # lehnte ursprung_passt() das ab. Permissions-Policy wie im Portal (app/portal/schranke.py::PERMISSIONS): das ERP nutzt keine dieser Schnittstellen,
 # Fotos kommen über das Dateifeld. COOP: neue Tabs öffnet das ERP nur für eigene Adressen. CORP: keine fremde Seite bindet etwas des ERP ein.
+# Seit 1.11.89 ohne interest-cohort (Auftrag des Betriebs vom 10.12.2026): der Chrome des Betriebs meldete an jeder Seite in der Konsole „Error with
+# Permissions-Policy header: Unrecognized feature: 'interest-cohort'“ (das Merkmal gehörte zu FLoC); ERP und Portal gleich. Ein Merkmal, das der Chrome
+# des Klicktests nicht kennt, macht scripts/klicktest_schutzkoepfe.py rot.
 REFERRER = "same-origin"
-PERMISSIONS = ("accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), "
-               "interest-cohort=()")
+PERMISSIONS = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
 SCHUTZKOEPFE: dict[str, str] = {
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
