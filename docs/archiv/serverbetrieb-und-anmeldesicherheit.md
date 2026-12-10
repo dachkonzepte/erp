@@ -1289,7 +1289,7 @@ nach der Bestätigung zu löschen). Befund des Betriebs (nginx -T gefiltert): ke
   keine öffentlichen Pflichtseiten), Titel „DACHKONZEPTE ERP – Gleich wieder da“, Text „Das ERP ist in wenigen Minuten wieder erreichbar. Lade die Seite dann
   neu.“, die Bildmarke der Leiste (`_bildmarke.html`), hell und dunkel, ohne Skript, nichts von außen.
 - `scripts/pruefe_einheiten.py`, DATEIEN: `erp-wartung.html` -> `/etc/nginx/dk-erp/wartung.html` (`install -D`), danach `nginx-erp.conf` ->
-  `/etc/nginx/sites-available/erp` mit Befehl „sudo cp -p <installiert> /home/tobias/nginx-erp.vor-<VERSION> && sudo install … && sudo nginx -t && sudo
+  `/etc/nginx/sites-available/erp` mit Befehl „sudo install -m 644 -o tobias -g tobias <installiert> /home/tobias/nginx-erp.vor-<VERSION> && sudo install … && sudo nginx -t && sudo
   systemctl reload nginx && sleep 2“ (Betreibervorgaben 28.11. und 04.12.2026). update.sh meldet damit jede Abweichung der installierten Datei, auch eine von
   certbot (laut Quelltext ändert `certbot renew` sie nicht -- die erste Erneuerung um den 20.12.2026 zeigt es).
 - Damit beantwortet (offener Punkt seit 1.8.104/1.8.107): nginx gibt den Host weiter und setzt kein HSTS und keine andere Kopfzeile zusätzlich.
@@ -1304,7 +1304,7 @@ nach der Bestätigung zu löschen). Befund des Betriebs (nginx -T gefiltert): ke
    von Hand (ändert certbot sie, kommt die Fassung vom Server ins Repo).
 2. nginx zeigt bei 502 und 504 die feste Seite `erp-wartung.html` (`/etc/nginx/dk-erp/wartung.html`), nur für seine eigenen Fehler (`proxy_intercept_errors` aus).
 3. Dort der Satz der App (`SCHUTZKOEPFE`, `Cache-Control: no-store`, HSTS `max-age=31536000`) je mit `always`, die CSP eigen mit der Prüfsumme des Stils.
-4. Sonst kein add_header in der Datei; der Befehl zum Übernehmen sichert vorher nach `/home/tobias/nginx-erp.vor-<VERSION>`, danach `nginx -t`, Neuladen,
+4. Sonst kein add_header in der Datei; der Befehl zum Übernehmen sichert vorher nach `/home/tobias/nginx-erp.vor-<VERSION>` (`install -o tobias -g tobias`), danach `nginx -t`, Neuladen,
    `sleep 2`; die Seite steht in DATEIEN vor der Datei.
 5. Die Seite ohne Skript, ohne Link, nichts von außen, genau ein Stil, die Bildmarke der Leiste.
 6. Je server{} ein listen über IPv4 (wie nginx-kunde.conf), kein http2 neu (die Datei vom Server hat keins -- unverändert übernommen).
@@ -1312,6 +1312,10 @@ nach der Bestätigung zu löschen). Befund des Betriebs (nginx -T gefiltert): ke
 **Tests und Prüfung 1.11.87.** Neu `tests/test_v875_nginx_erp.py` (8 Tests: Seite, Bildmarke, error_page und Ort, Satz mit always samt Prüfsumme, kein anderes
 add_header, die Zeilen vom Server, nur IPv4, der Vergleich kennt beide in dieser Reihenfolge). `tests/test_v819_einheiten_vergleichen.py`: DATEIEN und ihre
 Orte um die beiden Dateien, `test_datei_weicht_ab_mit_befehl` um ihre Befehle ergänzt. Angepasste Erwartungen: keine (nur ergänzt).
+
+**Nachtrag 1.11.87 (10.12.2026, vor dem Endlauf selbst gefunden).** Der Befehl im Vergleich sicherte mit `sudo cp -p` -- die Sicherung hätte root
+gehört. Die Vorgabe des Betriebs (28.11.2026) für Sicherungen nach `/home/tobias` ist `sudo install -m 644 -o tobias -g tobias`; der Befehl nimmt jetzt
+diese Form (`test_datei_weicht_ab_mit_befehl[nginx-erp.conf]` mit dem neuen Wortlaut, Gegenprobe 7c mit dem neuen Anker wiederholt).
 
 **Gegenproben 1.11.87.** Je Festlegung eine Datei mit dem Marker `GEGENPROBE` geändert, die genannten Tests FAILED (nicht ERROR), danach byte-genau zurück.
 

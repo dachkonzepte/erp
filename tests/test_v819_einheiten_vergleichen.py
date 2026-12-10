@@ -255,7 +255,8 @@ def test_fail2ban_wie_am_server():
                                  "sudo systemctl daemon-reload && sudo systemctl restart erp"),
     ("sicherung-empfaenger.txt", "sudo install -D -m 644 -o root -g root {quelle} /etc/dk-sicherung/empfaenger.txt"),
     ("erp-wartung.html", "sudo install -D -m 644 -o root -g root {quelle} /etc/nginx/dk-erp/wartung.html"),     # seit 1.11.87
-    ("nginx-erp.conf", "sudo cp -p /etc/nginx/sites-available/erp /home/tobias/nginx-erp.vor-" + pe.FASSUNG + " && sudo install -m 644 -o root -g root "
+    ("nginx-erp.conf", "sudo install -m 644 -o tobias -g tobias /etc/nginx/sites-available/erp /home/tobias/nginx-erp.vor-" + pe.FASSUNG
+                       + " && sudo install -m 644 -o root -g root "
                        "{quelle} /etc/nginx/sites-available/erp && sudo nginx -t && sudo systemctl reload nginx && sleep 2"),
 ])
 def test_datei_weicht_ab_mit_befehl(tmp_path, name, befehl):

@@ -37,7 +37,8 @@ Seit 1.11.84 (Zertifikate) dazu in DATEIEN die Prüfung der Zertifikate (dk_zert
 
 Seit 1.11.87 (Befund Schutz-Kopfzeilen, Antwort 3 des Betriebs vom 10.12.2026) dazu die nginx-Datei des ERP (nginx-erp.conf ->
 /etc/nginx/sites-available/erp) und ihre Seite für 502/504 (erp-wartung.html -> /etc/nginx/dk-erp/wartung.html), die Seite zuerst: lädt nginx die neue
-Datei, muss die Seite schon da sein. Vor dem Übernehmen der nginx-Datei sichert der Befehl die installierte nach /home/tobias (…vor-<VERSION>).
+Datei, muss die Seite schon da sein. Vor dem Übernehmen der nginx-Datei sichert der Befehl die installierte nach /home/tobias (…vor-<VERSION>, tobias
+gehört sie, lesbar ohne sudo -- wie jede Sicherung der Server-Schritte, Vorgabe des Betriebs vom 28.11.2026).
 
 Rückgabe 0: alles wie im Repo. 1: mindestens eine Abweichung, eine fehlende oder nicht lesbare Datei, eine authorized_keys bei nasbackup, age fehlt oder
 weicht ab, ein Befund an der ACL von /home/tobias oder an den Ordnern. Nur Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
@@ -82,7 +83,7 @@ DATEIEN = (
     # sleep 2 (Betreibervorgabe 28.11.2026), die installierte Datei vorher nach /home/tobias (Betreibervorgabe 04.12.2026)
     ("erp-wartung.html", "/etc/nginx/dk-erp/wartung.html", "sudo install -D -m 644 -o root -g root {quelle} {ziel}"),
     ("nginx-erp.conf", "/etc/nginx/sites-available/erp",
-     f"sudo cp -p {{ziel}} /home/tobias/nginx-erp.vor-{FASSUNG} && " + CONF_INSTALL + " && sudo nginx -t && sudo systemctl reload nginx && sleep 2"),
+     f"sudo install -m 644 -o tobias -g tobias {{ziel}} /home/tobias/nginx-erp.vor-{FASSUNG} && " + CONF_INSTALL + " && sudo nginx -t && sudo systemctl reload nginx && sleep 2"),
 )
 # Seit 1.11.76: solange im Repo keine zwei Empfänger stehen, nennt die Meldung für diese beiden statt des Befehls den Grund -- backup.sh ab 1.11.76 bricht
 # ohne Empfänger jede Nacht ab, die alte Fassung sichert bis dahin weiter.

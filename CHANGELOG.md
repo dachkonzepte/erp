@@ -8,7 +8,8 @@ Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken 
 
 Nach Antwort 3 des Betriebs vom 10.12.2026 liegt die nginx-Datei von app.dachkonzepte.gmbh im Repo (`scripts/server/nginx-erp.conf`, die Kopie vom Server
 vom 10.12.2026) und im Vergleich von update.sh (`scripts/pruefe_einheiten.py`, DATEIEN): weicht die installierte ab, meldet update.sh das mit `diff -u` und
-dem Befehl zum Übernehmen (vorher die Sicherung nach `/home/tobias/nginx-erp.vor-<Version>`, danach `nginx -t`, Neuladen, `sleep 2`). Neu darin nur ein
+dem Befehl zum Übernehmen (vorher die Sicherung nach `/home/tobias/nginx-erp.vor-<Version>`, tobias gehört sie -- im Nachtrag von `cp -p` auf
+`install -o tobias -g tobias` umgestellt --, danach `nginx -t`, Neuladen, `sleep 2`). Neu darin nur ein
 Block: antwortet das ERP nicht (502/504, etwa beim Neustart), zeigt nginx die feste Seite „Gleich wieder da“ (`scripts/server/erp-wartung.html`, ohne
 Skript, nichts von außen, die Bildmarke der Leiste) mit dem vollen Satz Schutz-Kopfzeilen der App, je mit „always“, und eigener CSP mit der Prüfsumme des
 Stils -- wie beim Portal. Sonst setzt nginx keine Kopfzeile (sonst gingen zwei Zeilen hinaus, die App setzt sie seit 1.11.86 an jeder Antwort).
