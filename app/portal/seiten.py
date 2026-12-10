@@ -10,7 +10,8 @@ Sitzung bzw. Vorstufe (routen.py).
 - Kein Inline-Skript, kein style-Attribut (CSP: script-src und style-src 'self'); Stil aus dem Design-System (/static/ds/ds.css: Tokens hell und
   dunkel, Schriften) und seiten/portal.css; hell oder dunkel nach dem Gerät (prefers-color-scheme, das Skript setzt data-theme wie im ERP).
 - Skript und Stil des Portals unter /s/portal.js und /s/portal.css, im Link mit ?v=<Prüfsumme des Inhalts> -- sie dürfen ein Jahr im Speicher des
-  Browsers bleiben; eine geänderte Datei hat eine neue Adresse. Die Seite selbst nie (no-store).
+  Browsers bleiben; eine geänderte Datei hat eine neue Adresse. Die Seite selbst nie (no-store). Seit 1.11.94 ebenso das Tab-Symbol
+  /s/symbol.svg (<link rel="icon">; ohne fragte Chrome /favicon.ico und bekam 404).
 - Ohne JavaScript zeigt <noscript> die Fehlerseite „JavaScript ist ausgeschaltet“ samt Kontakt.
 - Eine Adresse, die es nicht gibt (GET/HEAD außerhalb von /api/), beantwortet die Fehlerseite „Diese Seite gibt es nicht“ mit 404; liest die Seite
   die Firmendaten nicht, „Gerade klappt etwas nicht“ mit 500 (data-fall am <body>, FAELLE). Seit 1.11.68 (P2g-9) führt „Diese Seite gibt es nicht“ mit
@@ -35,7 +36,8 @@ from app.design_dateien import pruefsumme
 
 ORDNER = Path(__file__).resolve().parent / "seiten"
 SEITE = "portal.html"
-DATEIEN = {"portal.js": "text/javascript; charset=utf-8", "portal.css": "text/css; charset=utf-8"}
+# seit 1.11.94 dazu das Tab-Symbol (die Bildmarke auf weißer Kachel wie in der Leiste des ERP; tests/test_v880_portal_tab_symbol.py)
+DATEIEN = {"portal.js": "text/javascript; charset=utf-8", "portal.css": "text/css; charset=utf-8", "symbol.svg": "image/svg+xml"}
 DAUERHAFT = "public, max-age=31536000, immutable"
 # was der Server selbst als Fehlerseite setzt; alle übrigen Fälle wählt das Skript. Seit 1.11.68 (P2g-8) „abgemeldet“: ein Dateiweg als Seite ohne Sitzung
 FAELLE = ("nicht_gefunden", "technisch", "abgemeldet")

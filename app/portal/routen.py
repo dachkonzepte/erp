@@ -56,7 +56,8 @@ logger = logging.getLogger("dk_portal")
 LESEN_METHODEN = ["GET", "HEAD"]
 
 # Pfad -> Art; jede Route steht in genau einer (Wächter)
-OEFFENTLICH = {"/health", "/api/kontakt", "/api/link", "/", "/s/portal.js", "/s/portal.css"}  # die Seite seit 1.11.14
+OEFFENTLICH = {"/health", "/api/kontakt", "/api/link", "/", "/s/portal.js", "/s/portal.css",  # die Seite seit 1.11.14
+               "/s/symbol.svg"}  # das Tab-Symbol seit 1.11.94
 VORSTUFE = {"/api/code", "/api/code/stand", "/api/code/pruefen"}
 SITZUNG = {"/api/sitzung/weiter", "/api/abmelden", "/api/willkommen", "/api/datei/anfordern", "/datei/{freigabe}", "/datei/{freigabe}/herunterladen",
            "/datei/{freigabe}/vorschau",  # die Vorschau seit 1.11.44
@@ -408,6 +409,13 @@ def skript(request: Request):
 def stil(request: Request):
     """Der Stil der Seite -- Typ fest, ein Jahr im Speicher."""
     return Response(request.app.state.seiten.datei("portal.css"), media_type="text/css; charset=utf-8", headers={"Cache-Control": DAUERHAFT})
+
+
+@router.api_route("/s/symbol.svg", methods=LESEN_METHODEN, response_class=Response)
+def tab_symbol(request: Request):
+    """Das Tab-Symbol (seit 1.11.94): die Bildmarke auf weißer Kachel -- eine feste Datei des Portals, Typ fest, ein Jahr im Speicher (die Seite
+    nennt es mit ?v=). Unter der CSP des Portals (img-src 'self'); die Datei hat kein Skript (tests/test_v880_portal_tab_symbol.py)."""
+    return Response(request.app.state.seiten.datei("symbol.svg"), media_type="image/svg+xml", headers={"Cache-Control": DAUERHAFT})
 
 
 # --- Vorstufe (unbestätigte Sitzung) ---------------------------------------------------------------------------------------------------------------

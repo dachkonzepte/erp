@@ -1680,3 +1680,49 @@ erwartet.
 | 1 | nicht nach /root | wieder `sudo mv <Datei> /root/` | `test_authorized_keys_bei_nasbackup` (beide) |
 | 1 | erst sichern | nur `sudo rm <Datei>` ohne Sicherung | `test_authorized_keys_bei_nasbackup` (beide) |
 | 1 | erst sichern, dann entfernen | `sudo rm` vor der Sicherung | `test_authorized_keys_bei_nasbackup` (beide) |
+
+### Tab-Symbol in Portal und ERP (seit 1.11.94)
+
+Betreiberangabe vom 10.12.2026: „Dazu gesehen in der Konsole des Portals (nicht angemeldet): „GET /favicon.ico 404“; wenn klein, bitte ein Tab-Symbol fürs
+Portal wie im ERP.“ Das ERP hatte keins (siehe „Eingespielt am 10.12.2026 (017828a9)“); Rückfrage, Antwort: „Portal und ERP“ -- dieselbe Bildmarke als
+Tab-Symbol in beiden.
+
+**Das Symbol.** `app/portal/seiten/symbol.svg` (389 Bytes): die drei Flächen der Bildmarke wörtlich aus `_bildmarke.html` (auch im Makro `bildmarke()` der
+Seite des Portals), mittig auf einer weißen, quadratischen Kachel (viewBox 1641 × 1641 um die Mitte der Marke, Rand 100 links und rechts, Ecken 300) --
+wie in der Leiste des ERP auf Weiß, auch im dunklen Tab-Streifen. Nur `svg`, `rect`, `polygon` mit festen Attributen, kein Skript, kein Verweis, kein Stil.
+Angesehen bei 16, 24, 32, 64 und 128 px auf hellem (#DFE1E5) und dunklem (#202124) Grund (Chrome 158 headless, Aufnahme im Bericht).
+
+**Umsetzung 1.11.94 (Portal).** Die CSP des Portals lässt Bilder nur von der eigenen Adresse zu (`img-src 'self'`) -- deshalb ein Weg: `/s/symbol.svg`
+wie `/s/portal.js` und `/s/portal.css` (`OEFFENTLICH`, nur GET und HEAD, Typ fest `image/svg+xml`, `Cache-Control` ein Jahr, `seiten.DATEIEN`, Prüfsumme in
+`?v=`), im Kopf der Seite `<link rel="icon" type="image/svg+xml" href="/s/symbol.svg?v=…">` -- dieselbe Vorlage zeichnet die Fehlerseite, auch sie hat es.
+nginx leitet `/s/` schon an den Dienst (`location /`), keine Änderung an `nginx-kunde.conf`. Ein Dateiweg, den Chrome direkt anzeigt (PDF in einem eigenen
+Tab), fragt weiter `/favicon.ico` -- ohne Seite des Portals gibt es dort keinen Link; die Antwort bleibt die Fehlerseite mit 404.
+
+**Abweichungen.** Keine.
+
+**Festlegungen 1.11.94 (Bitte bestätigen)**
+
+1. Das Tab-Symbol ist die Bildmarke der Leiste (dieselben Flächen wie `_bildmarke.html`) mittig auf einer weißen, quadratischen Kachel mit runden Ecken.
+2. Im Portal eine feste Datei unter `/s/symbol.svg` wie Skript und Stil (öffentlich, GET/HEAD, Typ fest, ein Jahr im Speicher, `?v=<Prüfsumme>`), genannt im
+   Kopf jeder Seite des Portals (auch der Fehlerseite); nur Flächen, kein Skript, kein Verweis, kein Stil.
+
+**Tests und Prüfung 1.11.94.** Neu `tests/test_v880_portal_tab_symbol.py` (dieselben Flächen wie `_bildmarke.html` und das Makro der Seite; mittig auf
+weißer, quadratischer Kachel; nur Flächen; der Weg öffentlich und nur lesend; Typ, Speicher, CSP, HEAD, kein POST; die Seite und die Fehlerseite nennen es
+genau einmal mit der Prüfsumme). Angepasste Erwartungen: keine. Klicktest `klicktest_portal_seiten` (die Seite des Portals).
+
+**Gegenproben 1.11.94.** Je eine Stelle ausgehebelt (Marker `GEGENPROBE`; im Symbol als Kommentar am Ende der Datei), die genannten
+Tests FAILED, danach byte-genau zurück (Prüfsumme) -- 10 von 10 wie erwartet. Im ersten Lauf trugen die fünf Gegenproben am Symbol keinen Marker in der
+Datei (das Skript ersetzte nur Werte); mit Marker wiederholt: 5 von 5.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | dieselben Flächen | eine Farbe der Marke anders (#367338) | `test_dieselben_flaechen_wie_die_bildmarke` |
+| 1 | mittig | viewBox und Kachel um 40 nach links | `test_mittig_auf_weisser_quadratischer_kachel` |
+| 1 | auf Kachel | ohne Kachel | `test_mittig_auf_weisser_quadratischer_kachel` |
+| 1 | weiß | Kachel dunkel (#202124) | `test_mittig_auf_weisser_quadratischer_kachel` |
+| 2 | nur Flächen | `<script>` im Symbol | `test_nur_flaechen_ohne_skript_verweis_oder_stil` |
+| 2 | öffentlich | nicht in `OEFFENTLICH` | `test_weg_oeffentlich_nur_lesend` |
+| 2 | Typ fest | `text/plain` | `test_ausgeliefert_mit_festem_typ_und_der_csp_des_portals` |
+| 2 | ein Jahr im Speicher | ohne `Cache-Control` | `test_ausgeliefert_mit_festem_typ_und_der_csp_des_portals` |
+| 2 | im Kopf | Link fehlt | `test_die_seite_nennt_das_symbol_im_kopf` |
+| 2 | mit Prüfsumme | ohne `?v=` | `test_die_seite_nennt_das_symbol_im_kopf` |

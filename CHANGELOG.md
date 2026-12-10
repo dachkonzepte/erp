@@ -4,6 +4,16 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.94 – Tab-Symbol des Portals
+
+In der Konsole des Portals stand „GET /favicon.ico 404“ (Betreiberangabe 10.12.2026, „wenn klein, bitte ein Tab-Symbol fürs Portal wie im ERP“; auf die
+Rückfrage, weil das ERP selbst keins hatte: „Portal und ERP“). Ohne `<link rel="icon">` fragt Chrome `/favicon.ico`, das Portal kennt den Weg nicht.
+
+Seit 1.11.94 nennt die Seite des Portals (auch die Fehlerseite) im Kopf das Symbol `/s/symbol.svg` mit `?v=<Prüfsumme>`: die Bildmarke aus der Leiste des
+ERP (`_bildmarke.html`, dieselben Flächen) mittig auf einer weißen, quadratischen Kachel mit runden Ecken -- im dunklen Tab-Streifen wie in der Leiste auf
+Weiß. Eine feste Datei des Portals (`app/portal/seiten/symbol.svg`, nur Flächen, kein Skript), ausgeliefert wie Skript und Stil: öffentlich, nur GET und
+HEAD, Typ fest `image/svg+xml`, ein Jahr im Speicher, unter der CSP des Portals. Neu `tests/test_v880_portal_tab_symbol.py`.
+
 ## 1.11.93 – authorized_keys bei nasbackup: beiseite nach /home/tobias
 
 Antwort 3 des Betriebs vom 10.12.2026: „Ja, die Meldung zur authorized_keys schlägt /home/tobias statt /root vor.“ Findet `scripts/pruefe_einheiten.py`
