@@ -58,7 +58,8 @@ def _installiert(tmp_path: Path, *, ohne=(), anders=()) -> Path:
 
 
 DATEIEN = ["backup.sh", "dk_nas_abholung.py", "dk_sicherung_pruefen.py", "sshd-nasbackup.conf", "fail2ban-dachkonzepte.local", "fail2ban.local",
-           "erp.service.d/umask.conf", "sicherung-empfaenger.txt", "dk_zertifikate_pruefen.py"]       # seit 1.11.84 die Prüfung der Zertifikate
+           "erp.service.d/umask.conf", "sicherung-empfaenger.txt", "dk_zertifikate_pruefen.py",       # seit 1.11.84 die Prüfung der Zertifikate
+           "erp-wartung.html", "nginx-erp.conf"]                                                    # seit 1.11.87 nginx des ERP
 # seit 1.11.78 mit der Standard-ACL von backups
 ORDNER_GUT = "Ordner: in erp-data jeder Ordner beschreibbar, nichts für andere; backups 0750, Standard-ACL ohne andere."
 AGE_GUT = "age: /usr/local/bin/age mit der Prüfsumme aus dem Repo (1.4.0)."                       # seit 1.11.77
@@ -226,7 +227,8 @@ def test_die_dateien_des_repos():
                     "fail2ban-dachkonzepte.local": "/etc/fail2ban/jail.d/dachkonzepte.local", "fail2ban.local": "/etc/fail2ban/fail2ban.local",
                     "erp.service.d/umask.conf": "/etc/systemd/system/erp.service.d/umask.conf",
                     "sicherung-empfaenger.txt": "/etc/dk-sicherung/empfaenger.txt",
-                    "dk_zertifikate_pruefen.py": zertifikate.INSTALLIERT}
+                    "dk_zertifikate_pruefen.py": zertifikate.INSTALLIERT,
+                    "erp-wartung.html": "/etc/nginx/dk-erp/wartung.html", "nginx-erp.conf": "/etc/nginx/sites-available/erp"}
     assert pe.NIE_DA == ("/home/nasbackup/.ssh/authorized_keys", "/home/nasbackup/.ssh/authorized_keys2")
 
 
@@ -252,6 +254,9 @@ def test_fail2ban_wie_am_server():
     ("erp.service.d/umask.conf", "sudo install -D -m 644 -o root -g root {quelle} /etc/systemd/system/erp.service.d/umask.conf && "
                                  "sudo systemctl daemon-reload && sudo systemctl restart erp"),
     ("sicherung-empfaenger.txt", "sudo install -D -m 644 -o root -g root {quelle} /etc/dk-sicherung/empfaenger.txt"),
+    ("erp-wartung.html", "sudo install -D -m 644 -o root -g root {quelle} /etc/nginx/dk-erp/wartung.html"),     # seit 1.11.87
+    ("nginx-erp.conf", "sudo cp -p /etc/nginx/sites-available/erp /home/tobias/nginx-erp.vor-" + pe.FASSUNG + " && sudo install -m 644 -o root -g root "
+                       "{quelle} /etc/nginx/sites-available/erp && sudo nginx -t && sudo systemctl reload nginx && sleep 2"),
 ])
 def test_datei_weicht_ab_mit_befehl(tmp_path, name, befehl):
     if name in pe.ERST_MIT_EMPFAENGERN and not pe.empfaenger_bereit():

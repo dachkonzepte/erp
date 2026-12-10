@@ -4,6 +4,19 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.87 – nginx-Datei des ERP im Repo, Seite „Gleich wieder da“ bei 502/504
+
+Nach Antwort 3 des Betriebs vom 10.12.2026 liegt die nginx-Datei von app.dachkonzepte.gmbh im Repo (`scripts/server/nginx-erp.conf`, die Kopie vom Server
+vom 10.12.2026) und im Vergleich von update.sh (`scripts/pruefe_einheiten.py`, DATEIEN): weicht die installierte ab, meldet update.sh das mit `diff -u` und
+dem Befehl zum Übernehmen (vorher die Sicherung nach `/home/tobias/nginx-erp.vor-<Version>`, danach `nginx -t`, Neuladen, `sleep 2`). Neu darin nur ein
+Block: antwortet das ERP nicht (502/504, etwa beim Neustart), zeigt nginx die feste Seite „Gleich wieder da“ (`scripts/server/erp-wartung.html`, ohne
+Skript, nichts von außen, die Bildmarke der Leiste) mit dem vollen Satz Schutz-Kopfzeilen der App, je mit „always“, und eigener CSP mit der Prüfsumme des
+Stils -- wie beim Portal. Sonst setzt nginx keine Kopfzeile (sonst gingen zwei Zeilen hinaus, die App setzt sie seit 1.11.86 an jeder Antwort).
+
+Damit ist auch der offene Punkt aus 1.8.104/1.8.107 beantwortet: nginx gibt den Host weiter und setzt kein HSTS zusätzlich. Neu
+`tests/test_v875_nginx_erp.py` (Seite, Block, Satz mit „always“, kein anderes add_header, die Zeilen vom Server, nur IPv4, der Vergleich kennt beide Dateien);
+`tests/test_v819_einheiten_vergleichen.py` kennt die beiden Dateien und ihre Befehle.
+
 ## 1.11.86 – Schutz-Kopfzeilen: der volle Satz an jeder Antwort des ERP
 
 Nach dem Befund „Schutz-Kopfzeilen“ vom 09.12.2026 und den Antworten des Betriebs vom 10.12.2026 trägt jede Antwort des ERP -- Seiten, `/api`,

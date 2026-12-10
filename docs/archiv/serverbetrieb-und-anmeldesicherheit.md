@@ -1270,3 +1270,64 @@ Je Festlegung `app/anmeldeschranke.py` (Nr. 8: `app/templates/login.html`) mit d
 | 6 | Design-Datei nur mit 200 ein Jahr | auch die 404 ein Jahr | `test_jede_art_von_antwort` (Fall `/static/ds/gibt-es-nicht.css`) |
 | 7 | genau einmal | eine Kopfzeile zweimal angehängt | 25 Tests (auch gegen echten uvicorn) |
 | 8 | keine Vorlage mit `<base>` u. a. | `<base href="/">` in `login.html` | `test_die_zusaetze_der_csp_aendern_an_den_seiten_nichts` |
+
+### Die nginx-Datei des ERP im Repo (seit 1.11.87)
+
+Antwort 3 des Betriebs (oben): die Datei von app.dachkonzepte.gmbh ins Repo und in den Vergleich von update.sh, für die Seiten, die nginx selbst erzeugt
+(502/504), den Satz mit „always“ wie beim Portal. Die Datei kam als Kopie von `/etc/nginx/sites-available/erp` vom 10.12.2026 (`bildgrundlage/nginx-erp.conf`,
+nach der Bestätigung zu löschen). Befund des Betriebs (nginx -T gefiltert): kein add_header, kein error_page.
+
+**Umsetzung 1.11.87.**
+
+- `scripts/server/nginx-erp.conf`: die Kopie vom Server Zeile für Zeile (Name, `client_max_body_size 25M`, Weiterleitung an 127.0.0.1:8000 mit Host,
+  X-Real-IP, X-Forwarded-For und -Proto, `proxy_read_timeout 120s`, die Zeilen „managed by Certbot“, der Block für Port 80), dazu ein Kopf und ein Block:
+  `error_page 502 504 /_wartung.html` mit `location = /_wartung.html { internal; alias /etc/nginx/dk-erp/wartung.html; … }` und dort der Satz der App
+  (`SCHUTZKOEPFE`, `no-store`, HSTS) je mit `always`, die CSP eigen (`default-src 'none'`, der Stil über seine Prüfsumme, `base-uri 'none'`,
+  `form-action 'none'`, `frame-ancestors 'none'`). `proxy_intercept_errors` bleibt aus: Antworten des ERP (auch seine 503) gehen unverändert durch. Am Ende
+  ein Zeilenende (der Kopie fehlte es; `diff -u` zeigt deshalb einmal „\ No newline at end of file“ für die installierte Datei).
+- `scripts/server/erp-wartung.html`: die Seite „Gleich wieder da“ nach dem Muster des Portals (`portal-wartung.html`), ohne Fußzeile und Links (das ERP hat
+  keine öffentlichen Pflichtseiten), Titel „DACHKONZEPTE ERP – Gleich wieder da“, Text „Das ERP ist in wenigen Minuten wieder erreichbar. Lade die Seite dann
+  neu.“, die Bildmarke der Leiste (`_bildmarke.html`), hell und dunkel, ohne Skript, nichts von außen.
+- `scripts/pruefe_einheiten.py`, DATEIEN: `erp-wartung.html` -> `/etc/nginx/dk-erp/wartung.html` (`install -D`), danach `nginx-erp.conf` ->
+  `/etc/nginx/sites-available/erp` mit Befehl „sudo cp -p <installiert> /home/tobias/nginx-erp.vor-<VERSION> && sudo install … && sudo nginx -t && sudo
+  systemctl reload nginx && sleep 2“ (Betreibervorgaben 28.11. und 04.12.2026). update.sh meldet damit jede Abweichung der installierten Datei, auch eine von
+  certbot (laut Quelltext ändert `certbot renew` sie nicht -- die erste Erneuerung um den 20.12.2026 zeigt es).
+- Damit beantwortet (offener Punkt seit 1.8.104/1.8.107): nginx gibt den Host weiter und setzt kein HSTS und keine andere Kopfzeile zusätzlich.
+- Lokal nicht prüfbar: nginx selbst (kein nginx auf dem Entwicklungsrechner). Dasselbe Muster läuft beim Portal seit P1f (S7: „Gleich wieder da“ bei 502 am
+  Server gemessen); die Server-Schritte prüfen es für app. mit einem kurzen Halt des ERP.
+
+**Abweichungen.** Keine. (Zusatz ohne Vorgabe: der Befehl im Vergleich sichert die installierte Datei vor dem Übernehmen -- Festlegung 4.)
+
+**Festlegungen 1.11.87 (Bitte bestätigen)**
+
+1. `scripts/server/nginx-erp.conf` ist die Datei vom Server; geändert wird sie nur im Repo und über update.sh/den Befehl des Vergleichs übernommen, nie am Server
+   von Hand (ändert certbot sie, kommt die Fassung vom Server ins Repo).
+2. nginx zeigt bei 502 und 504 die feste Seite `erp-wartung.html` (`/etc/nginx/dk-erp/wartung.html`), nur für seine eigenen Fehler (`proxy_intercept_errors` aus).
+3. Dort der Satz der App (`SCHUTZKOEPFE`, `Cache-Control: no-store`, HSTS `max-age=31536000`) je mit `always`, die CSP eigen mit der Prüfsumme des Stils.
+4. Sonst kein add_header in der Datei; der Befehl zum Übernehmen sichert vorher nach `/home/tobias/nginx-erp.vor-<VERSION>`, danach `nginx -t`, Neuladen,
+   `sleep 2`; die Seite steht in DATEIEN vor der Datei.
+5. Die Seite ohne Skript, ohne Link, nichts von außen, genau ein Stil, die Bildmarke der Leiste.
+6. Je server{} ein listen über IPv4 (wie nginx-kunde.conf), kein http2 neu (die Datei vom Server hat keins -- unverändert übernommen).
+
+**Tests und Prüfung 1.11.87.** Neu `tests/test_v875_nginx_erp.py` (8 Tests: Seite, Bildmarke, error_page und Ort, Satz mit always samt Prüfsumme, kein anderes
+add_header, die Zeilen vom Server, nur IPv4, der Vergleich kennt beide in dieser Reihenfolge). `tests/test_v819_einheiten_vergleichen.py`: DATEIEN und ihre
+Orte um die beiden Dateien, `test_datei_weicht_ab_mit_befehl` um ihre Befehle ergänzt. Angepasste Erwartungen: keine (nur ergänzt).
+
+**Gegenproben 1.11.87.** Je Festlegung eine Datei mit dem Marker `GEGENPROBE` geändert, die genannten Tests FAILED (nicht ERROR), danach byte-genau zurück.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | Datei vom Server | `proxy_read_timeout 60s` | `test_die_zeilen_vom_server` |
+| 2 | Seite bei 502/504 | `error_page` weg | `test_nginx_zeigt_sie_bei_502_und_504` |
+| 2 | nur eigene Fehler | `proxy_intercept_errors on` | `test_nginx_zeigt_sie_bei_502_und_504` |
+| 3 | mit always | nosniff ohne `always` | `test_am_ort_der_satz_der_app_mit_always` |
+| 3 | voller Satz | CORP fehlt | `test_am_ort_der_satz_der_app_mit_always`, `test_sonst_kein_add_header` |
+| 3 | Wert der App | Referrer-Policy `no-referrer` | `test_am_ort_der_satz_der_app_mit_always` |
+| 4 | sonst kein add_header | nosniff an `location /` | `test_sonst_kein_add_header` |
+| 4 | im Vergleich | Seite nicht in DATEIEN | `test_der_vergleich_kennt_beide`, `test_die_dateien_des_repos` |
+| 4 | sleep 2 | Befehl ohne `sleep 2` | `test_der_vergleich_kennt_beide`, `test_datei_weicht_ab_mit_befehl[nginx-erp.conf…]` |
+| 4 | Sicherung vorher | Befehl ohne Sicherung | `test_datei_weicht_ab_mit_befehl[nginx-erp.conf…]` |
+| 5 | ohne Skript | `<script>` in der Seite | `test_seite_ohne_skript_und_ohne_fremdes` |
+| 3, 5 | Prüfsumme des Stils | Stil geändert, Prüfsumme nicht | `test_am_ort_der_satz_der_app_mit_always` |
+| 5 | Bildmarke der Leiste | andere Bildmarke | `test_dieselbe_bildmarke_wie_die_leiste` |
+| 6 | nur IPv4 | `listen [::]:443 ssl` | `test_je_block_ein_listen_ueber_ipv4` |

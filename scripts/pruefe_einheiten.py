@@ -35,6 +35,10 @@ Ordnerauswahl nicht aufklappen) -- bleibt das stehen oder fehlt der Eintrag, ein
 
 Seit 1.11.84 (Zertifikate) dazu in DATEIEN die Prüfung der Zertifikate (dk_zertifikate_pruefen.py); ihre Einheiten vergleicht es wie jede andere.
 
+Seit 1.11.87 (Befund Schutz-Kopfzeilen, Antwort 3 des Betriebs vom 10.12.2026) dazu die nginx-Datei des ERP (nginx-erp.conf ->
+/etc/nginx/sites-available/erp) und ihre Seite für 502/504 (erp-wartung.html -> /etc/nginx/dk-erp/wartung.html), die Seite zuerst: lädt nginx die neue
+Datei, muss die Seite schon da sein. Vor dem Übernehmen der nginx-Datei sichert der Befehl die installierte nach /home/tobias (…vor-<VERSION>).
+
 Rückgabe 0: alles wie im Repo. 1: mindestens eine Abweichung, eine fehlende oder nicht lesbare Datei, eine authorized_keys bei nasbackup, age fehlt oder
 weicht ab, ein Befund an der ACL von /home/tobias oder an den Ordnern. Nur Standardbibliothek, keine Datenbank, keine Umgebung. --ziel und --wurzel nur für Tests (auf dem Server /etc/systemd/system und /).
 """
@@ -56,6 +60,8 @@ ZIEL = Path("/etc/systemd/system")
 ROOT_INSTALL = "sudo install -m 755 -o root -g root {quelle} {ziel}"
 CONF_INSTALL = "sudo install -m 644 -o root -g root {quelle} {ziel}"
 FAIL2BAN_NEU = " && sudo fail2ban-client -t && sudo systemctl restart fail2ban"
+# seit 1.11.87: die Fassung des Repos für den Namen der Sicherung der nginx-Datei (Betreibervorgabe 28.11.2026: Sicherungen nach /home/tobias/…vor-<Version>)
+FASSUNG = (REPO / "VERSION").read_text(encoding="utf-8").strip() if (REPO / "VERSION").exists() else "unbekannt"
 # (Datei in scripts/server/, Ort auf dem Server, Befehl zum Übernehmen)
 DATEIEN = (
     ("backup.sh", "/home/tobias/backup.sh", "cp {quelle} {ziel}   (als tobias; behält die Rechte der installierten Datei)"),
@@ -72,6 +78,11 @@ DATEIEN = (
     ("sicherung-empfaenger.txt", "/etc/dk-sicherung/empfaenger.txt", "sudo install -D -m 644 -o root -g root {quelle} {ziel}"),
     # seit 1.11.84: die Prüfung der Zertifikate (läuft als dkzert über dk-zertifikate-pruefen.timer -- kein Neustart nötig)
     ("dk_zertifikate_pruefen.py", "/usr/local/lib/dk-zertifikate/dk_zertifikate_pruefen.py", ROOT_INSTALL),
+    # seit 1.11.87: die Seite von nginx für 502/504 und die nginx-Datei des ERP -- die Seite zuerst (die Datei verweist auf sie); nach dem Neuladen
+    # sleep 2 (Betreibervorgabe 28.11.2026), die installierte Datei vorher nach /home/tobias (Betreibervorgabe 04.12.2026)
+    ("erp-wartung.html", "/etc/nginx/dk-erp/wartung.html", "sudo install -D -m 644 -o root -g root {quelle} {ziel}"),
+    ("nginx-erp.conf", "/etc/nginx/sites-available/erp",
+     f"sudo cp -p {{ziel}} /home/tobias/nginx-erp.vor-{FASSUNG} && " + CONF_INSTALL + " && sudo nginx -t && sudo systemctl reload nginx && sleep 2"),
 )
 # Seit 1.11.76: solange im Repo keine zwei Empfänger stehen, nennt die Meldung für diese beiden statt des Befehls den Grund -- backup.sh ab 1.11.76 bricht
 # ohne Empfänger jede Nacht ab, die alte Fassung sichert bis dahin weiter.
