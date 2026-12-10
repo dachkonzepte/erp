@@ -4,6 +4,18 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.91 – Seite für 502/504 des Portals mit dem vollen Satz
+
+Antwort 1 des Betriebs vom 10.12.2026: „Ja, die Seite für 502/504 des Portals bekommt denselben vollen Satz wie die des ERP.“ Bis 1.11.90 setzte nginx an der
+Seite „Gleich wieder da“ des Portals (`location = /_wartung.html` in `scripts/server/nginx-kunde.conf`) nur CSP, X-Frame-Options, nosniff, Referrer-Policy,
+Cache-Control und HSTS -- ohne Permissions-Policy, Cross-Origin-Opener-Policy und Cross-Origin-Resource-Policy, die das Portal an jeder eigenen Antwort sendet.
+
+Seit 1.11.91 trägt sie dieselben Kopfzeilen wie die Seite des ERP für 502/504, mit den Werten des Portals: den Satz seines Dienstes
+(`app/portal/schranke.py::schutz_kopfzeilen`) außer dessen CSP (die Seite behält ihre eigene mit der Prüfsumme ihres Stils), dazu `Cache-Control: no-store`,
+jede mit „always“. Die Referrer-Policy bleibt `no-referrer` wie überall im Portal; zur Seite des ERP unterscheiden sich nur CSP und Referrer-Policy. Zwei neue
+Tests in `tests/test_v812_portal_wartung.py` vergleichen den Block mit dem Dienst und mit der Seite des ERP. Auf dem Server meldet update.sh die geänderte
+nginx-Datei des Portals mit dem Befehl zum Übernehmen.
+
 ## 1.11.90 – Hochladen über 25 MB: eine verständliche Meldung
 
 Antwort 2 des Betriebs vom 10.12.2026: „413 und 400 so lassen. Bitte prüfen, ob das ERP bei einem Upload über 25 MB eine verständliche Meldung zeigt.“

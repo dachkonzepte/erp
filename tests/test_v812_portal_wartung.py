@@ -5,6 +5,9 @@
                 genau ein <style>; hell und dunkel nach dem Gerät; dieselbe Bildmarke wie die Seite des Portals
     nginx       error_page 502 504 auf einen internen Ort, die Datei aus /etc/nginx/dk-portal/, CSP mit genau der Prüfsumme des Stils (wie der Server die
                 Datei sieht: Zeilenende LF), dazu kein Einrahmen, nosniff, no-referrer, no-store, HSTS; proxy_intercept_errors nicht an
+    voller Satz seit 1.11.91 (Antwort 1 des Betriebs vom 10.12.2026): derselbe wie die Seite des ERP -- die Kopfzeilen des Dienstes (schutz_kopfzeilen)
+                außer seiner CSP, dazu no-store, jede genau einmal mit always; dieselben Namen wie am Ort des ERP, andere Werte nur bei der CSP (eigene
+                Prüfsumme) und der Referrer-Policy (no-referrer wie im Portal, same-origin wie im ERP)
 """
 
 import base64
@@ -56,6 +59,41 @@ def test_csp_mit_der_pruefsumme_des_stils():
     for z in ("add_header X-Frame-Options DENY always;", "add_header X-Content-Type-Options nosniff always;", "add_header Referrer-Policy no-referrer always;",
               "add_header Cache-Control no-store always;", 'add_header Strict-Transport-Security "max-age=31536000" always;'):
         assert z in _ort(), z
+
+
+def _kopfzeilen(conf: str) -> dict[str, str]:
+    """Die add_header am Ort der Seite einer nginx-Datei -- Name klein, jede mit always, keine doppelt."""
+    zeilen = [z.split("#")[0].strip() for z in conf.splitlines() if z.split("#")[0].strip()]
+    anfang = zeilen.index("location = /_wartung.html {")
+    kopf: dict[str, str] = {}
+    for z in zeilen[anfang + 1:zeilen.index("}", anfang)]:
+        if not z.startswith("add_header"):
+            continue
+        m = re.fullmatch(r'add_header (\S+) (?:"([^"]*)"|(\S+)) always;', z)
+        assert m, z
+        name = m.group(1).lower()
+        assert name not in kopf, name
+        kopf[name] = m.group(2) if m.group(2) is not None else m.group(3)
+    return kopf
+
+
+def test_am_ort_der_satz_des_dienstes_mit_always():
+    """Seit 1.11.91: die Kopfzeilen des Dienstes (mit HSTS) außer seiner CSP, dazu no-store -- nicht mehr, nicht weniger."""
+    from app.portal.schranke import schutz_kopfzeilen
+
+    kopf = _kopfzeilen(CONF)
+    kopf.pop("content-security-policy")
+    soll = {k.decode(): v.decode() for k, v in schutz_kopfzeilen(True) if k != b"content-security-policy"}
+    assert kopf == {**soll, "cache-control": "no-store"}
+
+
+def test_dieselben_kopfzeilen_wie_die_seite_des_erp():
+    """Seit 1.11.91 (Antwort 1: „denselben vollen Satz wie die des ERP“): dieselben Namen; andere Werte nur bei der CSP und der Referrer-Policy."""
+    erp = _kopfzeilen((ROOT / "scripts" / "server" / "nginx-erp.conf").read_text(encoding="utf-8"))
+    portal = _kopfzeilen(CONF)
+    assert sorted(portal) == sorted(erp)
+    assert sorted(n for n in portal if portal[n] != erp[n]) == ["content-security-policy", "referrer-policy"]
+    assert (portal["referrer-policy"], erp["referrer-policy"]) == ("no-referrer", "same-origin")
 
 
 def test_fuss_wie_im_portal():

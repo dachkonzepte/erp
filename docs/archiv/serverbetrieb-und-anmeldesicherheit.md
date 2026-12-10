@@ -1545,3 +1545,48 @@ Dazu festgehalten:
 - Zu „POST /api/sitzung/weiter 401“: gewollt. Ohne Link prüft die Seite beim Öffnen, ob eine Sitzung besteht (`ohneLink()` in `portal.js`); 401 heißt
   „keine Sitzung“ -- danach setzt der Tab eine laufende Anmeldung fort oder zeigt „Lesezeichen“. Chrome schreibt jede Antwort 4xx auf einen fetch in die
   Konsole; das ist kein Fehler der Seite. Nicht geändert.
+
+### Seite für 502/504 des Portals mit dem vollen Satz (seit 1.11.91)
+
+Antwort 1 des Betriebs vom 10.12.2026: „Ja, die Seite für 502/504 des Portals bekommt denselben vollen Satz wie die des ERP.“
+
+**Stand vor 1.11.91.** `location = /_wartung.html` in `scripts/server/nginx-kunde.conf` setzte CSP (mit der Prüfsumme des Stils), X-Frame-Options DENY,
+nosniff, Referrer-Policy no-referrer, Cache-Control no-store und HSTS -- jede mit „always“. Es fehlten Permissions-Policy, Cross-Origin-Opener-Policy und
+Cross-Origin-Resource-Policy: die Seite des ERP (`nginx-erp.conf`, seit 1.11.87) trägt sie, ebenso jede Antwort des Portals selbst
+(`app/portal/schranke.py::schutz_kopfzeilen`).
+
+**Umsetzung 1.11.91.**
+
+- Im Block drei Zeilen dazu: `Permissions-Policy` (derselbe Wert wie im Dienst und an den Dateien des Portals), `Cross-Origin-Opener-Policy same-origin`,
+  `Cross-Origin-Resource-Policy same-origin`, je mit „always“. Damit trägt die Seite den Satz des Dienstes außer dessen CSP, dazu `Cache-Control: no-store`
+  -- dieselben Namen wie die Seite des ERP.
+- Werte des Portals, nicht des ERP: die Referrer-Policy bleibt `no-referrer` (das Portal sendet sie an jeder Antwort; das ERP nimmt same-origin nur wegen
+  des Formular-POST, der sonst `Origin: null` schickt -- die Seite „Gleich wieder da“ hat kein Formular). Die CSP bleibt die eigene der Seite.
+- Tests in `tests/test_v812_portal_wartung.py`: `test_am_ort_der_satz_des_dienstes_mit_always` (der Block -- jede Kopfzeile genau einmal, jede mit
+  „always“ -- gleich `schutz_kopfzeilen(True)` ohne CSP, dazu no-store), `test_dieselben_kopfzeilen_wie_die_seite_des_erp` (dieselben Namen wie in
+  `nginx-erp.conf`, verschieden nur CSP und Referrer-Policy).
+
+**Abweichungen.** Eine Lesart: „denselben vollen Satz wie die des ERP“ ist umgesetzt als dieselben Kopfzeilen mit den Werten des Portals -- die
+Referrer-Policy bleibt `no-referrer`, nicht `same-origin` wie an der Seite des ERP (sonst wiche die Seite vom Portal ab). Frage im Bericht.
+
+**Festlegungen 1.11.91 (Bitte bestätigen)**
+
+1. Die Seite für 502/504 des Portals trägt den Satz des Dienstes (`app/portal/schranke.py::schutz_kopfzeilen`) außer dessen CSP, dazu `Cache-Control:
+   no-store`, jede Kopfzeile genau einmal und mit „always“; ein Test vergleicht den Block mit dem Dienst.
+2. Werte des Portals: Referrer-Policy dort `no-referrer`; zur Seite des ERP für 502/504 unterscheiden sich nur CSP und Referrer-Policy.
+
+**Tests und Prüfung 1.11.91.** Neu: die zwei Tests oben. Unverändert grün: `test_v812` (übrige), `test_v825`, `test_v815`, `test_v837`, `test_v875`,
+`test_v801`, `test_v819`. Angepasste Erwartungen: keine. Klicktests: keiner zeigt die Seite für 502/504 über nginx (die Attrappe liest nur den Block der
+Dateien); `klicktest_portal_dateien` läuft mit, weil die Attrappe die geänderte Datei liest.
+
+**Gegenproben 1.11.91.** Je eine Zeile im Block ausgehebelt (Marker `GEGENPROBE`), die genannten Tests FAILED, danach byte-genau zurück (Prüfsumme) -- 6 von
+6 wie erwartet.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | Satz des Dienstes | ohne Cross-Origin-Opener-Policy | `test_am_ort_der_satz_des_dienstes_mit_always`, `test_dieselben_kopfzeilen_wie_die_seite_des_erp` |
+| 1 | Satz des Dienstes | ohne Cross-Origin-Resource-Policy | beide |
+| 1 | Satz des Dienstes | Permissions-Policy mit anderem Wert | beide |
+| 1 | mit „always“ | Permissions-Policy ohne „always“ | beide |
+| 1 | dazu no-store | ohne Cache-Control | beide |
+| 2 | Werte des Portals | Referrer-Policy same-origin | beide |
