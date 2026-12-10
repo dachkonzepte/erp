@@ -12,6 +12,10 @@ beschreiben:
     Upload          ein Formular-Upload (FormData, ohne Vorabanfrage) an die Kundenakte -> 403, kein Dokument
     Ohne Body       Abmelden (POST ohne Body) -> 403, die Sitzung lebt
     Anmelden        Anmelden in ein Konto der fremden Seite (Formular-POST) -> 403
+    Antwort         seit 1.11.86 gibt der Browser der fremden Seite auch die (opake) Antwort nicht mehr: Cross-Origin-Resource-Policy
+                    same-origin -- jeder der drei fetch scheitert („Failed to fetch“), im Netzprotokoll mit
+                    net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin; gesendet sind sie trotzdem, der Server antwortet je 403 (bis 1.11.85 endete
+                    jeder fetch mit einer opaken Antwort, „gesendet“)
     Eigene Seite    danach speichert die Kundenakte im ERP wie immer ("Gespeichert.", Sec-Fetch-Site: same-origin) und lädt ein
                     Dokument hoch; die Anmeldeseite trägt X-Frame-Options: DENY
 
@@ -132,12 +136,17 @@ async def pruefen(tab, seed, p):
         p.pruefe("kein Rahmen mit einer Seite des ERP", [u for u in await _rahmen(tab) if u.startswith(tab.base)], [])
         marke = len(tab.netz.verlauf)
         ergebnis = await tab.js(f"angriff({kunde})")
-        p.pruefe("Angriffe gesendet (no-cors)", ergebnis, {"upload": "gesendet", "abmelden": "gesendet", "anmelden": "gesendet"})
+        # seit 1.11.86: Cross-Origin-Resource-Policy same-origin -- die fremde Seite bekommt keine Antwort, auch keine opake
+        p.pruefe("Antworten der fremden Seite vorenthalten (no-cors)", ergebnis,
+                 {"upload": "Fehler Failed to fetch", "abmelden": "Fehler Failed to fetch", "anmelden": "Fehler Failed to fetch"})
         await tab.warte_auf_ruhe()
-        antworten = {e["url"].split("/api/", 1)[-1]: e["status"] for e in tab.netz.verlauf[marke:]
-                     if e.get("url") and "/api/" in e["url"] and e.get("methode") == "POST"}
+        posts = [e for e in tab.netz.verlauf[marke:] if e.get("url") and "/api/" in e["url"] and e.get("methode") == "POST"]
+        antworten = {e["url"].split("/api/", 1)[-1]: e["status"] for e in posts}
         p.pruefe("Server antwortet 403", antworten,
                  {f"customers/{kunde}/documents": 403, "auth/logout": 403, "auth/login": 403})
+        p.pruefe("Grund im Netzprotokoll: Cross-Origin-Resource-Policy", {e["url"].split("/api/", 1)[-1]: e["fehler"] for e in posts},
+                 {f"customers/{kunde}/documents": "net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin",
+                  "auth/logout": "net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin", "auth/login": "net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin"})
         await tab.bild("fremde_seite")
     finally:
         server.shutdown()

@@ -1172,3 +1172,101 @@ stehen nur `x-frame-options: DENY`, `content-security-policy: frame-ancestors 'n
 `nosniff` heute nur an ausgelieferten Dateien und Design-Dateien (Regeln 31, 37), nicht an Seiten und `/api` -- die Erwartung war falsch, nicht der Server
 (lokal am 09.12.2026 gemessen, dieselben Kopfzeilen). Befund „Schutz-Kopfzeilen“ (welche ERP und Portal senden sollen, wo gesetzt, was fehlt, warum die
 Tests es nicht zeigten): `bildgrundlage/befund_schutzkoepfe_a5e3e4b5.txt`, nur Befund, nichts gebaut.
+
+## Schutz-Kopfzeilen (seit 1.11.86)
+
+Anlass: der Befund vom 09.12.2026 (`befund_schutzkoepfe_a5e3e4b5.txt`, seitdem im Archiv der Berichte) -- das ERP setzte `nosniff` nur an Dateien und
+Design-Dateien, sonst nur `X-Frame-Options`, `frame-ancestors` und HSTS, `Cache-Control` nur angemeldet. Antworten des Betriebs vom 10.12.2026, wörtlich:
+„1. Referrer-Policy same-origin. Bitte prüfen: Mit no-referrer senden Browser bei klassischen Formular-POSTs Origin: null (Fetch-Standard); das würde mit der
+Prüfung „fremder Ursprung“ kollidieren. Test mit Formular-POST und fetch-POST gegen echten uvicorn bzw. im Klicktest. 2. Ja, no-store auch ohne Anmeldung,
+außer Design-Dateien. 3. Ja, die nginx-Datei von app. ins Repo und in den Vergleich von update.sh; für nginx-eigene Fehlerseiten (502/504) den Satz mit
+„always“ wie beim Portal.“ Befund am Server (nginx -T gefiltert): erp ohne add_header und ohne error_page; kunde. sendet den vollen Satz wie im Code.
+Punkt 3 ist 1.11.87.
+
+### Messung zu Frage 1 (Chrome 158 headless, `scripts/klicktest_schutzkoepfe.py`)
+
+Drei POSTs von einer Seite des ERP an `/api/probe-ursprung` (gibt es nicht, 404 -- gelesen werden nur die Kopfzeilen auf der Leitung aus
+`Network.requestWillBeSentExtraInfo`): `fetch()`, `XMLHttpRequest` und ein klassisches Formular (`<form method="post">`, abgeschickt).
+
+| Referrer-Policy der Seite | fetch | XHR | Formular | Sec-Fetch-Site (alle drei) |
+|---|---|---|---|---|
+| `same-origin` (Kopfzeile des ERP) | `Origin` der Seite | `Origin` der Seite | `Origin` der Seite | `same-origin` |
+| `no-referrer` (per `<meta>` nachgestellt) | `Origin` der Seite | `Origin` der Seite | **`Origin: null`** | `same-origin` |
+
+Derselbe Formular-POST ohne `Sec-Fetch-Site` mit dem gemessenen `Origin` nachgespielt (urllib gegen die Instanz): mit dem Ursprung der Seite 404 (durch die
+Schranke), mit `null` 403 „fremde Seite abgelehnt“ (`ursprung_passt()`, Regel 33). Chrome selbst kommt mit `no-referrer` noch durch, weil es
+`Sec-Fetch-Site` schickt -- ein Browser ohne Fetch-Metadaten (ältere Tablets, für die die Prüfung über `Origin` gedacht ist) würde jeden klassischen
+Formular-POST verlieren. Die Vermutung des Betriebs stimmt (Fetch-Standard, „append a request Origin header“: bei einer Anfrage außerhalb des Modus cors
+und Referrer-Policy no-referrer ist der Ursprung „null“). Das ERP schickt heute keinen klassischen Formular-POST (alles über `speichern()`), darum
+`same-origin`. Das Portal schickt nur fetch-POSTs (`app/portal/seiten/portal.js`) -- dort bleibt `no-referrer` ohne Wirkung auf die Prüfung.
+
+### Umsetzung 1.11.86
+
+- `app/anmeldeschranke.py`: `SCHUTZKOEPFE` (X-Frame-Options DENY, nosniff, Referrer-Policy same-origin, Permissions-Policy = die des Portals,
+  COOP und CORP same-origin), `RAHMEN` (`frame-ancestors 'none'`) und `CSP_HTML` (`object-src 'none'`, `base-uri 'none'`, `form-action 'self'`).
+  `_schutzkoepfe(response, cache)` setzt den Satz an jede Antwort (ersetzt einen Wert des Endpunkts), hängt an eine CSP des Endpunkts nur die Anweisungen
+  an, die ihr fehlen (an HTML zusätzlich `CSP_HTML`), setzt `Cache-Control` (Vorgabe `no-store`, eine Design-Datei mit 200 ein Jahr) und HSTS. Aufgerufen
+  an jeder Antwort der Schranke (auch 403 fremder Ursprung und Ersteinrichtung), an Design-Dateien, an der 503 „ausgelastet“ und an der 500
+  (`serverfehler()`). `_setzt_sitzung()` entfällt -- `no-store`
+  hängt nicht mehr an der Anmeldung.
+- Die Zusätze der CSP ändern an den Seiten nichts: keine Vorlage nutzt `<object>`, `<embed>`, `<base>`, `formaction` oder ein Formular mit fremdem Ziel
+  (Wächter in `tests/test_v874_schutzkoepfe.py`). Eine CSP gegen fremde Skripte wie im Portal geht im ERP erst ohne Inline-Skripte und Handler-Attribute --
+  nicht Teil dieser Runde.
+- Keine Kopfzeile zusätzlich in nginx (1.11.87 setzt nur an den Antworten, die nginx selbst erzeugt).
+
+### Abweichungen
+
+Keine.
+
+### Festlegungen 1.11.86 (Bitte bestätigen)
+
+1. Der volle Satz (`SCHUTZKOEPFE`) an jeder Antwort des ERP -- Seiten, `/api`, Design-Dateien, Dateien, Umleitungen, 401/403/404/405/422, 500, 503,
+   Ersteinrichtung, HEAD, OPTIONS, TRACE; setzt ein Endpunkt eine dieser Kopfzeilen selbst, gilt der Wert der Schranke.
+2. `Referrer-Policy: same-origin`, nicht `no-referrer` (Messung oben: no-referrer gäbe Formular-POSTs `Origin: null`).
+3. `Permissions-Policy` wörtlich wie im Portal (`app/portal/schranke.py::PERMISSIONS`, mit `interest-cohort=()`); der Test vergleicht beide.
+4. `Cross-Origin-Opener-Policy` und `Cross-Origin-Resource-Policy` je `same-origin` (das ERP öffnet nur eigene Adressen in neuen Tabs, gemessen: das PDF
+   der Vorschau öffnet mit `opener`).
+5. `frame-ancestors 'none'` an jeder Antwort; `object-src 'none'; base-uri 'none'; form-action 'self'` nur an `text/html`; eine CSP des Endpunkts (PDF,
+   Download, SVG) bleibt, fehlende Anweisungen werden angehängt, keine ersetzt.
+6. `Cache-Control: no-store` an jeder Antwort, auch ohne Anmeldung; nur eine Design-Datei mit 200 ein Jahr (`public, max-age=31536000, immutable`), eine
+   Design-Adresse mit 404 `no-store`.
+7. Eine Stelle (`_schutzkoepfe()`), jede Kopfzeile auf der Leitung genau einmal; nginx setzt keine davon zusätzlich.
+8. Keine Vorlage mit `<object>`, `<embed>`, `<base>`, `formaction` oder einem Formular mit fremdem Ziel (Wächter) -- sonst bräche `CSP_HTML` sie still.
+
+### Tests und Prüfung 1.11.86
+
+- Neu `tests/test_v874_schutzkoepfe.py` (35 Tests): das Soll fest im Test (Namen und Werte wörtlich); Rundgang über alle GET-Routen als Admin, Monteurin und
+  ohne Anmeldung; jede Art Antwort (24 Fälle: 200, 302, 401, 403, 404, 405, 422, 500, Design 200/404, HEAD, OPTIONS, TRACE); Dateien behalten ihre CSP;
+  HTML mit den Zusätzen; Ersteinrichtung und 503; gegen echten uvicorn (h11) jede Kopfzeile genau einmal; der Satz = der des Portals bei der
+  Permissions-Policy; Wächter über die Vorlagen; Gegenprobe der Prüfhilfe selbst.
+- Neu `scripts/klicktest_schutzkoepfe.py` (15 Prüfungen): Kopfzeilen der Seite im Browser, die Messung oben (same-origin, no-referrer, Nachspielen ohne
+  `Sec-Fetch-Site`), PDF-Vorschau des Angebots per echtem Klick in neuem Tab (Typ PDF, `opener` bleibt), keine Verletzung der CSP auf Start, Angebot,
+  Kundenakte, Einstellungen und Suche (Formular per `requestSubmit()`), keine JS-Ausnahme.
+- `tests/test_v403_kein_cache.py`: der Rundgang hält jede Kopfzeile fest (`kopf`), keine Erwartung geändert.
+- Angepasste Erwartung: `scripts/klicktest_fremde_seite.py`, Prüfung „Angriffe gesendet (no-cors)“ -- alt: jeder der drei fetch der fremden Seite
+  derselben Site endet mit einer opaken Antwort („gesendet“); neu: „Antworten der fremden Seite vorenthalten (no-cors)“, jeder scheitert („Failed to
+  fetch“), dazu die neue Prüfung „Grund im Netzprotokoll: Cross-Origin-Resource-Policy“ (`net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin`). „Server antwortet
+  403“ bleibt und belegt, dass die Angriffe weiter hinausgehen. Rot geworden im Lauf vor dem Commit (die einzige rote Prüfung) -- die Folge von
+  Festlegung 4, keine Lücke: CORP nimmt der fremden Seite zusätzlich die Antwort.
+
+### Gegenproben 1.11.86
+
+Je Festlegung `app/anmeldeschranke.py` (Nr. 8: `app/templates/login.html`) mit dem Marker `GEGENPROBE` geändert, `tests/test_v874_schutzkoepfe.py` FAILED
+(nicht ERROR), danach die Datei byte-genau zurück (SHA-256 vorher und nachher gleich).
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| 1 | voller Satz | `nosniff` fehlt im Satz | 22 Tests |
+| 1 | Wert der Schranke gilt | `setdefault` statt Setzen (Wert des Endpunkts bleibt) | `test_jede_art_von_antwort` (Fall `/api/probe/eigener-cache`) |
+| 2 | same-origin | `no-referrer` | 28 Tests; im Klicktest 3 von 16 rot („der volle Satz“, „Referrer-Policy der Seite“, Formular `Origin: null`) |
+| 3 | Permissions-Policy des Portals | ohne `interest-cohort=()` | 28 Tests |
+| 4 | COOP | `unsafe-none` | 28 Tests |
+| 4 | CORP | `same-site` | 28 Tests; im Klicktest `klicktest_fremde_seite` „Grund im Netzprotokoll“ rot (`NotSameSite`) |
+| 4 | CORP | `cross-origin` | im Klicktest `klicktest_fremde_seite` „vorenthalten“ (die fremde Seite bekommt ihre opaken Antworten) und „Grund“ rot |
+| 5 | Zusätze nur an HTML | an jeder Antwort | 25 Tests |
+| 5 | Zusätze an HTML | nie | 7 Tests |
+| 5 | CSP des Endpunkts bleibt | verworfen, nur die Zusätze | `test_dateien_behalten_ihre_csp` |
+| 6 | no-store auch ohne Anmeldung | nur angemeldet (wie bis 1.11.85) | 9 Tests (Rundgang „ohne Anmeldung“, acht Fälle ohne Anmeldung) |
+| 6 | Design-Datei nur mit 200 ein Jahr | auch die 404 ein Jahr | `test_jede_art_von_antwort` (Fall `/static/ds/gibt-es-nicht.css`) |
+| 7 | genau einmal | eine Kopfzeile zweimal angehängt | 25 Tests (auch gegen echten uvicorn) |
+| 8 | keine Vorlage mit `<base>` u. a. | `<base href="/">` in `login.html` | `test_die_zusaetze_der_csp_aendern_an_den_seiten_nichts` |

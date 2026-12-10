@@ -6,7 +6,7 @@ ein, statt sie nachzubauen (bis 1.8.97 hatten vier Testdateien je eine Nachbildu
 Seit 1.8.98:
 - Die Identität kommt aus einer Sitzung auf dem Server (app/sitzungen.py), der zweite Faktor aus derselben Sitzung.
 - Jede Antwort an eine angemeldete Sitzung trägt "Cache-Control: no-store", auch PDFs und Dateien (eine eigene Angabe des Endpunkts
-  wird ersetzt), ebenso eine Antwort, die eine Sitzung setzt (Anmeldung). Ohne das zeigte "Zurück" nach dem Abmelden die Seite samt
+  wird ersetzt), ebenso eine Antwort, die eine Sitzung setzt (Anmeldung). Seit 1.11.86 jede Antwort, auch ohne Anmeldung. Ohne das zeigte "Zurück" nach dem Abmelden die Seite samt
   Daten aus dem Back-Forward- oder dem HTTP-Cache -- auf dem Fahrzeug-Tablet mit mehreren Monteuren.
 
 Seit 1.8.104 (Vorgabe vom 14.10.2026, Punkte 3 und 4):
@@ -36,6 +36,11 @@ app/design_dateien.py::ist_design_pfad() die Anfrage annimmt (eng gefasst, kein 
 Seit 1.8.128 (Runde 1b): die Anmeldepflicht gilt für jede Methode -- bis 1.8.127 nur für GET und POST/PUT/PATCH/DELETE, HEAD, OPTIONS,
 TRACE und erfundene Methoden kamen ohne Anmeldung bis zum Routing. Ohne Anmeldung durch gehen nur OEFFENTLICH (Pfad mit Methoden) und
 die Design-Dateien (GET, HEAD).
+
+Seit 1.11.86 (Befund Schutz-Kopfzeilen, Antworten des Betriebs vom 10.12.2026): jede Antwort trägt den vollen Satz aus SCHUTZKOEPFE (dazu
+frame-ancestors, an HTML der Zusatz CSP_HTML, HSTS) und Cache-Control: no-store -- auch ohne Anmeldung; einzige Ausnahme bleibt eine Design-Datei mit
+200 (ein Jahr). Bis 1.11.85 nosniff nur an Dateien und Design-Dateien, no-store nur für angemeldete Sitzungen, Referrer-Policy, Permissions-Policy, COOP
+und CORP nirgends. Gesetzt nur hier, nie in nginx (dort nur an Antworten, die nginx selbst erzeugt: scripts/server/nginx-erp.conf).
 
 Die Entscheidungsregeln (_request_requires_login(), _page_requires_login(), _blocked_pending_two_factor()) werden von app/main.py weiter
 angeboten (ältere Tests importieren sie dort)."""
@@ -189,11 +194,6 @@ def _blocked_pending_two_factor(path: str) -> bool:
     return path not in _TWO_FACTOR_SETUP_PATHS
 
 
-def _setzt_sitzung(response) -> bool:
-    """Ob die Antwort das Anmelde-Cookie setzt oder löscht (Anmeldung, Abmeldung)."""
-    return any(name == b"set-cookie" and value.startswith(COOKIE_NAME.encode() + b"=") for name, value in response.raw_headers)
-
-
 SCHREIBEND = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 FREMDER_URSPRUNG = "Anfrage von einer fremden Seite abgelehnt."
 
@@ -228,16 +228,52 @@ def ursprung_passt(request: Request) -> bool:
 # sind) und ohne preload. Ein Browser beachtet die Kopfzeile nur über HTTPS; danach nimmt er für app.dachkonzepte.gmbh nie mehr http.
 HSTS = "max-age=31536000" if NUR_HTTPS else None
 
+# Seit 1.11.86 (Befund Schutz-Kopfzeilen, Antworten des Betriebs vom 10.12.2026): an jeder Antwort genau diese Werte, auch an Fehlern, Umleitungen,
+# Dateien und Design-Dateien; ein Wert des Endpunkts wird ersetzt. Referrer-Policy same-origin (Antwort 1): no-referrer wie im Portal ließe einen Browser
+# bei einem klassischen Formular-POST „Origin: null“ schicken (Fetch-Standard, gemessen in scripts/klicktest_schutzkoepfe.py) -- ohne Sec-Fetch-Site
+# lehnte ursprung_passt() das ab. Permissions-Policy wie im Portal (app/portal/schranke.py::PERMISSIONS): das ERP nutzt keine dieser Schnittstellen,
+# Fotos kommen über das Dateifeld. COOP: neue Tabs öffnet das ERP nur für eigene Adressen. CORP: keine fremde Seite bindet etwas des ERP ein.
+REFERRER = "same-origin"
+PERMISSIONS = ("accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), "
+               "interest-cohort=()")
+SCHUTZKOEPFE: dict[str, str] = {
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": REFERRER,
+    "Permissions-Policy": PERMISSIONS,
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+# frame-ancestors an jeder Antwort (seit 1.8.104); an HTML seit 1.11.86 dazu diese drei -- ohne Wirkung auf die Seiten (kein <object>, <embed>, <base>,
+# kein Formular an eine fremde Adresse: tests/test_v874_schutzkoepfe.py). Nicht an PDFs und Dateien: dort bleibt die CSP, wie sie war (Chrome zeigt ein PDF
+# über ein eingebettetes Element; object-src 'none' am PDF wäre ein unnötiges Wagnis).
+RAHMEN = "frame-ancestors 'none'"
+CSP_HTML = ("object-src 'none'", "base-uri 'none'", "form-action 'self'")
 
-def _schutzkoepfe(response):
+
+def _ist_html(response) -> bool:
+    return (response.headers.get("content-type") or "").lower().startswith("text/html")
+
+
+def _csp(vorhanden: str | None, html: bool) -> str:
+    """Die CSP des Endpunkts (Dateien: sandbox) bleibt; angehängt wird jede Anweisung aus RAHMEN und (an HTML) CSP_HTML, die sie noch nicht hat."""
+    teile = [t.strip() for t in (vorhanden or "").split(";") if t.strip()]
+    namen = {t.split()[0].lower() for t in teile}
+    for zusatz in (RAHMEN, *(CSP_HTML if html else ())):
+        if zusatz.split()[0] not in namen:
+            teile.append(zusatz)
+    return "; ".join(teile)
+
+
+def _schutzkoepfe(response, cache: str = CACHE_VERBOT):
     """Seit 1.8.104: kein Einrahmen -- X-Frame-Options für ältere Browser, frame-ancestors für neuere; eine Content-Security-Policy
-    des Endpunkts (Dateien: sandbox) bekommt frame-ancestors angehängt, statt ersetzt zu werden. Seit 1.8.107 dazu HSTS (oben)."""
-    response.headers["X-Frame-Options"] = "DENY"
-    csp = response.headers.get("content-security-policy")
-    if not csp:
-        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
-    elif "frame-ancestors" not in csp:
-        response.headers["Content-Security-Policy"] = csp.rstrip("; ") + "; frame-ancestors 'none'"
+    des Endpunkts (Dateien: sandbox) bekommt frame-ancestors angehängt, statt ersetzt zu werden. Seit 1.8.107 dazu HSTS (oben).
+    Seit 1.11.86 der volle Satz (SCHUTZKOEPFE, an HTML CSP_HTML) und Cache-Control an jeder Antwort: cache, sonst no-store -- auch ohne Anmeldung
+    (Antwort 2 des Betriebs); nur eine Design-Datei mit 200 bekommt DAUERHAFT."""
+    for name, wert in SCHUTZKOEPFE.items():
+        response.headers[name] = wert
+    response.headers["Content-Security-Policy"] = _csp(response.headers.get("content-security-policy"), _ist_html(response))
+    response.headers["Cache-Control"] = cache
     if HSTS:
         response.headers["Strict-Transport-Security"] = HSTS
     return response
@@ -248,18 +284,14 @@ async def serverfehler(request: Request, exc: Exception):
     (ServerErrorMiddleware) -- an der Schranke vorbei, bis 1.8.106 deshalb ohne Schutzkopfzeilen und ohne Cache-Verbot (Nebenbefund 1.8.104
     Nr. 2). Inhalt wie bisher nur "Internal Server Error", nichts aus dem Fehler (Regel 18); protokolliert hat ihn die Schranke schon
     (_weiter()), danach gibt Starlette ihn an den Server weiter."""
-    antwort = PlainTextResponse("Internal Server Error", status_code=500)
-    antwort.headers["Cache-Control"] = CACHE_VERBOT
-    return _schutzkoepfe(antwort)
+    return _schutzkoepfe(PlainTextResponse("Internal Server Error", status_code=500))
 
 
 UEBERLASTET = "Der Server ist gerade ausgelastet – bitte in einigen Sekunden noch einmal versuchen."
 
 
 def _ueberlastet_antwort():
-    antwort = JSONResponse(status_code=503, headers={"Retry-After": "5"}, content={"detail": UEBERLASTET})
-    antwort.headers["Cache-Control"] = CACHE_VERBOT
-    return _schutzkoepfe(antwort)
+    return _schutzkoepfe(JSONResponse(status_code=503, headers={"Retry-After": "5"}, content={"detail": UEBERLASTET}))
 
 
 async def ueberlastet(request: Request, exc: Exception):
@@ -321,8 +353,7 @@ def middleware(session_factory):
             # gefassten Pfad unter /static/. Eine Antwort 200 darf der Browser ein Jahr behalten (die einzige Ausnahme vom
             # Cache-Verbot), jede andere nicht.
             response = await call_next(request)
-            response.headers["Cache-Control"] = design_dateien.DAUERHAFT if response.status_code == 200 else CACHE_VERBOT
-            return _schutzkoepfe(response)
+            return _schutzkoepfe(response, design_dateien.DAUERHAFT if response.status_code == 200 else CACHE_VERBOT)
         if not ursprung_passt(request):
             # Nur Metadaten (Regel 18): Methode, Pfad und die beiden Kopfzeilen, kein Inhalt.
             logger.warning("Schreibende Anfrage von fremdem Ursprung abgelehnt: %s %s (Sec-Fetch-Site=%r, Origin=%r)", request.method,
@@ -346,10 +377,9 @@ def middleware(session_factory):
         if stand["seite"] is not None:
             setattr(request.state, seitendaten.ZUSTAND, stand["seite"])
         try:
-            response = await _weiter(request, call_next, user, has_users, otp_ok)
-            if user is not None or _setzt_sitzung(response):
-                response.headers["Cache-Control"] = CACHE_VERBOT
-            return _schutzkoepfe(response)
+            # seit 1.11.86 Cache-Control no-store an jeder Antwort (in _schutzkoepfe()); bis 1.11.85 nur für eine angemeldete Sitzung und an der
+            # Antwort, die eine Sitzung setzt oder löscht
+            return _schutzkoepfe(await _weiter(request, call_next, user, has_users, otp_ok))
         finally:
             reset_audit_context(tokens)
 

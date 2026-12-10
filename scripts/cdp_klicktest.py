@@ -444,7 +444,9 @@ class Netzprotokoll:
             e = {"id": rid, "url": None, "methode": None, "art": None, "loader": None, "start": None, "ts_start": None,
                  "erstes": jetzt, "schritte": 0, "gesendet_n": 0, "gesendet_um": None, "kopf_n": 0, "antwort": False,
                  "status": None, "ts_antwort": None, "cache": False, "fertig": False, "fehler": None, "abgebrochen": False,
-                 "ts_ende": None, "angehalten": False, "gemeldet_offen": False, "ausgang_gemeldet": False}
+                 "ts_ende": None, "angehalten": False, "gemeldet_offen": False, "ausgang_gemeldet": False,
+                 # seit 1.11.86: die Kopfzeilen, wie sie auf die Leitung gingen bzw. kamen (ExtraInfo, je Schritt der letzte)
+                 "kopf_gesendet": None, "kopf_erhalten": None}
             self._nach_id[rid] = e
             self._aktuell[rid] = e
             self.verlauf.append(e)
@@ -483,9 +485,11 @@ class Netzprotokoll:
         elif methode == "Network.requestWillBeSentExtraInfo":
             e["gesendet_n"] += 1
             e["gesendet_um"] = jetzt
+            e["kopf_gesendet"] = {k.lower(): v for k, v in (params.get("headers") or {}).items()}
         elif methode == "Network.responseReceivedExtraInfo":
             e["kopf_n"] += 1
             e["status"] = e["status"] or params.get("statusCode")
+            e["kopf_erhalten"] = {k.lower(): v for k, v in (params.get("headers") or {}).items()}
         elif methode == "Network.responseReceived":
             antwort = params.get("response") or {}
             e["antwort"] = True

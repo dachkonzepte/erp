@@ -4,6 +4,26 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.86 – Schutz-Kopfzeilen: der volle Satz an jeder Antwort des ERP
+
+Nach dem Befund „Schutz-Kopfzeilen“ vom 09.12.2026 und den Antworten des Betriebs vom 10.12.2026 trägt jede Antwort des ERP -- Seiten, `/api`,
+Umleitungen, 401/403/404/405/422/500/503, Dateien, Design-Dateien, jede Methode -- den vollen Satz aus `app/anmeldeschranke.py::SCHUTZKOEPFE`:
+`X-Content-Type-Options: nosniff` (bis 1.11.85 nur an Dateien und Design-Dateien), `Referrer-Policy: same-origin`, `Permissions-Policy` wie im Portal,
+`Cross-Origin-Opener-Policy` und `Cross-Origin-Resource-Policy: same-origin`, dazu wie bisher `X-Frame-Options: DENY`, `frame-ancestors 'none'` und HSTS.
+An HTML hängt die Schranke `object-src 'none'; base-uri 'none'; form-action 'self'` an (`CSP_HTML`); PDFs und Dateien behalten ihre CSP (sandbox), wie
+sie war. `Cache-Control: no-store` steht jetzt an jeder Antwort, auch ohne Anmeldung (Antwort 2); einzige Ausnahme bleibt eine Design-Datei mit 200.
+Gesetzt wird alles an einer Stelle (`_schutzkoepfe()`), ein Wert des Endpunkts wird ersetzt, jede Kopfzeile geht genau einmal hinaus.
+
+Referrer-Policy `same-origin` statt `no-referrer` (Antwort 1) -- gemessen im neuen Klicktest `klicktest_schutzkoepfe.py` (Chrome 158): unter
+`no-referrer` schickt ein klassischer Formular-POST `Origin: null`, fetch und XMLHttpRequest dagegen den eigenen Ursprung (Fetch-Standard: nur Anfragen
+ohne Modus cors folgen dort der Referrer-Policy). Chrome kommt über `Sec-Fetch-Site: same-origin` immer durch; ein Browser ohne Fetch Metadata mit
+`Origin: null` bekäme von `ursprung_passt()` 403. Unter `same-origin` schicken alle drei den eigenen Ursprung. Das ERP selbst schickt heute kein
+klassisches Formular ab. Neu `tests/test_v874_schutzkoepfe.py` mit festem Soll (Rundgang über jede GET-Route als Admin, Monteurin und ohne Anmeldung, jede
+Art von Antwort einzeln, Draht gegen echten uvicorn, keine Vorlage mit `<object>`, `<embed>`, `<base>` oder Formular an eine fremde Adresse); das
+Netzprotokoll der Klicktests behält die gesendeten und erhaltenen Kopfzeilen jeder Anfrage. `klicktest_fremde_seite.py` erwartet jetzt, dass die fremde
+Seite derselben Site auf ihre drei Angriffe keine Antwort mehr bekommt, auch keine opake (Cross-Origin-Resource-Policy, im Netzprotokoll
+`net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin`) -- gesendet sind sie trotzdem, der Server antwortet wie bisher je 403.
+
 ## 1.11.85 – Zertifikate: Hinweis auf „Start“ und Mail an die Admins
 
 Das ERP bewertet den Status des Prüfers aus 1.11.84 (`app/zertifikate.py`, Ordner `DK_ZERTIFIKATE_STATUS`, im Betrieb ohne Angabe

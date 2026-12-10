@@ -883,7 +883,7 @@ wurden. Bitte in jeder neuen Sitzung beachten, nicht neu lernen müssen:
     Tabelle `user_sessions`: nur der Hash des Cookie-Werts, fest 12 h, zweiter Faktor je Sitzung); Abmelden beendet sie, wer Passwort,
     zweiten Faktor oder Aktiv-Status eines Kontos ändert, beendet im selben Commit alle seine Sitzungen (`alle_beenden()`) -- eine neue
     solche Stelle ebenso (`tests/test_v402_sitzungen.py`). Die Anmeldeschranke (`app/anmeldeschranke.py`, aus `app/main.py`) setzt
-    `Cache-Control: no-store` an jede Antwort an eine angemeldete Sitzung, auch an Dateien; `tests/test_v403_kein_cache.py` läuft alle
+    `Cache-Control: no-store` an jede Antwort an eine angemeldete Sitzung (seit 1.11.86 an jede Antwort, Regel 33), auch an Dateien; `tests/test_v403_kein_cache.py` läuft alle
     GET-Routen ab. Tests mit echter Anmeldung binden die Schranke über `tests/anmeldung.py` ein, statt sie nachzubauen; im Klicktest ist
     jedes `k.cookies()` eine eigene Sitzung (nach dem Abmelden gilt sie nicht mehr). **Seit 1.8.103:** „Alle vertrauten Geräte abmelden“
     beendet alle anderen Sitzungen (`andere_beenden()`), ein Admin alle eines Benutzers (`POST /api/users/{id}/end-sessions`, seit 1.8.106 samt
@@ -937,7 +937,13 @@ wurden. Bitte in jeder neuen Sitzung beachten, nicht neu lernen müssen:
     `app/anmeldeschranke.py::einbinden()` ein, in `app/main.py` wie in `tests/anmeldung.py`. Wer außerhalb des Browsers schreibt (Skript, Klicktest per urllib), schickt `Origin`; Tests über die
     echte Schranke nehmen `tests/anmeldung.py::browser_client()`. `tests/test_v409_ursprung_und_rahmen.py` (Angriffstabelle, Rundgang über
     alle GET-Routen), `tests/test_v412_hsts_und_fehlerseite.py`, Klicktest `klicktest_fremde_seite.py`. Details:
-    `docs/archiv/befund-vor-echtbetrieb.md`, "Umsetzung 1.8.104" und "Umsetzung 1.8.107".
+    `docs/archiv/befund-vor-echtbetrieb.md`, "Umsetzung 1.8.104" und "Umsetzung 1.8.107". **Seit 1.11.86 der volle Satz an jeder Antwort** (Befund
+    Schutz-Kopfzeilen, Antworten des Betriebs vom 10.12.2026): `app/anmeldeschranke.py::SCHUTZKOEPFE` -- nosniff, `Referrer-Policy: same-origin` (nicht
+    no-referrer: dann schickt ein Formular-POST `Origin: null`, ohne `Sec-Fetch-Site` abgelehnt -- gemessen in `klicktest_schutzkoepfe.py`),
+    Permissions-Policy wie im Portal, COOP und CORP `same-origin` --, an HTML dazu `object-src 'none'; base-uri 'none'; form-action 'self'` (`CSP_HTML`,
+    nicht an PDFs und Dateien), `Cache-Control: no-store` auch ohne Anmeldung (außer einer Design-Datei mit 200); ein Wert des Endpunkts wird ersetzt.
+    Gesetzt nur in `_schutzkoepfe()`, nie zusätzlich in nginx (zwei Zeilen). Das Soll steht fest in `tests/test_v874_schutzkoepfe.py` (Rundgang mit und
+    ohne Anmeldung, jede Art Antwort, auf der Leitung genau einmal); eine neue Kopfzeile kommt in `SCHUTZKOEPFE` und dorthin.
 
 34. **Jede Zahleneingabe über `app/templates/_zahl.html`, seit 1.8.109.** Ein Zahlenfeld ist `<input type="text" inputmode="decimal"
     data-zahl>` (ganze Zahlen `inputmode="numeric" data-zahl="ganz"`), nie `type="number"` -- Chrome liest dort bei deutscher Sprache
@@ -1450,7 +1456,7 @@ Jeder Eintrag nennt die zugehörige Archivdatei -- **vor einer Änderung an dies
   siehe Regel 30; seit 1.8.114 Datenbankverbindungen unter Last: Schranke im Threadpool, Sitzung vor dem Senden zu, Seitendaten statt
   Sitzungen der Jinja-Globals, Pool passend zum Threadpool, Angriffstest gegen PostgreSQL, Regel 35; seit 1.8.128 Anmeldepflicht für
   jede Methode, öffentliche Pfade mit ihren Methoden; seit 1.8.130 ohne Konto geschlossen, erstes Konto per `scripts/erstes_konto.py`,
-  PWA-Symbole öffentlich, Akzentfarbe nur Admin)
+  PWA-Symbole öffentlich, Akzentfarbe nur Admin; seit 1.11.86 der volle Satz Schutz-Kopfzeilen an jeder Antwort, Regel 33)
   -- `docs/archiv/serverbetrieb-und-anmeldesicherheit.md`
 - **Rechtekonzept** (vier Rollen `admin`/`buero_finanzen`/`buero_auftrag`/`field`,
   Standardverweigerung, Objekt-Filterung, Dateiablage je Objekt, Büro-Suche) --

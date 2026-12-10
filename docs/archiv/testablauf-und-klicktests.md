@@ -1931,3 +1931,19 @@ rot); die neue Fassung am selben Tag 30 von 30.
 **Festlegung 1.11.83 (Nachtrag) zum Testablauf (bestätigt am 09.12.2026):** Ein Klicktest wählt eine Zeile über ein Merkmal, das nur sie trägt (der Tag mit
 Wochentag, die Kennung) -- nie über ein bloßes Datum irgendwo in ihrem Text: ein Zeitpunkt aus der echten Uhr (angelegt, beantragt, gesendet) kann an
 jedem Tag dasselbe Datum tragen.
+
+## Kopfzeilen auf der Leitung im Klicktest (seit 1.11.86)
+
+`klicktest_schutzkoepfe.py` muss sehen, was wirklich hinausging und hereinkam: `Network.requestWillBeSent` nennt nicht jede Kopfzeile (`Origin` und
+`Sec-Fetch-*` setzt Chrome erst danach), `responseReceived` fasst gleichnamige Zeilen zusammen. Das Netzprotokoll (`scripts/cdp_klicktest.py`) hält deshalb
+je Anfrage die Kopfzeilen aus `requestWillBeSentExtraInfo` und `responseReceivedExtraInfo` fest (`kopf_gesendet`, `kopf_erhalten`, Namen klein, je
+Schritt der letzte). Der Rundgang in `tests/test_v403_kein_cache.py` hält jede Antwortzeile fest (`kopf`, `multi_items()`), damit
+`tests/test_v874_schutzkoepfe.py` doppelte Zeilen sieht. Eine Anfrage, deren Körper der Klicktest nicht liest, bleibt im Netzprotokoll „offen“ (kein
+`loadingFinished`) -- ein fetch im Klicktest liest den Körper (`r.text()`).
+
+**Festlegungen 1.11.86 zu Werkzeug und Testablauf (Bitte bestätigen)**
+
+1. Ein Klicktest, der Kopfzeilen prüft, liest sie aus `kopf_gesendet`/`kopf_erhalten` des Netzprotokolls (auf der Leitung), nicht aus
+   `requestWillBeSent`/`responseReceived`.
+2. Ein Rundgang, der Kopfzeilen prüft, hält jede Zeile fest (`multi_items()`), nicht nur den zusammengefassten Wert -- sonst bleibt eine doppelte Zeile
+   unsichtbar.
