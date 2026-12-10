@@ -1533,6 +1533,11 @@ Ein Test oder Klicktest, der rot war und auf demselben Stand ohne Änderung grü
   Die Prüfung wählte die Zeile über „09.12.2026“ irgendwo im Text; „beantragt von … am“ nennt das Datum der echten Uhr (die stehende Uhr der Instanz gilt
   für diesen Zeitpunkt nicht), und am 09.12.2026 trug auch die Zeile vom 10.12. dieses Datum. Stand: behoben mit 1.11.83 (Nachtrag), Abschnitt
   „klicktest_schlechtwetter am 09.12.2026 (1.11.83, Nachtrag vom 09.12.2026)“.
+- **`klicktest_bericht_schritte`** -- 10.12.2026, Endlauf von 1.11.90 auf 5fb993d9 (frische Arbeitskopie, zu zweit): „Anfrage nicht angekommen: POST
+  /api/service-reports/1/inspection-items/sync“, danach „Seite nicht bereit“ und eine rote Prüfung („Büro: Pfad ab Projekte bis Einsatzberichte“, 51 von 52);
+  im Verbindungsprotokoll eine stille Verbindung (angenommen 5 ms nach dem Senden, keine Anfrage, nach 46,1 s geschlossen); `klicktest_alle.py` wiederholte
+  ihn einmal, zweiter Lauf 52 von 52. 1.11.90 ändert im Baustein nur das Hochladen und die Antwort 413 -- dieser POST trägt JSON. Stand: abgefangen durch
+  die Wiederholung, Ursache offen (Abschnitt „Stille Verbindungen (1.11.25)“).
 
 ## Umsetzung 1.11.25: `_waits_for()` wartet an der Sperre und auf beide Fäden
 
