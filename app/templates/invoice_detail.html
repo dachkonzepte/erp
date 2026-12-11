@@ -41,6 +41,7 @@
 <aside class="sticky">
 <div class="card"><h3>Rechnungsdaten</h3><div class="fields"><div class="field"><label>Rechnungsdatum</label><input id="iDate" type="date" disabled></div><div class="field"><label>Zahlungsbedingung</label><select id="iPaymentTermSelect" onchange="changePaymentTerm()"></select></div><div class="field"><label>Fällig bis</label><input id="iDue" type="date" disabled></div><div class="field"><label>Steuerschlüssel</label><select id="iTaxKeySelect" onchange="changeTaxKey()"></select><div class="small muted" id="taxKeyHint" style="margin-top:4px">Kommt aus dem Auftrag – dort ändern, dann „Aus dem Auftrag aktualisieren“.</div></div><div class="field full" id="dateNote"></div><div class="field"><label>Leistungszeitraum Beginn</label><input id="iPeriodStart" type="date" onchange="savePeriod('service_period_start',this.value)"></div><div class="field"><label>Leistungszeitraum Ende</label><input id="iPeriodEnd" type="date" onchange="savePeriod('service_period_end',this.value)"></div><div class="field full" id="periodProposal"></div><div class="field full"><label>Automatischer Fälligkeits-/Skontohinweis <span class="small muted">(wird mit dem Schlusstext auf der Rechnung angezeigt)</span></label><div id="paymentTermsSentence" class="small muted" style="border:1px solid var(--field-border);padding:8px;background:var(--soft)"></div></div><div class="field full"><label>Einleitungstext</label><select id="iIntroTemplate" onchange="applyTextTemplate('iIntro','iIntroTemplate')" style="margin-bottom:6px"></select><textarea id="iIntro"></textarea></div><div class="field full"><label>Schlusstext</label><div id="refundOutroNote"></div><select id="iOutroTemplate" onchange="applyTextTemplate('iOutro','iOutroTemplate')" style="margin-bottom:6px"></select><textarea id="iOutro"></textarea></div><div class="field full"><label>Schlusstext 2 <span class="small muted">(optional, zweiter, unabhängiger Textblock)</span></label><select id="iOutro2Template" onchange="applyTextTemplate('iOutro2','iOutro2Template')" style="margin-bottom:6px"></select><textarea id="iOutro2"></textarea></div></div><button onclick="saveHeader()" style="margin-top:8px">Kopfdaten speichern</button><div id="headerStatus" class="status"></div></div>
 <div class="card"><h3>Status</h3><div id="statusInfo" class="small muted" style="margin-bottom:10px"></div><div id="closingBox" style="display:none;margin-bottom:10px"></div><div class="actions-row" id="statusActions"></div><div id="statusActionMsg" class="status"></div><div id="invoiceDispatchHistory"></div></div>
+<div class="card" id="eRechnungCard"><h3>E-Rechnung</h3><div id="eRechnungBody" class="small"></div></div>
 <div class="card" id="paymentsCard" style="display:none"><h3>Zahlungen</h3><div id="paymentSummary"></div><div id="paymentAllocations"></div><div class="actions-row" id="paymentActions" style="margin-top:8px"></div><div id="paymentStatusMsg" class="status"></div></div>
 <div class="card" id="chargesCard" style="display:none"><h3>Nebenforderungen und Verzug</h3><div id="chargesBody"></div><div id="chargesStatusMsg" class="status"></div></div>
 <div class="card" id="remindersCard" style="display:none"><h3>Mahnwesen</h3><div id="reminderStatusInfo" class="small muted" style="margin-bottom:10px"></div><div id="reminderList"></div><div class="actions-row" id="reminderActions"></div><div id="reminderStatusMsg" class="status"></div>
@@ -123,6 +124,8 @@ function renderBreadcrumb(){
     {text:'Rechnung'}]});
 }
 function render(){
+  // seit 1.12.0: nach jedem Stand der Rechnung auch die Karte „E-Rechnung“
+  eRechnungLaden().catch(e=>{document.getElementById('eRechnungBody').textContent='Fehler: '+e.message});
   renderBreadcrumb();
   // Seit 1.9.13 im gemeinsamen Seitenkopf: Titel = Art der Rechnung, Kennung = Rechnungsnummer oder „ohne Nummer“ (bis 1.9.12
   // „<Nummer oder Entwurf> · <Art>“), Untertitel = Kunde und Objekt. Der Status als Kennzeichen über statusKennzeichen()
@@ -546,6 +549,19 @@ function showDiscardStart(){document.getElementById('discardStart').style.displa
 async function discardStart(id){const reason=document.getElementById('discardStartReason').value.trim();const st=document.getElementById('chargesStatusMsg');if(!reason){st.textContent='Bitte eine Begründung angeben.';return}try{await abschliessen('nebenforderungen',()=>api(`/api/invoice-default-starts/${id}/discard`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})}),{neuLaden:loadCharges});st.textContent='Verzugsbeginn verworfen.';loadAndRenderReminders()}catch(e){st.textContent='Fehler: '+e.message}}
 
 async function reload(){await lesen('rechnung',()=>api('/api/invoices/'+invoiceId),zeigeRechnung)}
+// Seit 1.12.0 (E-Rechnung E1): Pflicht und Prüfliste vom Server -- nur ein Hinweis, das Festschreiben sperrt in dieser Stufe noch nichts
+function eRechnungLaden(){return lesen('e-rechnung',()=>api('/api/invoices/'+invoiceId+'/e-rechnung'),eRechnungZeigen)}
+function eRechnungZeigen(s){
+  const box=document.getElementById('eRechnungBody'),neu=(tag,text,klasse)=>{const x=document.createElement(tag);x.textContent=text;if(klasse)x.className=klasse;return x};
+  const teile=[neu('div',(s.festgeschrieben?'Beim Festschreiben: ':'Stand jetzt: ')+s.text+(s.grund?' – '+s.grund:''))];
+  if(s.kunde_ust_id||s.kunde_leitweg_id)teile.push(neu('div',[s.kunde_ust_id?'USt-IdNr des Kunden '+s.kunde_ust_id:'',s.kunde_leitweg_id?'Leitweg-ID '+s.kunde_leitweg_id:''].filter(Boolean).join(' · '),'muted'));
+  if(!s.festgeschrieben){
+    if(s.pruefliste.length){const ul=document.createElement('ul');ul.id='eRechnungPruefliste';s.pruefliste.forEach(p=>ul.append(neu('li',p)));teile.push(neu('div','Für die E-Rechnung fehlt noch:','e-fehlt'),ul)}
+    else teile.push(neu('div','Alle Angaben für die E-Rechnung sind da.','e-da'));
+    teile.push(neu('div','Ab 01.01.2027 geht jede Rechnung als E-Rechnung (ZUGFeRD) hinaus; in dieser Version ist die Liste nur ein Hinweis.','muted'));
+  }
+  box.replaceChildren(...teile);
+}
 // Seit 1.8.97 über lesen() (_speichern.html), Bereich 'rechnung' wie reload() und das Speichern der Rechnung: das erste Laden wartet auf
 // ein laufendes Speichern, und eine späte Antwort überschreibt nie eine neuere.
 async function load(){await lesen('rechnung',()=>Promise.all([api('/api/invoices/'+invoiceId),api('/api/payment-terms'),api('/api/settings/option-groups/invoice_intro_texts').then(g=>g.options||[]).catch(()=>[]),api('/api/settings/option-groups/invoice_outro_texts').then(g=>g.options||[]).catch(()=>[]),api('/api/tax-keys?include_archived=true').catch(()=>[])]),d=>{[invoice,paymentTerms,introTemplates,outroTemplates,taxKeys]=d;render()})}

@@ -332,6 +332,9 @@ dialog::backdrop{background:rgba(23,28,31,.45)}
 <div class="fields">
   <div class="field"><label for="customerNumber">Kundennummer</label><input id="customerNumber"><div class="hint">Änderbar, z. B. zur Übernahme aus einem Altsystem. Muss eindeutig sein.</div></div>
   <div class="field"><label for="category">Kundenkategorie</label><select id="category"></select></div>
+  <div class="field"><label for="ustStatus">Umsatzsteuerlich</label><select id="ustStatus"><option value="ungeklaert">ungeklärt</option><option value="unternehmer">Unternehmer – E-Rechnung</option><option value="kein_unternehmer">kein Unternehmer – PDF</option></select><div class="hint">Für die E-Rechnung ab 2027: Unternehmer im Sinne der Umsatzsteuer – auch ein privater Vermieter, eine WEG oder eine Hausverwaltung. Nicht dasselbe wie „Verbraucher“.</div></div>
+  <div class="field"><label for="ustId">USt-IdNr</label><input id="ustId" placeholder="DE123456789"></div>
+  <div class="field"><label for="leitwegId">Leitweg-ID <span class="mut sml">(nur öffentliche Auftraggeber)</span></label><input id="leitwegId"></div>
   <div class="field"><label class="check" for="isConsumer"><input id="isConsumer" type="checkbox"> Verbraucher (§ 13 BGB)</label><div class="hint">Steuert die Vertragsgrundlage neuer Angebote: Verbraucher → BGB mit VOB/C Abschnitt 4 und 5, sonst VOB/B. Bestehende Angebote bleiben unverändert.</div></div>
   <div class="field"><label for="defaultPaymentTerm">Zahlungsbedingung (Standard für Rechnungen)</label><select id="defaultPaymentTerm"></select></div>
   <div class="field"><label for="salutation">Anrede</label><select id="salutation"></select></div>
@@ -458,7 +461,7 @@ function tagKurz(d){const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);if(!
 // wie die Akte (seit 1.9.132): ein Datum, das für sich steht, immer mit Jahr -- kurz (tagKurz) nur in Listen und im Verlauf
 function tagLang(d){const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}.${m[2]}.${m[1]}`:''}
 // Seit 1.8.46 über fehlerText() (_fehlertext.html): eine 422-Liste erschien vorher als "[object Object]".
-const FELDNAMEN={name:'Name',first_name:'Vorname',last_name:'Nachname',company_name:'Firma',street:'Straße',postal_code:'PLZ',city:'Ort',country:'Land',email:'E-Mail',phone:'Telefon',mobile:'Mobil',customer_number:'Kundennummer',category:'Kundenkategorie',notes:'Notizen',is_consumer:'Verbraucher',info_type:'Typ',label:'Bezeichnung',value:'Wert',reason:'Begründung',lines:'Beträge',paid_on:'Ausgezahlt am',zahlung:'Betrag',amount:'Betrag'};
+const FELDNAMEN={ust_status:'Umsatzsteuerlich',ust_id:'USt-IdNr',leitweg_id:'Leitweg-ID',name:'Name',first_name:'Vorname',last_name:'Nachname',company_name:'Firma',street:'Straße',postal_code:'PLZ',city:'Ort',country:'Land',email:'E-Mail',phone:'Telefon',mobile:'Mobil',customer_number:'Kundennummer',category:'Kundenkategorie',notes:'Notizen',is_consumer:'Verbraucher',info_type:'Typ',label:'Bezeichnung',value:'Wert',reason:'Begründung',lines:'Beträge',paid_on:'Ausgezahlt am',zahlung:'Betrag',amount:'Betrag'};
 async function api(url,opt={}){const r=await fetch(url,opt);if(!r.ok)throw new Error(fehlerText(await r.json().catch(()=>null),r.status,FELDNAMEN));if(r.status===204)return null;return r.json()}
 
 // --- Reiter ---------------------------------------------------------------------------------------------------------------------------
@@ -740,9 +743,12 @@ function zahlungsbedingungText(){
   if(t)return `${t.label} (${t.days} Tage)${t.archived?' · archiviert':''}`;
   return customer.default_payment_term_id?'—':'Systemstandard';
 }
+// Seit 1.12.0 (E-Rechnung E1): umsatzsteuerlich Unternehmer -> E-Rechnung, sonst PDF; ungeklärt nennt die Rechnung unter „E-Rechnung“
+const UST_TEXT={unternehmer:'Unternehmer – E-Rechnung',kein_unternehmer:'kein Unternehmer – PDF',ungeklaert:'ungeklärt – vor der nächsten Rechnung festlegen'};
 function stammdatenZeichnen(){
   const zeilen=[['Kundennummer',customer.customer_number],['Kategorie',customer.category||'—'],
     ['Verbraucher',customer.is_consumer!==false?'ja – neue Angebote nach BGB mit VOB/C Abschnitt 4 und 5':'nein – neue Angebote nach VOB/B'],
+    ['Umsatzsteuerlich',UST_TEXT[customer.ust_status]||UST_TEXT.ungeklaert],['USt-IdNr',customer.ust_id],['Leitweg-ID',customer.leitweg_id],
     ['Zahlungsbedingung',zahlungsbedingungText()],['Rechnungen an',customer.email||'—'],['Ansprechpartner',customer.contact_person],
     ['Zweite E-Mail',customer.email_2],['Mobil',customer.phone&&customer.mobile?customer.mobile:null],['Fax',customer.fax],['Interne Notiz',customer.notes||'—']].filter(([,w])=>w);
   el('stammdatenListe').innerHTML=zeilen.map(([k,w])=>`<dt>${esc(k)}</dt><dd>${esc(w)}</dd>`).join('');
@@ -755,9 +761,9 @@ function renderCategorySelect(current){document.getElementById('category').inner
 // gekennzeichnet -- vorher fehlte sie, und das nächste Speichern setzte den Kunden auf den Systemstandard.
 function renderPaymentTermSelect(current){document.getElementById('defaultPaymentTerm').innerHTML=auswahlOptionen(paymentTerms,current,t=>`${t.label} (${t.days} Tage)`,{leer:'— Systemstandard verwenden —',aktiv:t=>!t.archived})}
 function renderSalutationSelect(current){const rows=(customerSalutationGroup.options||[]).filter(o=>o.active).sort((a,b)=>a.sort_order-b.sort_order),sel=document.getElementById('salutation');let html='<option value="">—</option>'+rows.map(o=>`<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');if(current&&!rows.some(o=>o.value===current))html+=`<option value="${esc(current)}">${esc(current)} · bisher</option>`;sel.innerHTML=html;sel.value=current||''}
-function stammdatenWerte(){return {customer_number:v('customerNumber'),category:v('category'),salutation:nv('salutation'),title:nv('title'),first_name:nv('firstName'),last_name:v('lastName'),contact_person:nv('contact'),street:nv('street'),country:v('country')||'Deutschland',postal_code:nv('zip'),city:nv('city'),email:nv('email'),email_2:nv('email2'),phone:nv('phone'),mobile:nv('mobile'),fax:nv('fax'),notes:nv('notes'),default_payment_term_id:v('defaultPaymentTerm')?Number(v('defaultPaymentTerm')):null,is_consumer:document.getElementById('isConsumer').checked}}
+function stammdatenWerte(){return {customer_number:v('customerNumber'),category:v('category'),salutation:nv('salutation'),title:nv('title'),first_name:nv('firstName'),last_name:v('lastName'),contact_person:nv('contact'),street:nv('street'),country:v('country')||'Deutschland',postal_code:nv('zip'),city:nv('city'),email:nv('email'),email_2:nv('email2'),phone:nv('phone'),mobile:nv('mobile'),fax:nv('fax'),notes:nv('notes'),default_payment_term_id:v('defaultPaymentTerm')?Number(v('defaultPaymentTerm')):null,is_consumer:document.getElementById('isConsumer').checked,ust_status:v('ustStatus'),ust_id:nv('ustId'),leitweg_id:nv('leitwegId')}}
 function stammdatenOeffnen(){
-  setv('customerNumber',customer.customer_number);renderCategorySelect(customer.category);renderSalutationSelect(customer.salutation);renderPaymentTermSelect(customer.default_payment_term_id);document.getElementById('isConsumer').checked=customer.is_consumer!==false;setv('title',customer.title);setv('firstName',customer.first_name);setv('lastName',customer.last_name);setv('contact',customer.contact_person);setv('street',customer.street);setv('country',customer.country);setv('zip',customer.postal_code);setv('city',customer.city);setv('email',customer.email);setv('email2',customer.email_2);setv('phone',customer.phone);setv('mobile',customer.mobile);setv('fax',customer.fax);setv('notes',customer.notes);
+  setv('customerNumber',customer.customer_number);renderCategorySelect(customer.category);renderSalutationSelect(customer.salutation);renderPaymentTermSelect(customer.default_payment_term_id);document.getElementById('isConsumer').checked=customer.is_consumer!==false;auswahlWert(el('ustStatus'),customer.ust_status||'ungeklaert');setv('ustId',customer.ust_id);setv('leitwegId',customer.leitweg_id);setv('title',customer.title);setv('firstName',customer.first_name);setv('lastName',customer.last_name);setv('contact',customer.contact_person);setv('street',customer.street);setv('country',customer.country);setv('zip',customer.postal_code);setv('city',customer.city);setv('email',customer.email);setv('email2',customer.email_2);setv('phone',customer.phone);setv('mobile',customer.mobile);setv('fax',customer.fax);setv('notes',customer.notes);
   stammdatenStand=stammdatenWerte();el('customerStatus').textContent='';el('stammdatenDialog').showModal();
 }
 aktion('stammdaten-bearbeiten',()=>stammdatenOeffnen());

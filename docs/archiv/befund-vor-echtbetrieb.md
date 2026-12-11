@@ -5012,8 +5012,10 @@ Vom Betrieb am 11.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.9
 Befund Arbeitsliste vom 11.12.2026 (Bericht im Archiv der Berichte, `befund_arbeitsliste_b8799ddd.txt`), vom Betrieb am selben Tag bestätigt mit den
 Entscheidungen: Nr. 9 „Unterlagen bleiben sichtbar; an der Gruppe „Auftrag storniert am TT.MM.JJJJ““; Nr. 12 „Stundenzettel druckt die DATEV-Personalnummer
 als „Personalnummer“; ohne Nummer keine Zeile“; Parkplatz „Kunde archivieren“ und „Abschließen ohne Rechnung“ als erledigt vermerken; die B-Punkte 1, 7, 9, 10
-und 12 als eine Version. Die Zahl „185 Zeilen“ aus einer älteren Aufgabenliste ließ sich keiner Liste im Repo, im Archiv oder im Git-Verlauf zuordnen (siehe
-Bericht); eine zweite Liste von Entwicklungspunkten gibt es nicht.
+und 12 als eine Version. Die Zahl „185 Zeilen“ aus einer älteren Aufgabenliste ließ sich keiner Liste von Entwicklungspunkten im Repo, im Archiv oder im
+Git-Verlauf zuordnen; eine zweite solche Liste gibt es nicht. Sehr wahrscheinlich stammt sie von der „Arbeitsliste“ des Adressimports (nicht zuordenbare Zeilen
+aus dem Altsystem, `list_unassigned()`; Zählung vom Server im Archiv „Webseite und Kundenportal“, Punkt 7: 186 Rohzeilen ohne Kunden) -- Arbeit für das Büro,
+keine Entwicklung (Nachtrag mit 1.12.0).
 
 ### Gebaut
 

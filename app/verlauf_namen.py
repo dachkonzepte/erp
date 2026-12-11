@@ -100,6 +100,7 @@ def _werte() -> dict[str, dict[str, str]]:
     from .defects import EVENT_KINDS, RELEASES, SOURCES as MANGEL_QUELLEN, STANCES, STATUSES as MANGEL_STATUS
     from .dunning_charges import BASIS_LABELS, KIND_LABELS as NEBENFORDERUNGEN
     from .dunning_texts import LEGAL_TEXT_LABELS
+    from .e_rechnung import E_RECHNUNG_TEXT, UST_STATUS_TEXT
     from .findings import ACTION_LABELS as BEFUND_MASSNAHMEN, SEVERITY_LABELS as BEFUND_SCHWERE
     from .option_settings import DEFAULT_OPTION_GROUPS
     from .payments import KIND_LABELS as ZAHLUNGSARTEN
@@ -171,6 +172,8 @@ def _werte() -> dict[str, dict[str, str]]:
         "unit": {"pschl.": "Pauschal (pschl.)"},
         # seit 1.9.127: Befund (nur am Befund eine Spalte dieses Namens)
         "severity": BEFUND_SCHWERE, "action": BEFUND_MASSNAHMEN,
+        # seit 1.12.0 (E-Rechnung E1): umsatzsteuerlich am Kunden, Pflicht an der Rechnung (app/e_rechnung.py)
+        "ust_status": gross(UST_STATUS_TEXT), "e_rechnung": gross(E_RECHNUNG_TEXT),
     }
 
 

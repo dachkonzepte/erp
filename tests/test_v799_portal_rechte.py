@@ -43,6 +43,7 @@ KEIN_ZUGRIFF = frozenset({
     'contract_template_sections', 'contract_templates', 'customer_documents', 'customer_extra_infos', 'customer_profiles', 'customers',
     'defect_events', 'defect_files', 'defects', 'dispatch_authorizations', 'dispatch_copies', 'dispatch_outcomes', 'document_categories',
     'document_email_templates', 'document_layout_backgrounds', 'document_layout_blocks', 'document_page_margins', 'dunning_legal_texts',
+    'einheit_codes',  # seit 1.12.0 (E-Rechnung E1)
     'email_dispatches', 'employee_absence_requests', 'employee_absences', 'employee_compensation_settings', 'employee_cost_allocation_settings',
     'employee_functions', 'employee_payroll_settings', 'employee_planning_settings', 'employee_profiles', 'employee_role_settings',
     'employee_target_hours', 'employee_work_time_models', 'employees', 'enabled_modules', 'failed_login_attempts', 'findings', 'import_batches',

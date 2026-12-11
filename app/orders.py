@@ -376,6 +376,12 @@ def field_accessible_property_ids(db: Session, employee_id: int) -> set[int]:
     return set(rows)
 
 
+def _e_rechnung(order: Order) -> dict:
+    from .e_rechnung import E_RECHNUNG_TEXT, pflicht  # lokal: app/e_rechnung.py liest Modelle, die dieses Modul kennt
+    stand = pflicht(order, order.customer)
+    return {"wert": stand.wert, "text": E_RECHNUNG_TEXT[stand.wert], "grund": stand.grund}
+
+
 def order_to_dict(order: Order, db: Session | None = None, include_sync_state: bool = True) -> dict:
     tax_key = db.get(TaxKey, order.tax_key_id) if (db is not None and order.tax_key_id) else None
     sections = sorted(order.sections, key=lambda x: (x.sort_order, x.id))
@@ -457,6 +463,10 @@ def order_to_dict(order: Order, db: Session | None = None, include_sync_state: b
         "customer_address": order.customer_address,
         "property_name": order.property_name,
         "property_address": order.property_address,
+        # Seit 1.12.0 (E-Rechnung E1): „Leistung für das Unternehmen des Kunden“ (leer = wie der Kunde) und was daraus für die E-Rechnung folgt
+        "fuer_unternehmen": order.fuer_unternehmen,
+        "kunde_ust_status": order.customer.ust_status if order.customer is not None else None,
+        "e_rechnung": _e_rechnung(order),
         "order_date": order.order_date,
         "execution_start": order.execution_start,
         "execution_end": order.execution_end,
@@ -564,10 +574,13 @@ def get_order_recipient_email(order: Order) -> str | None:
 
 
 def customer_snapshot(customer) -> dict:
-    """Name, Kundennummer und Anschrift des Kunden als Schnappschuss für Auftrag und Rechnung ("Straße, PLZ Ort")."""
+    """Name, Kundennummer und Anschrift des Kunden als Schnappschuss für Auftrag und Rechnung ("Straße, PLZ Ort"), seit 1.12.0 (E-Rechnung E1) die
+    Anschrift zusätzlich einzeln -- beide aus denselben Feldern, im selben Augenblick."""
     customer_city = " ".join(x for x in [customer.postal_code, customer.city] if x)
     return {"customer_name": customer.name, "customer_number": customer.customer_number,
-            "customer_address": _address(customer.street, customer_city)}
+            "customer_address": _address(customer.street, customer_city),
+            "customer_street": customer.street, "customer_postal_code": customer.postal_code, "customer_city": customer.city,
+            "customer_country": customer.country}
 
 
 def change_orders_customer(db: Session, project_id: int, customer, *, reason: str, user_id: int | None = None,
@@ -715,9 +728,8 @@ def _copy_quote_scope_to_order(db: Session, order: Order, quote) -> None:
     order.outro_text_2 = quote.outro_text_2
     if not order.contract_basis_manual:
         order.contract_basis = meta.contract_basis
-    order.customer_name = customer.name
-    order.customer_number = customer.customer_number
-    order.customer_address = _address(customer.street, customer_city)
+    for key, value in customer_snapshot(customer).items():  # seit 1.12.0 eine Stelle, mit der Anschrift einzeln
+        setattr(order, key, value)
     if prop:
         prop_city = " ".join(x for x in [prop.postal_code, prop.city] if x)
         order.property_name = prop.name

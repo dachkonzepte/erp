@@ -25,7 +25,7 @@ from .routers import (
     dashboard, document_categories, document_email_templates, document_layout, email_settings, employees, field_defects, field_view, findings, imports, incoming_invoices, inquiries, inspection_templates, invoices, labor_rate, maintenance_contracts, materials, modules, notice_letters, operational_assets, orders,
     outlook_sync_settings, pages, payment_terms, payments, planning, project_documents, project_participants, project_pipeline_columns, projects, properties, property_documents, quick_service_orders, quotes, recurring_costs, reminders,
     resource_planning, roof_areas, schlechtwetter, search, service_reports, services, settings, task_columns, tasks, tax_keys, time_backoffice, time_tracking, users,
-    aufbewahrung, betrieb, kontaktvermerke, kundenportal, portal_freigaben, webanfragen, work_preparation, zeiten,
+    aufbewahrung, betrieb, e_rechnung, kontaktvermerke, kundenportal, portal_freigaben, webanfragen, work_preparation, zeiten,
 )
 from .version import APP_VERSION
 
@@ -149,6 +149,7 @@ app.include_router(payments.router)  # seit 1.8.78: Zahlungseingänge
 app.include_router(dunning_charges.router)  # seit 1.8.80: Mahngebühren, Pauschale, Verzugsbeginn
 app.include_router(payment_terms.router)
 app.include_router(tax_keys.router)
+app.include_router(e_rechnung.router)  # seit 1.12.0 (E-Rechnung E1)
 app.include_router(changelog.router)
 app.include_router(reminders.router)
 app.include_router(email_settings.router)

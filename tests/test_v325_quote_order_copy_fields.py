@@ -59,6 +59,12 @@ ORDER_FIELDS: dict[type, dict[str, tuple]] = {
         "customer_name": eigen("Schnappschuss aus dem Kunden des Projekts, nicht aus dem Angebot"),
         "customer_number": eigen("Schnappschuss aus dem Kunden des Projekts"),
         "customer_address": eigen("Schnappschuss aus dem Kunden des Projekts"),
+        # seit 1.12.0 (E-Rechnung E1): dieselbe Anschrift einzeln, aus derselben Stelle (app/orders.py::customer_snapshot())
+        "customer_street": eigen("Schnappschuss aus dem Kunden des Projekts (seit 1.12.0)"),
+        "customer_postal_code": eigen("Schnappschuss aus dem Kunden des Projekts (seit 1.12.0)"),
+        "customer_city": eigen("Schnappschuss aus dem Kunden des Projekts (seit 1.12.0)"),
+        "customer_country": eigen("Schnappschuss aus dem Kunden des Projekts (seit 1.12.0)"),
+        "fuer_unternehmen": eigen("Leistung für das Unternehmen des Kunden -- am Auftrag festgelegt, leer = wie der Kunde (seit 1.12.0)"),
         "customer_id": eigen("Vertragspartner, beim Beauftragen vom Projekt festgehalten (seit 1.8.80); wechselt nur mit dem "
                              "Kunden des Projekts und mit Begründung"),
         "property_name": eigen("Schnappschuss aus dem Objekt des Projekts"),

@@ -58,7 +58,7 @@ def menue(rolle):
     admin, finanzen = rolle == "admin", rolle in ("admin", "buero_finanzen")
     gruppen = [
         ["Firma", ["Unternehmensdaten", "Erscheinungsbild"]],
-        ["Finanzen", ["Nummernkreise", "Steuer", "Zahlungsbedingungen", "Mahnwesen"]],
+        ["Finanzen", ["Nummernkreise", "Steuer", "E-Rechnung", "Zahlungsbedingungen", "Mahnwesen"]],  # „E-Rechnung“ seit 1.12.0
         ["Kalkulation", ["Stundenverrechnungssatz", "Kalkulationsgrundlagen", "Kontenstamm"]] if finanzen else None,
         ["Vorlagen und Texte", ["Dokumentlayout", "E-Mail-Vorlagen", "Textbausteine", "Checklisten-Vorlagen", "Prüfvorlagen"]],
         ["Rechtstexte", ["Vertragsgrundlagen", "Vertragsvorlagen", "Vorbehalte", "Mahn-Rechtstexte"]],
@@ -75,6 +75,7 @@ def menue(rolle):
 
 UEBERSCHRIFTEN = {
     "general": "Unternehmensdaten", "appearance": "Erscheinungsbild", "numbers": "Nummernkreise", "tax-keys": "Steuer",
+    "e-rechnung": "E-Rechnung",  # seit 1.12.0
     "payment-terms": "Zahlungsbedingungen", "reminder-levels": "Mahnwesen", "labor-rate": "Stundenkostenverrechnungssatz",
     "calculation": "Weitere Kalkulationsgrundlagen", "accounts": "Kontenstamm", "document-layout": "Dokumentlayout",
     "email-templates": "E-Mail-Vorlagen", "text-blocks": "Textbausteine", "contract-bases": "Vertragsgrundlagen",

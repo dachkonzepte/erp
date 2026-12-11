@@ -3,7 +3,7 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, ClassVar, Literal
 from urllib.parse import urlparse
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, computed_field, create_model, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, computed_field, create_model, field_validator, model_validator
 
 from .berlin_time import berlin_today
 from .kran_uhrzeit import UHRZEIT_PAAR, paar_pruefen, uhrzeit_pruefen
@@ -46,6 +46,44 @@ PflichttextWennDa = Annotated[str | None, BeforeValidator(_ohne_rand)]
 # von Numeric(p,s); bei mehr als 15 Stellen (Numeric(18,…)) ZAHL_12 = 999.999.999.999: die Grenze steht in der Antwort als JSON-Zahl und in der Meldung,
 # 18 Stellen kämen dort gerundet an.
 INT4_MIN, INT4_MAX = -2_147_483_648, 2_147_483_647
+
+
+# --- E-Rechnung, Stufe E1 (seit 1.12.0, app/e_rechnung.py) ------------------------------------------------------------------------------------
+def _ust_status(value):
+    from .e_rechnung import UST_STATUS
+    if value is not None and value not in UST_STATUS:
+        raise ValueError("„Umsatzsteuerlich“: unternehmer, kein_unternehmer oder ungeklaert.")
+    return value
+
+
+def _ust_id(value):
+    from .e_rechnung import ust_id_normal
+    return ust_id_normal(value) if isinstance(value, str) else value
+
+
+def _leitweg(value):
+    from .e_rechnung import leitweg_normal
+    return leitweg_normal(value) if isinstance(value, str) else value
+
+
+def _einheit_code(value):
+    from .e_rechnung import einheit_code_normal
+    return einheit_code_normal(value) if isinstance(value, str) else value
+
+
+def _ust_kategorie(value):
+    from .e_rechnung import UST_KATEGORIEN
+    text = (value or "").strip().upper() if isinstance(value, str) else value
+    if text and text not in UST_KATEGORIEN:
+        raise ValueError("Kategorie der Umsatzsteuer: " + ", ".join(UST_KATEGORIEN) + ".")
+    return text or None
+
+
+# AfterValidator: erst Typ und Länge (zu lang = 422 mit Feld und Grenze wie jedes Feld, tests/test_v750_laengen.py), dann Prüfung und Normalform
+UstStatus = Annotated[str, AfterValidator(_ust_status)]
+UstId = Annotated[str | None, AfterValidator(_ust_id)]
+LeitwegId = Annotated[str | None, AfterValidator(_leitweg)]
+UstKategorie = Annotated[str | None, AfterValidator(_ust_kategorie)]
 NUMERIC_4_1 = Decimal("999.9")
 NUMERIC_5_1 = Decimal("9999.9")
 NUMERIC_5_2 = Decimal("999.99")
@@ -282,6 +320,10 @@ class CustomerCreate(BaseModel):
     default_payment_term_id: int | None = None
     # Verbraucher nach § 13 BGB (seit 1.8.21), Vorgabe ja -- steuert die Vertragsgrundlage neuer Angebote.
     is_consumer: bool = True
+    # E-Rechnung (seit 1.12.0, Stufe E1): umsatzsteuerlich (Vorgabe ungeklärt), USt-IdNr und Leitweg-ID -- geprüft und normalisiert (app/e_rechnung.py)
+    ust_status: UstStatus = Field(default="ungeklaert", max_length=20)
+    ust_id: UstId = Field(default=None, max_length=20)
+    leitweg_id: LeitwegId = Field(default=None, max_length=50)
     extra_infos: list[CustomerExtraInfoCreate] = Field(default_factory=list)
 
 
@@ -305,7 +347,7 @@ class CustomerOut(_felder_ohne_pruefung(CustomerCreate, "_CustomerCreateFelder")
 class CustomerUpdate(PartialUpdate):
     """Seit 1.9.136 ein Teil-Update (Regel 22): jedes Feld darf fehlen und bleibt dann stehen; Name, Kategorie, Land und „Verbraucher“ dürfen
     nicht ausdrücklich leer sein. Bis 1.9.135 Pflicht last_name und Vorgaben „Privatkunde“/„Deutschland“ für weggelassene Felder."""
-    NOT_NULL = frozenset({"last_name", "category", "country", "is_consumer"})
+    NOT_NULL = frozenset({"last_name", "category", "country", "is_consumer", "ust_status"})
     customer_number: str | None = Field(default=None, max_length=50)
     salutation: str | None = Field(default=None, max_length=50)
     title: str | None = Field(default=None, max_length=80)
@@ -325,6 +367,9 @@ class CustomerUpdate(PartialUpdate):
     notes: str | None = None
     default_payment_term_id: int | None = None
     is_consumer: bool | None = None  # weggelassen = unverändert (seit 1.8.21), ausdrücklich null 422 (seit 1.9.136)
+    ust_status: Annotated[str | None, AfterValidator(_ust_status)] = Field(default=None, max_length=20)  # seit 1.12.0
+    ust_id: UstId = Field(default=None, max_length=20)
+    leitweg_id: LeitwegId = Field(default=None, max_length=50)
 
 
 class CustomerExtraInfoUpdate(CustomerExtraInfoCreate):
@@ -2027,6 +2072,7 @@ class OrderUpdate(PartialUpdate):
     intro_text: str | None = None
     outro_text: str | None = None
     outro_text_2: str | None = None
+    fuer_unternehmen: bool | None = None  # seit 1.12.0 (E-Rechnung E1): null = wie der Kunde
 
     @field_validator("status")
     @classmethod
@@ -2113,6 +2159,13 @@ class OrderRevisionOut(BaseModel):
     created_at: datetime
 
 
+class ERechnungPflichtOut(BaseModel):
+    """Ist eine E-Rechnung Pflicht? (seit 1.12.0, app/e_rechnung.py::pflicht())"""
+    wert: str
+    text: str
+    grund: str | None = None
+
+
 class OrderOut(BaseModel):
     id: int
     order_number: str
@@ -2134,6 +2187,9 @@ class OrderOut(BaseModel):
     contract_basis_manual: bool = False
     contract_basis_clause_reviewed: bool | None = None
     customer_id: int | None = None
+    fuer_unternehmen: bool | None = None  # seit 1.12.0 (E-Rechnung E1)
+    kunde_ust_status: str | None = None
+    e_rechnung: ERechnungPflichtOut | None = None
     customer_name: str
     customer_number: str | None
     customer_address: str | None
@@ -2608,6 +2664,7 @@ class TaxKeyOut(BaseModel):
     notice_text: str | None
     is_default: bool
     archived: bool
+    ust_kategorie: str | None = None  # seit 1.12.0 (E-Rechnung E1)
 
 
 class ChangelogEntryOut(BaseModel):
@@ -3096,16 +3153,81 @@ class ReminderEmailSend(BaseModel):
     dispatch_key: Pflichttext = Field(min_length=8, max_length=80)  # seit 1.8.17: Schlüssel des Versandauftrags
 
 
+def _kategorie_passt(model):
+    from .e_rechnung import kategorie_grund
+    grund = kategorie_grund(model.ust_kategorie, model.vat_rate)
+    if grund:
+        raise ValueError(grund)
+    return model
+
+
 class TaxKeyCreate(BaseModel):
     label: Pflichttext = Field(min_length=1, max_length=120)
     vat_rate: Decimal = Field(ge=0, le=100)
     notice_text: str | None = None
+    ust_kategorie: UstKategorie = Field(default=None, max_length=2)  # seit 1.12.0 (E-Rechnung E1)
+
+    @model_validator(mode="after")
+    def _kategorie_zum_satz(self):
+        return _kategorie_passt(self)
 
 
 class TaxKeyUpdate(BaseModel):
+    """Volles Formular (tests/test_v329_update_handler_struktur.py, BEKANNT): seit 1.12.0 mit der Kategorie als Pflichtfeld ohne Vorgabe -- fehlt sie, 422,
+    statt sie still zu leeren (Regel 22)."""
     label: Pflichttext = Field(min_length=1, max_length=120)
     vat_rate: Decimal = Field(ge=0, le=100)
     notice_text: str | None = None
+    ust_kategorie: UstKategorie = Field(max_length=2)
+
+    @model_validator(mode="after")
+    def _kategorie_zum_satz(self):
+        return _kategorie_passt(self)
+
+
+class EinheitCodeIn(BaseModel):
+    """Code einer Einheit setzen (seit 1.12.0): leer = Code entfernen."""
+    einheit: Pflichttext = Field(min_length=1, max_length=50)
+    code: Annotated[str | None, AfterValidator(_einheit_code)] = Field(default=None, max_length=3)  # erst die Länge (test_v750), dann die Prüfung
+
+
+class EinheitCodeOut(BaseModel):
+    einheit: str
+    code: str | None
+    in_auswahlliste: bool
+    benutzt: bool
+
+
+class KundeUstOut(BaseModel):
+    """Ein Kunde mit ungeklärtem Status „umsatzsteuerlich“ und dem Vorschlag (seit 1.12.0)."""
+    id: int
+    name: str
+    listen_name: str
+    customer_number: str | None
+    kategorie: str
+    verbraucher: bool
+    vorschlag: str
+    vorschlag_text: str
+
+
+class KundenVorschlagIn(BaseModel):
+    customer_ids: list[Annotated[int, Field(ge=1, le=INT4_MAX)]] = Field(min_length=1, max_length=2000)
+
+
+class KundenVorschlagOut(BaseModel):
+    uebernommen: int
+    unveraendert: int
+
+
+class ERechnungStandOut(BaseModel):
+    """Stand der E-Rechnung an einer Rechnung (seit 1.12.0): im Entwurf live mit Prüfliste, festgeschrieben eingefroren (wert leer = vor 1.12.0)."""
+    festgeschrieben: bool
+    wert: str | None
+    text: str
+    grund: str | None = None
+    kunde_ust_id: str | None = None
+    kunde_leitweg_id: str | None = None
+    pruefliste: list[str] = Field(default_factory=list)
 
 
 class PaymentTermOut(BaseModel):

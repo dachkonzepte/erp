@@ -4,6 +4,22 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.12.0 – E-Rechnung, Stufe E1: Stammdaten und Schnappschuss
+
+Ab 01.01.2027 gehen Rechnungen an Unternehmer als E-Rechnung hinaus (Befund vom 11.12.2026, Antworten des Betriebs B1–B12; neues Archiv
+`docs/archiv/e-rechnung.md`). Diese erste Stufe legt die Angaben an, die das XML (E2) und das Hybrid-PDF (E3) brauchen, und friert sie beim Festschreiben ein:
+am Kunden „umsatzsteuerlich“ (Unternehmer, kein Unternehmer, ungeklärt -- bewusst nicht dasselbe wie „Verbraucher“, ein privater Vermieter ist Unternehmer),
+USt-IdNr und Leitweg-ID, beide geprüft (die Leitweg-ID samt Prüfziffer); am Auftrag „Leistung für das Unternehmen des Kunden“ (leer = wie der Kunde) und die
+Anschrift des Kunden einzeln neben dem Text; an jedem Steuerschlüssel die Kategorie der Umsatzsteuer (S nur mit einem Satz über 0 %); je Einheit der Code nach
+UN/ECE Rec 20. Jeder Kunde beginnt „ungeklärt“; den Vorschlag aus „Verbraucher“ und Kategorie (WEG und Hausverwaltung wie Gewerbekunden) übernimmt das Büro per
+Klick, einzeln in der Kundenakte oder gesammelt unter Einstellungen → E-Rechnung.
+
+Beim Festschreiben hält jede Rechnung fest, ob die E-Rechnung Pflicht ist und warum, dazu die Anschrift einzeln, USt-IdNr und Leitweg-ID des Kunden; ein
+Storno übernimmt sie von der stornierten Rechnung, die er korrigiert. Die Rechnungsseite zeigt in der Karte „E-Rechnung“ den Stand und im Entwurf, was noch
+fehlt (Firmendaten, Kunde ungeklärt, Anschrift nur als Text, Kategorie, § 13b ohne USt-IdNr, Einheit ohne Code) -- in dieser Stufe nur als Hinweis, gesperrt
+wird erst mit dem Hybrid-PDF. Die Migration übernimmt die Anschrift einzeln nur für Aufträge, deren Text genau der Anschrift ihres Kunden entspricht, und setzt
+die Kategorien der vier Vorgabe-Schlüssel.
+
 ## 1.11.99 – Arbeitsliste: Versandverlauf, Plantafel dunkel, Storno im Portal, Kalender lesend, Personalnummer
 
 Fünf Punkte der Arbeitsliste, eingeordnet im Befund vom 11.12.2026 und vom Betrieb entschieden (Archiv „Befund vor dem Echtbetrieb“, „Umsetzung 1.11.99“).

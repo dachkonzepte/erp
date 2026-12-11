@@ -74,9 +74,10 @@ def test_steuerschluessel_anlegen():
 def test_steuerschluessel_bearbeiten():
     db = db_session()
     key = create_tax_key(db, "Privat", Decimal("19.00"))
-    updated = update_tax_key(db, key.id, "Privat (neu)", Decimal("19.00"), "Neuer Text")
+    updated = update_tax_key(db, key.id, "Privat (neu)", Decimal("19.00"), "Neuer Text", ust_kategorie="S")  # seit 1.12.0 mit Kategorie
     assert updated.label == "Privat (neu)"
     assert updated.notice_text == "Neuer Text"
+    assert updated.ust_kategorie == "S"
 
 
 # ---------------------------------------------------------------------------
@@ -146,7 +147,7 @@ def test_steuerschluessel_bei_rechnung_setzt_mwst_und_friert_hinweistext_ein():
     assert invoice.tax_notice_text == "Reverse Charge Hinweis."
 
     # Hinweistext danach in den Einstellungen geändert -- darf die Rechnung nicht mehr beeinflussen (Snapshot-Prinzip)
-    update_tax_key(db, key_13b.id, "§13b Bauleistungen", Decimal("0.00"), "Geänderter Text.")
+    update_tax_key(db, key_13b.id, "§13b Bauleistungen", Decimal("0.00"), "Geänderter Text.", ust_kategorie="AE")  # Kategorie seit 1.12.0
     db.refresh(invoice)
     assert invoice.tax_notice_text == "Reverse Charge Hinweis."  # unverändert
 

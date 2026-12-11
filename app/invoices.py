@@ -440,6 +440,10 @@ def _reject(db: Session, error: Exception) -> Exception:
     return error
 
 
+# Seit 1.12.0 (E-Rechnung E1): die Anschrift des Kunden einzeln -- an Auftrag und Rechnung gleich benannt.
+ANSCHRIFT_EINZELN = ("customer_street", "customer_postal_code", "customer_city", "customer_country")
+
+
 def _snapshot_order_fields(db: Session, order: Order) -> dict:
     tax_notice_text = None
     if order.tax_key_id is not None:
@@ -449,6 +453,7 @@ def _snapshot_order_fields(db: Session, order: Order) -> dict:
         "customer_name": order.customer_name,
         "customer_number": order.customer_number,
         "customer_address": order.customer_address,
+        **{k: getattr(order, k) for k in ANSCHRIFT_EINZELN},  # seit 1.12.0 (E-Rechnung E1)
         "property_name": order.property_name,
         "property_address": order.property_address,
         "vat_rate": order.vat_rate,
@@ -1282,6 +1287,11 @@ def finalize_and_send_invoice(db: Session, invoice: Invoice) -> Invoice:
         invoice.customer_name = order.customer_name
         invoice.customer_number = order.customer_number
         invoice.customer_address = order.customer_address
+        for key in ANSCHRIFT_EINZELN:  # seit 1.12.0 (E-Rechnung E1)
+            setattr(invoice, key, getattr(order, key))
+    # Seit 1.12.0 (E-Rechnung E1): ob die E-Rechnung Pflicht ist und warum, dazu USt-IdNr und Leitweg-ID des Kunden -- eingefroren wie die Anschrift,
+    # jede Art; der Storno wie die stornierte Rechnung (app/e_rechnung.py::fuer_rechnung()).
+    _e_rechnung_einfrieren(db, invoice)
     # Seit 1.8.85 (R4b Punkt 2): die Abzüge der Endrechnung, wie sie unter der Sperre gelten -- vor dem Statuswechsel, danach
     # rechnet die Schlussrechnung mit ihnen statt mit den gerade gültigen.
     if invoice.invoice_type == "schluss":
@@ -1317,6 +1327,12 @@ def finalize_and_send_invoice(db: Session, invoice: Invoice) -> Invoice:
     db.commit()
     db.refresh(invoice)
     return invoice
+
+
+def _e_rechnung_einfrieren(db: Session, invoice: Invoice) -> None:
+    from .e_rechnung import fuer_rechnung  # lokal: app/e_rechnung.py importiert aus diesem Modul (_customer_at_finalize)
+    stand, invoice.kunde_ust_id, invoice.kunde_leitweg_id = fuer_rechnung(db, invoice)
+    invoice.e_rechnung, invoice.e_rechnung_grund = stand.wert, stand.grund[:255]
 
 
 def _recompute_draft(db: Session, invoice: Invoice) -> None:
@@ -1497,6 +1513,7 @@ def create_storno_draft(db: Session, original: Invoice) -> Invoice:
         storno_of_invoice_id=original.id, invoice_date=berlin_today(),
         customer_name=original.customer_name, customer_number=original.customer_number,
         customer_address=original.customer_address, property_name=original.property_name,
+        **{k: getattr(original, k) for k in ANSCHRIFT_EINZELN},  # seit 1.12.0 (E-Rechnung E1)
         property_address=original.property_address, vat_rate=original.vat_rate,
         tax_key_id=original.tax_key_id, tax_notice_text=original.tax_notice_text,
         progress_description=f"Stornierung zu Rechnung {original.invoice_number or '(Entwurf)'}",

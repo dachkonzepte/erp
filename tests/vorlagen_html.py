@@ -59,7 +59,8 @@ ARRAY_FOLGEN = {"filter", "slice", "sort", "reverse", "concat", "flat"}
 RUECKRUF_INDEX = {"map", "forEach", "filter", "some", "every", "find", "findIndex", "flatMap"}
 # Felder "id"/"…_id", deren Wert Text ist (Import, Outlook, Steuernummer, Audit, Microsoft 365): sie gelten nicht als ID.
 TEXT_IDS = {"external_id", "source_external_id", "service_external_id", "vat_id", "entity_id", "graph_tenant_id", "graph_client_id",
-            "tenant_id", "client_id", "outlook_event_id", "series_master_id"}
+            "tenant_id", "client_id", "outlook_event_id", "series_master_id",
+            "ust_id", "kunde_ust_id", "leitweg_id", "kunde_leitweg_id"}  # seit 1.12.0: USt-IdNr und Leitweg-ID sind Text
 WERTE_SICHER = {"true", "false", "null", "undefined", "NaN", "Infinity"}
 URL_ATTRIBUTE = {"href", "src", "action", "formaction", "poster", "xlink:href", "data"}
 _ERLAUBTER_ANFANG = re.compile(r"(?:/(?![/\\])|#|\?|mailto:|tel:|https?://)", re.I)

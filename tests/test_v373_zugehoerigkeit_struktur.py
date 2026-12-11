@@ -51,7 +51,7 @@ MAX_TIEFE = 6
 _PERSON = ("Mitarbeiter bzw. Konto des Betriebs -- gehört keinem Objekt, Auftrag oder Kunden; wer sich selbst eintragen darf, "
            "regelt die Rolle (_employee_for_request(), _time_entry_employee_for_request())")
 _STAMM = "Stammsatz des Betriebs (Katalog, Einstellung, Betriebsmittel) -- gehört keinem Objekt, Auftrag oder Kunden"
-_KEINE_ID = "kein Datensatz: Text (USt-IdNr., Microsoft-365-Mandant/-Anwendung)"
+_KEINE_ID = "kein Datensatz: Text (USt-IdNr., Leitweg-ID, Microsoft-365-Mandant/-Anwendung)"
 
 STAMMDATEN = {
     "employee_id": _PERSON, "employee_ids": _PERSON, "created_by_employee_id": _PERSON, "assigned_employee_id": _PERSON,
@@ -66,6 +66,7 @@ STAMMDATEN = {
     "operational_asset_id": _STAMM, "recurring_cost_id": _STAMM, "template_id": "Checklisten-Vorlage -- " + _STAMM,
     "layer_type_id": "Schichttyp -- " + _STAMM,
     "vat_id": _KEINE_ID, "tenant_id": _KEINE_ID, "client_id": _KEINE_ID,
+    "ust_id": _KEINE_ID, "leitweg_id": _KEINE_ID,  # seit 1.12.0 (E-Rechnung E1), am Kunden
 }
 
 # "Erfasst von" / "geschlossen von" setzt seit 1.8.70 der Server aus der Anmeldung -- kein Schema darf sie annehmen.
@@ -294,6 +295,9 @@ _AUFTRAG_FEHLT = 'if order is None: raise ValueError("Auftrag wurde nicht gefund
 
 # {"METHODE /pfad feld": (Grund, Funktion mit der Existenzprüfung, Vergleich)} -- geprüft wie GEPRUEFT.
 FREI = {
+    "POST /api/e-rechnung/kunden-vorschlag customer_ids": (
+        "wählt die Kunden, deren Vorschlag „umsatzsteuerlich“ übernommen wird (seit 1.12.0) -- jeder vorhandene ist richtig; unbekannt 404, im Archiv "
+        "409, je für die ganze Anfrage", "routers.e_rechnung.post_kunden_vorschlag", "fehlt = [i for i in ids if i not in kunden] if fehlt"),
     "POST /api/payments customer_id": (_BESITZER + " (Kunde der Zahlung; zugeordnet wird nur auf seine Rechnungen)",
                                        "payments.book_payment", "if db.get(Customer, customer_id) is None"),
     "POST /api/projects customer_id": (_BESITZER, "routers.projects.create_project",

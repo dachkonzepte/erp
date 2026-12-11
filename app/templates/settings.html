@@ -96,6 +96,7 @@
       <div class="settings-menu">
         <button type="button" data-settings-section="numbers" onclick="showSettingsSection('numbers')">Nummernkreise<span class="menu-sub">Kunden, Angebote, Rechnungen …</span></button>
         <button type="button" data-settings-section="tax-keys" onclick="showSettingsSection('tax-keys')">Steuer<span class="menu-sub">Steuerschlüssel: §13b, Privat, Gewerbe, Solar …</span></button>
+        <button type="button" data-settings-section="e-rechnung" onclick="showSettingsSection('e-rechnung')">E-Rechnung<span class="menu-sub">Codes der Einheiten, Kunden ungeklärt</span></button>
         <button type="button" data-settings-section="payment-terms" onclick="showSettingsSection('payment-terms')">Zahlungsbedingungen<span class="menu-sub">Fälligkeit, Skonto, Kundenvorgabe</span></button>
         <button type="button" data-settings-section="reminder-levels" onclick="showSettingsSection('reminder-levels')">Mahnwesen<span class="menu-sub">Mahnstufen, Gebühren und Zinsen, Basiszinssatz</span></button>
       </div>
@@ -320,11 +321,24 @@
       <div class="fields">
         <div class="field"><label>Bezeichnung</label><input id="tkLabel" placeholder="z. B. §13b Bauleistungen"></div>
         <div class="field"><label>MwSt.-Satz %</label><input id="tkVatRate" type="text" inputmode="decimal" data-zahl data-min="0" data-max="100" placeholder="19"></div>
+        <div class="field"><label for="tkKategorie">Kategorie für die E-Rechnung</label><select id="tkKategorie"><option value="">— noch nicht festgelegt —</option><option value="S">S – Normalsatz oder ermäßigter Satz</option><option value="AE">AE – § 13b (Steuerschuldnerschaft des Leistungsempfängers)</option><option value="Z">Z – Nullsatz</option><option value="E">E – steuerbefreit</option><option value="K">K – innergemeinschaftliche Lieferung</option><option value="G">G – Ausfuhr</option><option value="O">O – nicht steuerbar</option></select><div class="muted small">S nur mit einem Satz über 0 %, jede andere nur mit 0 %.</div></div>
         <div class="field full"><label>Hinweistext auf dem Dokument <span class="muted small">(optional)</span></label><textarea id="tkNoticeText" placeholder="z. B. Steuerschuldnerschaft des Leistungsempfängers gemäß § 13b UStG."></textarea></div>
       </div>
       <button id="taxKeySave" data-geld-knopf onclick="saveTaxKey()">Hinzufügen</button> <button id="taxKeyCancel" class="secondary" onclick="hideTaxKeyEditor()">Abbrechen</button>
     </div>
-    <div class="list-narrow" style="overflow:auto;margin-top:14px"><table><thead><tr><th>Bezeichnung</th><th>MwSt.-Satz</th><th>Status</th><th></th></tr></thead><tbody id="taxKeyRows"></tbody></table></div>
+    <div class="list-narrow" style="overflow:auto;margin-top:14px"><table><thead><tr><th>Bezeichnung</th><th>MwSt.-Satz</th><th>Kategorie</th><th>Status</th><th></th></tr></thead><tbody id="taxKeyRows"></tbody></table></div>
+  </section>
+  <section class="card settings-section" id="settings-e-rechnung">
+    <div class="section-title"><div><h2 style="margin-bottom:4px">E-Rechnung</h2><div class="muted small">Ab 01.01.2027 gehen Rechnungen als E-Rechnung (ZUGFeRD) hinaus – an Unternehmer ist das Pflicht. Hier stehen die Angaben, die das ERP dafür braucht: der Code jeder Einheit und welche Kunden umsatzsteuerlich noch ungeklärt sind. Die Kategorie der Steuer steht am Steuerschlüssel (Bereich „Steuer“).</div></div></div>
+    <h3>Codes der Einheiten</h3>
+    <div class="muted small">Code nach UN/ECE Rec 20 – z. B. H87 Stück, MTR Meter, MTK m², HUR Stunde, LS pauschal. Jede Einheit, die in einem Auftrag oder einer Rechnung vorkommt, braucht einen; ohne Code nennt die Rechnung sie unter „E-Rechnung“.</div>
+    {% if not geld %}<div class="hint" data-geld-nur-lesen>Die Codes der Einheiten ändern Admin und Büro – Finanzen – du kannst sie lesen. Den Vorschlag „umsatzsteuerlich“ übernimmt jedes Büro.</div>{% endif %}
+    <div class="list-narrow" id="einheitBox" style="overflow:auto;margin-top:10px"><table><thead><tr><th>Einheit</th><th>Code</th><th>Kommt vor</th><th></th></tr></thead><tbody id="einheitRows"></tbody></table></div>
+    <div id="einheitStatus" class="status"></div>
+    <h3 style="margin-top:22px">Kunden: umsatzsteuerlich ungeklärt</h3>
+    <div class="muted small">Unternehmer bekommen eine E-Rechnung, andere wie bisher ein PDF. Der Vorschlag kommt aus „Verbraucher“ und der Kategorie – ein privater Vermieter ist aber umsatzsteuerlich Unternehmer. Erst prüfen, dann übernehmen; einzeln geht es in der Kundenakte.</div>
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="secondary" data-klick="ust-alle">Alle markieren</button><button type="button" data-klick="ust-uebernehmen">Vorschlag übernehmen</button><span id="ustStatus" class="status"></span></div>
+    <div class="list-narrow" style="overflow:auto;margin-top:10px"><table><thead><tr><th></th><th>Kunde</th><th>Kategorie</th><th>Verbraucher</th><th>Vorschlag</th></tr></thead><tbody id="ustRows"></tbody></table></div>
   </section>
 
   <section class="card settings-section" id="settings-reminder-levels">
@@ -1180,7 +1194,7 @@ const esc=v=>String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&
   refreshStatusColors();
 })();
 const v=id=>document.getElementById(id).value.trim();const nv=id=>v(id)||null;const setv=(id,x)=>document.getElementById(id).value=x??'';
-const SETTINGS_SECTIONS=['general','appearance','numbers','tax-keys','payment-terms','reminder-levels','labor-rate','calculation','accounts','document-layout','email-templates','text-blocks','contract-bases','contract-templates','notice-reservations','dunning-legal-texts','option-lists','roof-layers','component-types','document-categories','time-entry-types','time-entry-activities','absence-types','planning','deadlines','maintenance','project-pipeline','tasks','mobile','employee-functions','time-rules','email-settings','outlook-sync','ai-settings','modules','recurring-costs','incoming-invoices','operational-assets'];
+const SETTINGS_SECTIONS=['general','appearance','numbers','tax-keys','e-rechnung','payment-terms','reminder-levels','labor-rate','calculation','accounts','document-layout','email-templates','text-blocks','contract-bases','contract-templates','notice-reservations','dunning-legal-texts','option-lists','roof-layers','component-types','document-categories','time-entry-types','time-entry-activities','absence-types','planning','deadlines','maintenance','project-pipeline','tasks','mobile','employee-functions','time-rules','email-settings','outlook-sync','ai-settings','modules','recurring-costs','incoming-invoices','operational-assets'];
 // Seit 1.8.112 (neue Ordnung): drei frühere Bereiche sind in "Fristen und Erinnerungen" aufgegangen -- ihre Adresse gilt weiter.
 const FRUEHERE_ADRESSEN={'recurring-costs':'deadlines','incoming-invoices':'deadlines','operational-assets':'deadlines'};
 // Menüpunkte, die einen gemeinsamen Bereich zeigen: Textbausteine die Auswahllisten (nur die Vor- und Schlusstexte), die drei
@@ -1220,6 +1234,8 @@ async function load(){
     lade('Feiertage','feiertage','/api/planning/holidays',[],ph=>{planningHolidays=ph;renderHolidays()}),
     lade('Zahlungsbedingungen','zahlungsbedingungen','/api/payment-terms?include_archived=true',[],pt=>{paymentTerms=pt;renderPaymentTerms()}),
     lade('Steuerschlüssel','steuerschluessel','/api/tax-keys?include_archived=true',[],tk=>{taxKeys=tk;renderTaxKeys()}),
+    lade('Codes der Einheiten','einheiten','/api/e-rechnung/einheiten',[],d=>{einheiten=d;renderEinheiten()}),
+    lade('Kunden ungeklärt','ust-kunden','/api/e-rechnung/kunden-ungeklaert',[],d=>{ustKunden=d;renderUstKunden()}),
     lade('Mahnstufen','mahnstufen','/api/reminder-levels',[],rl=>{reminderLevels=rl;renderReminderLevels()}),
     lade('Module','module','/api/modules',[],ms=>{moduleStates=ms;renderModuleStates()}),
     // Seit 1.8.112 hier statt im Zeiterfassungs-Backoffice: Zeitregeln und Lohnarten, Arbeitszeitmodelle, Zeit-Listen.
@@ -2107,14 +2123,38 @@ async function setDefaultPaymentTerm(id){try{await speichern('zahlungsbedingunge
 async function archivePaymentTerm(id){try{await speichern('zahlungsbedingungen',()=>api(`/api/payment-terms/${id}/archive`,{method:'POST'}),{neuLaden:ladeZahlungsbedingungen})}catch(e){document.getElementById('paymentTermStatus').textContent='Fehler: '+e.message}}
 async function unarchivePaymentTerm(id){try{await speichern('zahlungsbedingungen',()=>api(`/api/payment-terms/${id}/unarchive`,{method:'POST'}),{neuLaden:ladeZahlungsbedingungen})}catch(e){document.getElementById('paymentTermStatus').textContent='Fehler: '+e.message}}
 
+// --- E-Rechnung (seit 1.12.0, Stufe E1) ---------------------------------------------------------------------------------------------------
+let einheiten=[],ustKunden=[];
+function ladeEinheiten(){return lesen('einheiten',()=>api('/api/e-rechnung/einheiten'),d=>{einheiten=d;renderEinheiten()})}
+function renderEinheiten(){
+  const herkunft=e=>[e.in_auswahlliste?'Auswahlliste':'',e.benutzt?'Positionen':''].filter(Boolean).join(', ')||'—';
+  document.getElementById('einheitRows').innerHTML=einheiten.length?einheiten.map(e=>`<tr><td><b>${esc(e.einheit)}</b></td><td><input class="einheit-code" data-einheit="${esc(e.einheit)}" value="${esc(e.code||'')}" maxlength="3" aria-label="Code für ${esc(e.einheit)}" style="width:80px;text-transform:uppercase">${e.code?'':' <span class="badge warn">ohne Code</span>'}</td><td class="muted small">${esc(herkunft(e))}</td><td><button type="button" class="secondary" data-geld-knopf data-klick="einheit-speichern" data-einheit="${esc(e.einheit)}">Speichern</button></td></tr>`).join(''):'<tr><td colspan="4" class="muted">Noch keine Einheit.</td></tr>';
+  geldNurLesen(document.getElementById('einheitBox'));
+}
+async function einheitSpeichern(einheit){
+  const st=document.getElementById('einheitStatus'),feld=[...document.querySelectorAll('.einheit-code')].find(f=>f.dataset.einheit===einheit);
+  const code=(feld?feld.value:'').trim()||null;
+  try{st.textContent='Speichert …';await speichern('einheiten',()=>api('/api/e-rechnung/einheiten',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({einheit,code})}),{anwenden:d=>{einheiten=d;renderEinheiten()}});st.textContent=code?`Gespeichert: ${einheit} = ${code.toUpperCase()}.`:`Code für ${einheit} entfernt.`}catch(e){st.textContent='Fehler: '+e.message}
+}
+aktion('einheit-speichern',el=>einheitSpeichern(el.dataset.einheit));
+function ladeUstKunden(){return lesen('ust-kunden',()=>api('/api/e-rechnung/kunden-ungeklaert'),d=>{ustKunden=d;renderUstKunden()})}
+function renderUstKunden(){
+  document.getElementById('ustRows').innerHTML=ustKunden.length?ustKunden.map(k=>`<tr><td><input type="checkbox" class="ust-wahl" data-id="${k.id}" aria-label="${esc(k.listen_name)} markieren"></td><td><a href="/customers/${k.id}">${esc(k.listen_name)}</a> <span class="muted small">${esc(k.customer_number||'')}</span></td><td>${esc(k.kategorie)}</td><td>${k.verbraucher?'ja':'nein'}</td><td>${esc(k.vorschlag_text)}</td></tr>`).join(''):'<tr><td colspan="5" class="muted">Kein Kunde ungeklärt.</td></tr>';
+}
+aktion('ust-alle',()=>document.querySelectorAll('.ust-wahl').forEach(f=>{f.checked=true}));
+aktion('ust-uebernehmen',async()=>{
+  const st=document.getElementById('ustStatus'),ids=[...document.querySelectorAll('.ust-wahl')].filter(f=>f.checked).map(f=>Number(f.dataset.id));
+  if(!ids.length){st.textContent='Bitte zuerst Kunden markieren.';return}
+  try{st.textContent='Speichert …';const r=await speichern('ust-kunden',()=>api('/api/e-rechnung/kunden-vorschlag',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({customer_ids:ids})}),{neuLaden:ladeUstKunden});st.textContent=`Übernommen: ${r.uebernommen}`+(r.unveraendert?` · schon festgelegt: ${r.unveraendert}`:'')+'.'}catch(e){st.textContent='Fehler: '+e.message}
+});
 function ladeSteuerschluessel(){return lesen('steuerschluessel',()=>api('/api/tax-keys?include_archived=true'),d=>{taxKeys=d;renderTaxKeys()})}
-function renderTaxKeys(){document.getElementById('taxKeyRows').innerHTML=taxKeys.length?taxKeys.map(x=>`<tr><td><b>${esc(x.label)}</b>${x.notice_text?'<div class="muted small">Hinweistext hinterlegt</div>':''}</td><td>${esc(zahlText(x.vat_rate))} %</td><td>${x.is_default?'<span class="badge">Standard</span>':(x.archived?'Archiviert':'Aktiv')}</td><td><button class="secondary" onclick="editTaxKey(${x.id})">${GELD?'Bearbeiten':'Ansehen'}</button> ${!GELD||x.is_default?'':x.archived?`<button class="secondary" onclick="unarchiveTaxKey(${x.id})">Wiederherstellen</button>`:`<button class="secondary" onclick="setDefaultTaxKey(${x.id})">Als Standard</button> <button class="danger" onclick="archiveTaxKey(${x.id})">Archivieren</button>`}</td></tr>`).join(''):'<tr><td colspan="4" class="muted">Noch kein Steuerschlüssel hinterlegt.</td></tr>'}
+function renderTaxKeys(){document.getElementById('taxKeyRows').innerHTML=taxKeys.length?taxKeys.map(x=>`<tr><td><b>${esc(x.label)}</b>${x.notice_text?'<div class="muted small">Hinweistext hinterlegt</div>':''}</td><td>${esc(zahlText(x.vat_rate))} %</td><td>${x.ust_kategorie?esc(x.ust_kategorie):'<span class="badge warn">fehlt</span>'}</td><td>${x.is_default?'<span class="badge">Standard</span>':(x.archived?'Archiviert':'Aktiv')}</td><td><button class="secondary" onclick="editTaxKey(${x.id})">${GELD?'Bearbeiten':'Ansehen'}</button> ${!GELD||x.is_default?'':x.archived?`<button class="secondary" onclick="unarchiveTaxKey(${x.id})">Wiederherstellen</button>`:`<button class="secondary" onclick="setDefaultTaxKey(${x.id})">Als Standard</button> <button class="danger" onclick="archiveTaxKey(${x.id})">Archivieren</button>`}</td></tr>`).join(''):'<tr><td colspan="5" class="muted">Noch kein Steuerschlüssel hinterlegt.</td></tr>'}
 function showTaxKeyEditor(){document.getElementById('taxKeyEditorPanel').style.display='block';document.getElementById('tkLabel').focus()}
 function hideTaxKeyEditor(){resetTaxKeyForm();document.getElementById('taxKeyEditorPanel').style.display='none'}
-function editTaxKey(id){const t=taxKeys.find(x=>x.id===id);if(!t)return;editingTaxKeyId=id;setv('tkLabel',t.label);setv('tkVatRate',zahlText(t.vat_rate));setv('tkNoticeText',t.notice_text||'');document.getElementById('taxKeyEditorHeading').textContent='Steuerschlüssel bearbeiten';document.getElementById('taxKeySave').textContent='Änderungen speichern';document.getElementById('taxKeyStatus').textContent='';showTaxKeyEditor();if(!GELD){document.getElementById('taxKeyEditorHeading').textContent='Steuerschlüssel ansehen';document.getElementById('taxKeyCancel').textContent='Schließen';geldNurLesen(document.getElementById('taxKeyEditorPanel'))}}
-function resetTaxKeyForm(){editingTaxKeyId=null;setv('tkLabel','');setv('tkVatRate','');setv('tkNoticeText','');document.getElementById('taxKeyEditorHeading').textContent='Steuerschlüssel hinzufügen';document.getElementById('taxKeySave').textContent='Hinzufügen';document.getElementById('taxKeyStatus').textContent=''}
+function editTaxKey(id){const t=taxKeys.find(x=>x.id===id);if(!t)return;editingTaxKeyId=id;setv('tkLabel',t.label);setv('tkVatRate',zahlText(t.vat_rate));setv('tkNoticeText',t.notice_text||'');auswahlWert(document.getElementById('tkKategorie'),t.ust_kategorie||'');document.getElementById('taxKeyEditorHeading').textContent='Steuerschlüssel bearbeiten';document.getElementById('taxKeySave').textContent='Änderungen speichern';document.getElementById('taxKeyStatus').textContent='';showTaxKeyEditor();if(!GELD){document.getElementById('taxKeyEditorHeading').textContent='Steuerschlüssel ansehen';document.getElementById('taxKeyCancel').textContent='Schließen';geldNurLesen(document.getElementById('taxKeyEditorPanel'))}}
+function resetTaxKeyForm(){editingTaxKeyId=null;setv('tkLabel','');setv('tkVatRate','');setv('tkNoticeText','');auswahlWert(document.getElementById('tkKategorie'),'');document.getElementById('taxKeyEditorHeading').textContent='Steuerschlüssel hinzufügen';document.getElementById('taxKeySave').textContent='Hinzufügen';document.getElementById('taxKeyStatus').textContent=''}
 // Seit 1.8.109 über _zahl.html; ein leerer MwSt.-Satz wird abgelehnt -- bis 1.8.108 still als 0 % gespeichert (0 % von Hand eintragen).
-async function saveTaxKey(){const st=document.getElementById('taxKeyStatus');try{const label=v('tkLabel');if(!label)throw Error('Bitte Bezeichnung und MwSt.-Satz angeben.');const vatRate=zahlFeld('tkVatRate',{pflicht:true});const noticeText=v('tkNoticeText')||null;const url=editingTaxKeyId?`/api/tax-keys/${editingTaxKeyId}`:'/api/tax-keys';await speichern('steuerschluessel',()=>api(url,{method:editingTaxKeyId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label,vat_rate:vatRate,notice_text:noticeText})}));hideTaxKeyEditor();await ladeSteuerschluessel()}catch(e){st.textContent='Fehler: '+e.message}}
+async function saveTaxKey(){const st=document.getElementById('taxKeyStatus');try{const label=v('tkLabel');if(!label)throw Error('Bitte Bezeichnung und MwSt.-Satz angeben.');const vatRate=zahlFeld('tkVatRate',{pflicht:true});const noticeText=v('tkNoticeText')||null;const url=editingTaxKeyId?`/api/tax-keys/${editingTaxKeyId}`:'/api/tax-keys';await speichern('steuerschluessel',()=>api(url,{method:editingTaxKeyId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({label,vat_rate:vatRate,notice_text:noticeText,ust_kategorie:v('tkKategorie')||null})}));hideTaxKeyEditor();await ladeSteuerschluessel()}catch(e){st.textContent='Fehler: '+e.message}}
 async function setDefaultTaxKey(id){try{await speichern('steuerschluessel',()=>api(`/api/tax-keys/${id}/set-default`,{method:'POST'}),{neuLaden:ladeSteuerschluessel})}catch(e){document.getElementById('taxKeyStatus').textContent='Fehler: '+e.message}}
 async function archiveTaxKey(id){try{await speichern('steuerschluessel',()=>api(`/api/tax-keys/${id}/archive`,{method:'POST'}),{neuLaden:ladeSteuerschluessel})}catch(e){document.getElementById('taxKeyStatus').textContent='Fehler: '+e.message}}
 async function unarchiveTaxKey(id){try{await speichern('steuerschluessel',()=>api(`/api/tax-keys/${id}/unarchive`,{method:'POST'}),{neuLaden:ladeSteuerschluessel})}catch(e){document.getElementById('taxKeyStatus').textContent='Fehler: '+e.message}}

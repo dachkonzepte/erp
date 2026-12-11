@@ -287,6 +287,12 @@ class Customer(Base):
     # der Zugang (nach Vorschau und Bestätigung, Stufe 2). Gesetzt nur beim Wechsel von an auf aus (app/kundenportal.py::schalten()), leer, solange
     # das Portal an ist oder nie an war; der Bestand aus der Änderungshistorie (Migration f6b1d8e3a925).
     portal_aus_seit: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # E-Rechnung (seit 1.12.0, Stufe E1, app/e_rechnung.py): umsatzsteuerlich Unternehmer | kein Unternehmer | ungeklärt -- nicht dasselbe wie
+    # is_consumer (BGB): ein privater Vermieter ist Unternehmer. Der Bestand ist ungeklärt, den Vorschlag (vorschlag()) übernimmt das Büro per Klick.
+    # Nur server_default (wie portal_aktiv): Core-Inserts älterer Stände schrieben eine Python-Vorgabe mit.
+    ust_status: Mapped[str] = mapped_column(String(20), server_default="ungeklaert")
+    ust_id: Mapped[str | None] = mapped_column(String(20), nullable=True)        # USt-IdNr (BT-48), normalisiert (app/e_rechnung.py::ust_id_normal())
+    leitweg_id: Mapped[str | None] = mapped_column(String(50), nullable=True)    # Leitweg-ID (BT-10) öffentlicher Auftraggeber, mit Prüfziffer
 
     profile: Mapped["CustomerProfile | None"] = relationship(
         back_populates="customer", cascade="all, delete-orphan", uselist=False
@@ -362,6 +368,22 @@ class TaxKey(Base):
     archived: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     sort_order: Mapped[int] = mapped_column(default=10)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # Seit 1.12.0 (E-Rechnung E1): Kategorie der Umsatzsteuer nach UNTDID 5305 (S, Z, E, AE, K, G, O; app/e_rechnung.py::UST_KATEGORIEN) --
+    # S nur mit einem Satz über 0 %, jede andere nur mit 0 %. Leer = noch nicht festgelegt (die Prüfliste der Rechnung nennt es).
+    ust_kategorie: Mapped[str | None] = mapped_column(String(2), nullable=True)
+
+
+class EinheitCode(Base):
+    """Code einer Einheit für die E-Rechnung (seit 1.12.0, Stufe E1): UN/ECE Rec 20 bzw. Rec 21 mit „X“ davor (BT-130). Die Einheit ist der Text,
+    wie er in den Positionen steht (Auswahlliste „Mengeneinheiten“, GAEB, ältere Eingaben) -- eine Zeile je Text. Ohne Zeile hat die Einheit keinen
+    Code, die Prüfliste der Rechnung nennt sie. Gepflegt in den Einstellungen → E-Rechnung."""
+
+    __tablename__ = "einheit_codes"
+    __table_args__ = (UniqueConstraint("einheit", name="uq_einheit_codes_einheit"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    einheit: Mapped[str] = mapped_column(String(50))
+    code: Mapped[str] = mapped_column(String(3))
 
 
 class PaymentTerm(Base):
@@ -1175,6 +1197,15 @@ class Order(Base):
     customer_address: Mapped[str | None] = mapped_column(Text, nullable=True)
     property_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     property_address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Seit 1.12.0 (E-Rechnung E1): dieselbe Anschrift einzeln (BG-8 der E-Rechnung), gesetzt mit customer_address (app/orders.py::customer_snapshot(),
+    # _copy_quote_scope_to_order()). Bestand aus dem Kunden nur, wo der Text genau passte (Migration 0e20e19f780d), sonst leer.
+    customer_street: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    customer_postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    customer_city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    customer_country: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Seit 1.12.0 (E-Rechnung E1): „Leistung für das Unternehmen des Kunden?“ -- leer = wie der Kunde (Customer.ust_status), ja/nein entscheidet für
+    # diesen Auftrag (app/e_rechnung.py::pflicht()).
+    fuer_unternehmen: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # Seit 1.8.80 (Vorgabe Z2b "Vorweg" 1): der Vertragspartner -- beim Beauftragen festgehalten (der Kunde des Projekts in
     # diesem Moment, siehe _order_holds_customer() unten), danach nur zusammen mit dem Kunden des Projekts und mit Begründung
     # geändert (app/orders.py::change_order_customer(), Historie in OrderCustomerChange). Rechnungen übernehmen Kunde, Name und
@@ -1888,6 +1919,18 @@ class Invoice(Base):
     customer_address: Mapped[str | None] = mapped_column(Text, nullable=True)
     property_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     property_address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Seit 1.12.0 (E-Rechnung E1): die Anschrift einzeln wie am Auftrag -- im Entwurf aus dem Auftrag, beim Festschreiben noch einmal von dort, beim Storno
+    # von der stornierten Rechnung. Festgeschriebene Rechnungen von vor 1.12.0 leer.
+    customer_street: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    customer_postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    customer_city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    customer_country: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Seit 1.12.0: beim Festschreiben eingefroren -- ob die E-Rechnung Pflicht ist (app/e_rechnung.py::pflicht(): pflicht | keine_pflicht | ungeklaert),
+    # mit Grund, USt-IdNr und Leitweg-ID des Kunden. Leer = vor 1.12.0 festgeschrieben bzw. Entwurf.
+    e_rechnung: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    e_rechnung_grund: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    kunde_ust_id: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    kunde_leitweg_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
     # Seit 1.8.79: der Kunde, zu dem die Rechnung gehört -- gesetzt beim Festschreiben (Kunde des Projekts, beim Storno der
     # Kunde der stornierten Rechnung), danach fest; im Entwurf leer (dann gilt der Kunde des Projekts,
     # app/payments.py::invoice_customer_id()). Zahlungen buchen nur auf Rechnungen dieses Kunden.

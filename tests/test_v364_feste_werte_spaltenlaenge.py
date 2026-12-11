@@ -62,6 +62,10 @@ _HERKUNFT = [("app.service", "[mod.SOURCE_TYPE]"),
 _MANGELWERTE = ("app.defects", "list(mod.STANCES) + list(mod.STATUSES) + list(mod.RELEASES)")
 
 FESTE_WERTE = {
+    # seit 1.12.0 (E-Rechnung E1): umsatzsteuerlich, Pflicht an der Rechnung, Kategorie je Steuerschlüssel -- am Server erzwungen
+    "customers.ust_status": [("app.e_rechnung", "mod.UST_STATUS")],
+    "invoices.e_rechnung": [("app.e_rechnung", "mod.E_RECHNUNG")],
+    "tax_keys.ust_kategorie": [("app.e_rechnung", "list(mod.UST_KATEGORIEN)")],
     "ai_settings.provider": [("app.ai_types", "mod.AI_PROVIDERS")],
     # seit 1.9.124 (Stufe 5, R2, Punkt 1): vier Status, am Server erzwungen; bis 1.9.123 in FESTE_LITERALE ("beauftragt", "storniert",
     # "abgeschlossen", sonst vom Client)
@@ -262,6 +266,8 @@ FESTE_LITERALE = {
 
 _OPT = "[o[2] for o in mod.DEFAULT_OPTION_GROUPS[{!r}]['options']]".format
 VORGABEN = {  # Nutzerwerte, aber die Vorgaben beim Start kommen aus dem Code
+    "einheit_codes.einheit": [("app.e_rechnung", "list(mod.VORGABE_EINHEITEN)")],  # seit 1.12.0
+    "einheit_codes.code": [("app.e_rechnung", "list(mod.VORGABE_EINHEITEN.values())")],
     "document_categories.key": [("app.document_categories", "[c[1] for c in mod.DEFAULT_CATEGORIES]")],
     "customer_documents.category": [("app.document_categories", "[c[1] for c in mod.DEFAULT_CATEGORIES] + [mod.FALLBACK_CATEGORY_KEY]")],
     "project_documents.category": [("app.document_categories", "[c[1] for c in mod.DEFAULT_CATEGORIES] + [mod.FALLBACK_CATEGORY_KEY]")],
@@ -291,6 +297,10 @@ VORGABEN = {  # Nutzerwerte, aber die Vorgaben beim Start kommen aus dem Code
 }
 
 OHNE_FESTE_WERTE = {
+    "einheit_codes.einheit": "Einheit, wie sie in den Positionen steht (seit 1.12.0)",
+    "einheit_codes.code": "Code nach UN/ECE Rec 20, vom Büro gepflegt (seit 1.12.0)",
+    "orders.customer_postal_code": "Postleitzahl (Schnappschuss, seit 1.12.0)",
+    "invoices.customer_postal_code": "Postleitzahl (Schnappschuss, seit 1.12.0)",
     "ai_call_log.error_type": "Klassenname einer Ausnahme",
     "audit_logs.request_method": "HTTP-Methode der Anfrage",
     "checklist_attachments.signer_poa_content_type": "MIME-Typ",

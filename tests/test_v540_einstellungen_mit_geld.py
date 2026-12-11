@@ -90,7 +90,7 @@ def _aktionen(ids):
         ("POST", f"/api/payment-terms/{ids['zb']}/archive", None),
         ("POST", f"/api/payment-terms/{ids['zb_alt']}/unarchive", None),
         ("POST", "/api/tax-keys", {"label": "Solar", "vat_rate": "0"}),
-        ("PUT", f"/api/tax-keys/{ids['sk']}", {"label": "Ermäßigt 7", "vat_rate": "7"}),
+        ("PUT", f"/api/tax-keys/{ids['sk']}", {"label": "Ermäßigt 7", "vat_rate": "7", "ust_kategorie": "S"}),  # Kategorie seit 1.12.0
         ("POST", f"/api/tax-keys/{ids['sk']}/set-default", None),
         ("POST", f"/api/tax-keys/{ids['sk']}/archive", None),
         ("POST", f"/api/tax-keys/{ids['sk_alt']}/unarchive", None),

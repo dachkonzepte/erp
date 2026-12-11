@@ -226,7 +226,7 @@ async def pruefen(tab, seed, p):
                                  f"Rest einer Zahlung vom {seed['rest_tag']}" in geld, f"auf {nr} zuordnen" in geld], [True] * 5)
     p.pruefe("Übersicht: Stammdaten lesend", await tab.js(_text(
         "[...document.querySelectorAll('#stammdatenListe dt')].map(e=>e.textContent).join(', ')")),
-        "Kundennummer, Kategorie, Verbraucher, Zahlungsbedingung, Rechnungen an, Interne Notiz")
+        "Kundennummer, Kategorie, Verbraucher, Umsatzsteuerlich, Zahlungsbedingung, Rechnungen an, Interne Notiz")  # „Umsatzsteuerlich“ seit 1.12.0
     await tab.bild_ganz("reiter_uebersicht")
 
     # --- jeder Reiter per Klick ---

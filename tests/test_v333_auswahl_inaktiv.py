@@ -192,7 +192,8 @@ def test_auftrag_speichern_mit_unveraendertem_inaktivem_sachbearbeiter(threaded_
     werte = {"title": "Dach neu", "status": order.status, "order_date": order.order_date.isoformat(),
              "execution_start": None, "execution_end": None, "execution_period": None, "caseworker_employee_id": erika.id,
              "project_manager_employee_id": erika.id, "payment_terms": None, "remarks": "geprüft",
-             "intro_text": None, "outro_text": None, "outro_text_2": None}
+             "intro_text": None, "outro_text": None, "outro_text_2": None,
+             "fuer_unternehmen": None}  # seit 1.12.0 (E-Rechnung E1): leer = wie der Kunde
     client = router_test_client(db, orders_router)
     response = client.put(f"/api/orders/{order.id}", json=payload(keys, werte))
     assert response.status_code == 200, response.text

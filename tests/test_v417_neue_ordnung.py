@@ -103,7 +103,7 @@ def test_menue_der_einstellungen_je_rolle(seite, rolle):
     admin, finanzen = rolle == ROLE_ADMIN, rolle in (ROLE_ADMIN, ROLE_OFFICE_FINANZEN)
     erwartet = [
         ("Firma", ["Unternehmensdaten", "Erscheinungsbild"]),
-        ("Finanzen", ["Nummernkreise", "Steuer", "Zahlungsbedingungen", "Mahnwesen"]),
+        ("Finanzen", ["Nummernkreise", "Steuer", "E-Rechnung", "Zahlungsbedingungen", "Mahnwesen"]),  # „E-Rechnung“ seit 1.12.0
         *([("Kalkulation", ["Stundenverrechnungssatz", "Kalkulationsgrundlagen", "Kontenstamm"])] if finanzen else []),
         ("Vorlagen und Texte", ["Dokumentlayout", "E-Mail-Vorlagen", "Textbausteine", "Checklisten-Vorlagen", "Prüfvorlagen"]),
         ("Rechtstexte", ["Vertragsgrundlagen", "Vertragsvorlagen", "Vorbehalte", "Mahn-Rechtstexte"]),

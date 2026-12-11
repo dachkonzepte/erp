@@ -275,7 +275,13 @@ def test_dialog_feld_auftrag():
 # --- Migration e9c3b5a7d1f4 auf einem Bestand ------------------------------------------------------------------------------------------------------
 
 def _probe(url, engine):
-    from tests.migrationsbestand import auftrag
+    # Seit 1.12.0 Kunde, Projekt, Angebot und Auftrag als Core-Insert (tests/bestand_alt.py): das ORM von heute schreibt die Spalten der E-Rechnung,
+    # die es auf dem Stand VORHER noch nicht gibt.
+    from tests.bestand_alt import auftrag_mit_nummer
+
+    def auftrag(engine, nummer):
+        with Session(engine) as db:
+            return auftrag_mit_nummer(db, order_number=nummer)
     _ok(_alembic(url, "upgrade", VORHER))
     with Session(engine) as db:
         kat = db.scalar(select(DocumentCategory.id).order_by(DocumentCategory.id).limit(1))
@@ -291,11 +297,7 @@ def _probe(url, engine):
     nur_storno = auftrag(engine, "AUF-NUR-STORNO")         # nur storniert -> ohne
     with Session(engine) as db:
         def weiterer(b, nr, status="laeuft"):
-            o = Order(order_number=nr, project_id=b["project"], source_quote_id=quell_angebot(db, b["project"], nr), quote_number_snapshot=f"Q-{nr}",
-                      title="Bestand", customer_name="Bestand", customer_id=b["customer"], status=status)
-            db.add(o)
-            db.flush()
-            return o.id
+            return auftrag_mit_nummer(db, order_number=nr, customer_id=b["customer"], project_id=b["project"], status=status)["order"]
         weiterer(zwei, "AUF-ZWEI-2")
         storno_laufend = weiterer(storno, "AUF-STORNO-2")
         dok = {}

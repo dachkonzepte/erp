@@ -63,3 +63,40 @@ def auftrag(db, *, number: str, is_consumer: bool = False) -> SimpleNamespace:
                              quote_number=f"A-{number}", customer_name=name)
     db.commit()
     return SimpleNamespace(id=order_id, project_id=project_id, customer_id=customer_id, customer_name=name)
+
+
+# Seit 1.12.0 (E-Rechnung E1): Spalten, die erst die Migration 0e20e19f780d anlegt. Eine Probe, die auf einem Stand davor eine Rechnung mit dem ORM
+# von heute lädt, lässt sie mit diesen Ladeoptionen weg (sonst „no such column: invoices.customer_street“).
+E_RECHNUNG_RECHNUNG = ("customer_street", "customer_postal_code", "customer_city", "customer_country", "e_rechnung", "e_rechnung_grund",
+                       "kunde_ust_id", "kunde_leitweg_id")
+
+
+def rechnung_vor_1_12_0() -> list:
+    """Ladeoptionen für db.get(Invoice, …, options=…) auf einem Stand vor 1.12.0."""
+    from sqlalchemy.orm import defer
+
+    from app.models import Invoice
+    return [defer(getattr(Invoice, name)) for name in E_RECHNUNG_RECHNUNG]
+
+
+def auftrag_mit_nummer(db, *, order_number: str, customer_id: int | None = None, project_id: int | None = None,
+                       status: str = "laeuft") -> dict:
+    """Auftrag mit genau dieser Nummer als Core-Insert (seit 1.12.0, für Stände nach 1.9.124 mit dem Status „läuft“); ohne Projekt dazu Kunde
+    und Projekt. Angebot je Auftrag (Q-<Nummer>). Committet; Rückgabe {"customer", "project", "quote", "order"} wie tests/migrationsbestand.py."""
+    if project_id is None:
+        customer_id = db.execute(text(
+            "INSERT INTO customers (name, last_name, country, is_consumer, created_at) VALUES ('Bestand', 'Bestand', 'Deutschland', :f, :t) "
+            "RETURNING id"), {"f": False, "t": _ZEIT}).scalar()
+        project_id = db.execute(text(
+            "INSERT INTO projects (project_number, name, customer_id, status, pipeline_column_id, is_template, archived, created_at) "
+            "VALUES (:no, 'Bestand', :c, 'beauftragt', :col, :f, :f, :t) RETURNING id"),
+            {"no": f"P-{order_number}", "c": customer_id, "col": startspalte(db), "f": False, "t": _ZEIT}).scalar()
+    quote_id = db.execute(text(
+        "INSERT INTO quotes (quote_number, project_id, title, status, vat_rate, source_format, created_at, updated_at) "
+        "VALUES (:no, :p, 'Bestand', 'beauftragt', 19, 'manual', :t, :t) RETURNING id"),
+        {"no": f"Q-{order_number}", "p": project_id, "t": _ZEIT}).scalar()
+    order_id = auftrag_zeile(db, order_number=order_number, project_id=project_id, quote_id=quote_id, quote_number=f"Q-{order_number}",
+                             customer_name="Bestand")
+    db.execute(text("UPDATE orders SET status = :s WHERE id = :o"), {"s": status, "o": order_id})
+    db.commit()
+    return {"customer": customer_id, "project": project_id, "quote": quote_id, "order": order_id}

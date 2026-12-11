@@ -34,12 +34,12 @@ def get_tax_keys(include_archived: bool = False, db: Session = Depends(get_db, s
 
 @router.post("/api/tax-keys", response_model=TaxKeyOut)
 def post_tax_key(payload: TaxKeyCreate, db: Session = Depends(get_db, scope="function"), _role: AppUser = _geld_einstellung_dep):
-    return create_tax_key(db, payload.label, payload.vat_rate, payload.notice_text)
+    return create_tax_key(db, payload.label, payload.vat_rate, payload.notice_text, payload.ust_kategorie)
 
 
 @router.put("/api/tax-keys/{key_id}", response_model=TaxKeyOut)
 def put_tax_key(key_id: Id, payload: TaxKeyUpdate, db: Session = Depends(get_db, scope="function"), _role: AppUser = _geld_einstellung_dep):
-    key = update_tax_key(db, key_id, payload.label, payload.vat_rate, payload.notice_text)
+    key = update_tax_key(db, key_id, payload.label, payload.vat_rate, payload.notice_text, ust_kategorie=payload.ust_kategorie)
     if key is None:
         raise HTTPException(status_code=404, detail="Steuerschlüssel nicht gefunden.")
     return key

@@ -27,6 +27,9 @@ DEFAULT_TAX_KEYS = [
         False,
     ),
 ]
+# Seit 1.12.0 (E-Rechnung E1): Kategorie je Vorgabe-Schlüssel (UNTDID 5305) -- wie die Migration 0e20e19f780d den Bestand setzt; § 13b und Solar
+# bestätigt das Steuerbüro noch (Fragen S5, S6).
+DEFAULT_UST_KATEGORIEN = {10: "S", 20: "S", 30: "AE", 40: "Z"}
 
 
 def ensure_default_tax_keys(db: Session) -> None:
@@ -40,7 +43,8 @@ def ensure_default_tax_keys(db: Session) -> None:
     if db.scalar(select(TaxKey.id).limit(1)) is not None:
         return
     for sort_order, label, vat_rate, notice_text, is_default in DEFAULT_TAX_KEYS:
-        db.add(TaxKey(label=label, vat_rate=vat_rate, notice_text=notice_text, is_default=is_default, sort_order=sort_order))
+        db.add(TaxKey(label=label, vat_rate=vat_rate, notice_text=notice_text, is_default=is_default, sort_order=sort_order,
+                      ust_kategorie=DEFAULT_UST_KATEGORIEN.get(sort_order)))
     db.flush()
 
 
@@ -55,10 +59,10 @@ def get_default_tax_key(db: Session) -> TaxKey | None:
     return db.scalar(select(TaxKey).where(TaxKey.is_default == True, TaxKey.archived == False))  # noqa: E712
 
 
-def create_tax_key(db: Session, label: str, vat_rate: Decimal, notice_text: str | None = None) -> TaxKey:
+def create_tax_key(db: Session, label: str, vat_rate: Decimal, notice_text: str | None = None, ust_kategorie: str | None = None) -> TaxKey:
     key = TaxKey(
         label=label.strip(), vat_rate=vat_rate, notice_text=(notice_text.strip() if notice_text else None),
-        sort_order=_next_sort_order(db),
+        sort_order=_next_sort_order(db), ust_kategorie=ust_kategorie,
     )
     db.add(key)
     db.commit()
@@ -66,13 +70,16 @@ def create_tax_key(db: Session, label: str, vat_rate: Decimal, notice_text: str 
     return key
 
 
-def update_tax_key(db: Session, key_id: int, label: str, vat_rate: Decimal, notice_text: str | None = None) -> TaxKey | None:
+def update_tax_key(db: Session, key_id: int, label: str, vat_rate: Decimal, notice_text: str | None = None, *,
+                   ust_kategorie: str | None) -> TaxKey | None:
+    """Volles Formular; die Kategorie (seit 1.12.0) ist Pflicht und muss zum Satz passen (geprüft im Schema TaxKeyUpdate)."""
     key = db.get(TaxKey, key_id)
     if key is None:
         return None
     key.label = label.strip()
     key.vat_rate = vat_rate
     key.notice_text = notice_text.strip() if notice_text else None
+    key.ust_kategorie = ust_kategorie
     db.commit()
     db.refresh(key)
     return key

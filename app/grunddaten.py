@@ -143,6 +143,7 @@ def anlegen(db: Session) -> None:
     from .document_categories import ensure_default_categories
     from .document_layout import ensure_default_layout
     from .document_page_margins import ensure_default_margins
+    from .e_rechnung import ensure_default_einheit_codes
     from .employees import ensure_default_employee_functions
     from .lohnarten import ensure_default_lohnart_zuordnungen
     from .option_settings import ensure_default_option_groups
@@ -164,6 +165,7 @@ def anlegen(db: Session) -> None:
     ensure_default_employee_functions(db)
     ensure_default_payment_terms(db)
     ensure_default_tax_keys(db)
+    ensure_default_einheit_codes(db)  # seit 1.12.0 (E-Rechnung E1): Codes der Vorgabe-Einheiten
     ensure_default_reminder_levels(db)
     ensure_default_pipeline_columns(db)
     ensure_default_task_columns(db)

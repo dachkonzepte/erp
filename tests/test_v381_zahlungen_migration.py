@@ -25,7 +25,7 @@ from app.payments import Line, book_payment, payable_gross, payment_state
 from tests.aufraeumen import wegwerf_engine
 from tests.leistungszeitraum import festschreiben
 from tests.test_v133_invoices import db_session
-from tests.bestand_alt import auftrag
+from tests.bestand_alt import auftrag, rechnung_vor_1_12_0
 from tests.test_v325_contract_basis import beauftragen, make_quote
 from tests.test_v380_nummern_eindeutig import _alembic, _ok
 
@@ -154,7 +154,8 @@ def _migrationsprobe(url: str, engine, Session) -> None:
         assert {k: _status(db, i).status for k, i in ids.items()} == {
             "bezahlt": "versendet", "alt": "versendet", "ohne_datum": "versendet", "offen": "versendet",
             "storniert": "storniert", "storno": "versendet"}
-        states = {k: payment_state(db, db.get(Invoice, i)) for k, i in ids.items()}
+        # Seit 1.12.0 ohne die Spalten der E-Rechnung: auf dem Stand BIS gibt es sie noch nicht (tests/bestand_alt.py).
+        states = {k: payment_state(db, db.get(Invoice, i, options=rechnung_vor_1_12_0())) for k, i in ids.items()}
         assert {k: (s.state, s.paid_on) if s else None for k, s in states.items()} == {
             "bezahlt": ("bezahlt", date(2026, 9, 30)), "alt": ("bezahlt", date(2026, 9, 29)),
             "ohne_datum": ("bezahlt", date(2026, 9, 1)), "offen": ("offen", None), "storniert": None, "storno": None}
