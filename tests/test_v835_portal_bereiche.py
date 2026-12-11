@@ -64,7 +64,7 @@ def test_unterlagen_und_fotos_getrennt_allgemein_am_ende():
     assert [(g["titel"], g["unter"], g["zahl_text"], [z["freigabe"] for z in g["zeilen"]]) for g in d["unterlagen"]] == [
         ("Auftrag A-1 · Dach", "Musterweg 12", "2 Unterlagen", [2, 6]), ("Allgemeine Unterlagen", "ohne bestimmten Auftrag", "1 Unterlage", [1])]
     assert [z["art_text"] for z in d["unterlagen"][0]["zeilen"]] == ["Protokoll", "Angebot"]
-    assert d["fotos"] == [{"titel": "Auftrag A-1 · Dach", "unter": "Musterweg 12", "zahl_text": "1 Foto",
+    assert d["fotos"] == [{"titel": "Auftrag A-1 · Dach", "unter": "Musterweg 12", "hinweis": "", "zahl_text": "1 Foto",  # hinweis seit 1.11.99
                            "zeilen": [{"freigabe": 4, "titel": "Foto", "datum": "16.11.2026", "bildtext": "Auftrag A-1 · 16.11.2026"}]}]
 
 

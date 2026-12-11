@@ -4939,19 +4939,25 @@ angebotenen Auftrag oder wird gar nicht gebucht.
 
 Festgehalten, nicht gebaut; vor dem Echtbetrieb zu entscheiden bzw. zu bauen.
 
-- **Kunde archivieren** (30.10.2026, Vorgabe zu Stufe 5, R3, Punkt 4; Merkliste, nicht bauen): `Customer` und `CustomerProfile` haben kein Feld dafür, kein
+- **Erledigt** (vermerkt am 11.12.2026 nach dem Befund Arbeitsliste, Entscheidung des Betriebs): **Kunde archivieren** -- seit 1.10.11 das Archiv nach dem
+  letzten Kontakt (`app/aufbewahrung.py`, `Customer.archiviert_am`, seit 1.10.23 nur lesbar). Ursprünglicher Eintrag:
+  **Kunde archivieren** (30.10.2026, Vorgabe zu Stufe 5, R3, Punkt 4; Merkliste, nicht bauen): `Customer` und `CustomerProfile` haben kein Feld dafür, kein
   Endpunkt archiviert oder löscht einen Kunden, das „⋮“ der Kundenakte hat keinen solchen Eintrag. Es bräuchte eine Spalte mit Migration und die Entscheidung, wo ein
   archivierter Kunde noch auftaucht (Auswahllisten, Suche, Stammdaten).
 - **`content` der Layout-Bausteine entfernen** (14.10.2026, Vorgabe ab 1.8.105, zum Befund 99-13 unter "Umsetzung 1.8.103"): die Spalte
   `document_layout_blocks.content` wird nirgends eingegeben (nur über `PUT /api/document-layout/blocks/{id}`) und nirgends gezeigt (kein
   PDF, keine Vorlage) -- mit den übrigen ungenutzten Spalten entfernen (Migration, Antwortschema `DocumentLayoutBlockOut`, PUT-Schema `DocumentLayoutBlockUpdate`).
-- **„Abschließen ohne Rechnung“** (13.10.2026, siehe "Entscheidungen Rechnungen", Ergänzung nach Nachfrage 10 zu 1.8.95): für einen
+- **Erledigt** (vermerkt am 11.12.2026, Entscheidung des Betriebs): **„Abschließen ohne Rechnung“** -- seit 1.9.124 `app/auftragsstatus.py::status_aendern()`
+  (nur ohne jede Rechnung, mit Begründung). Ursprünglicher Eintrag:
+  **„Abschließen ohne Rechnung“** (13.10.2026, siehe "Entscheidungen Rechnungen", Ergänzung nach Nachfrage 10 zu 1.8.95): für einen
   Auftrag ohne Rechnung -- nur Büro, nur solange keine Rechnung existiert, mit Pflichtbegründung und Hinweis auf nicht abgerechnete
   Stunden.
 
 ## Arbeitsliste (seit 30.11.2026)
 
-Kleine Punkte, festgehalten, nicht gebaut -- bei Gelegenheit oder auf Vorgabe des Betriebs.
+Kleine Punkte, festgehalten, nicht gebaut -- bei Gelegenheit oder auf Vorgabe des Betriebs. **Befund vom 11.12.2026** (je Zeile A/B/C/X, Bericht im Archiv der
+Berichte): gebaut in 1.11.99 die Punkte N3 Versandverlauf, Dunkelmodus der Datumsfelder, Gruppe eines stornierten Auftrags, Büro-Kalender lesend,
+Stundenzettel (siehe „Umsetzung 1.11.99“ unten); „Sätze der Schemaprüfung ohne Oberfläche“ ist kein Arbeitspunkt (X); die übrigen sechs bleiben (C).
 
 - **N3 Versandverlauf rollt seitlich** (Nebenbefund 1.11.57, 30.11.2026): auf der Rechnungsseite steht der Versandverlauf in der schmalen rechten Spalte; eine
   lange Adresse unter An (über rund 20 Zeichen, ohne Umbruch) macht die Zeile breiter als die Spalte -- die Spalte rollt seitlich, das Kennzeichen „Gesendet“ ist
@@ -5000,3 +5006,92 @@ Vom Betrieb am 11.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.9
   unter „Personalnummer“ die Mitarbeiternummer des ERP (`Employee.employee_number`), nicht die Personalnummer für DATEV aus den Lohnstammdaten
   (`EmployeePayrollSettings.datev_personnel_number`, seit 1.9.230 nur dort). Weg z. B.: die Personalnummer aus den Lohnstammdaten, ohne sie keine Zeile -- oder
   die Zeile „Mitarbeiternummer“ nennen. Archiv „Zeiterfassung und Abwesenheit“, „Lohn: Befund und Echtprobe November 2026“.
+
+## Umsetzung 1.11.99 (Arbeitsliste Nr. 1, 7, 9, 10, 12)
+
+Befund Arbeitsliste vom 11.12.2026 (Bericht im Archiv der Berichte, `befund_arbeitsliste_b8799ddd.txt`), vom Betrieb am selben Tag bestätigt mit den
+Entscheidungen: Nr. 9 „Unterlagen bleiben sichtbar; an der Gruppe „Auftrag storniert am TT.MM.JJJJ““; Nr. 12 „Stundenzettel druckt die DATEV-Personalnummer
+als „Personalnummer“; ohne Nummer keine Zeile“; Parkplatz „Kunde archivieren“ und „Abschließen ohne Rechnung“ als erledigt vermerken; die B-Punkte 1, 7, 9, 10
+und 12 als eine Version. Die Zahl „185 Zeilen“ aus einer älteren Aufgabenliste ließ sich keiner Liste im Repo, im Archiv oder im Git-Verlauf zuordnen (siehe
+Bericht); eine zweite Liste von Entwicklungspunkten gibt es nicht.
+
+### Gebaut
+
+- **Nr. 1, Versandverlauf** (`app/templates/_email_dispatch.html`): Raster `minmax(130px,auto) minmax(0,1fr) auto`, die mittlere Spalte `min-width:0` und
+  `overflow-wrap:anywhere`, unter 640 px eine Spalte. Test `tests/test_v885_versandverlauf_umbruch.py`, Klicktest `scripts/klicktest_versandverlauf_breite.py`
+  (Rechnungsseite mit zwei langen Adressen, 1440 px hell und dunkel, 412 px).
+- **Nr. 7, Plantafel dunkel** (`app/templates/planning.html`): `:root{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}` wie jede andere Seite
+  mit Datumsfeld; die Regel ging beim Umzug 1.9.247 verloren. Wächter `tests/test_v886_datumsfelder_dunkel.py` (jede Seite aus `seiten()` mit einem Feld
+  date/time/datetime-local/month/week); `klicktest_kran_uhrzeit.py` misst das Farbschema der vier Felder im Dialog.
+- **Nr. 9, Storno im Kundenportal**: `portal_unterlagen()` gibt `storniert` (der Auftrag der Gruppe ist heute storniert) und `storniert_am` (jüngster Übergang
+  nach „storniert“ in `order_status_changes`, `AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Berlin'`) zurück; Migration `b3d7f1a9c5e2` mit `DROP FUNCTION` vor dem
+  CREATE (die Rückgabe ändert sich), danach `scripts/portal_rechte.py --setzen`. Text nur aus `app/portal/bereiche.py::storno_hinweis()` (Portal) und
+  `app/portal_freigaben.py::storno_hinweis()` (ERP, `gruppe_hinweis` in `eintrag()`); Gruppen der Unterlagen und Fotos mit `hinweis`, Rechnungen und Termine
+  ohne. Tests `tests/test_v887_portal_storno_hinweis.py`, Matrix `test_v822` (Fall `auftrag_storniert`: ohne Historie, mit Historie 03.12. 23:30 UTC =
+  04.12., zurückgenommen), `test_v827` (ERP und Portal gleich); Klicktests `klicktest_portal_bereiche.py` (Projektdatei unter dem stornierten Auftrag),
+  `klicktest_kundenportal_im_portal.py`.
+- **Nr. 10, Büro-Kalender**: `app/calendar_events.py::event_to_dict()` nennt `aus_der_plantafel` und `besitzer_vermerk()`; `calendar.html` öffnet einen Termin
+  der Plantafel im Dialog zum Lesen (derselbe wie für Serientermine, Angaben nur über textContent), `ownerOptionsHtml()` schreibt den Vermerk hinter den
+  Besitzer. Test `tests/test_v888_kalender_plantafel_lesend.py`, Klicktest `klicktest_einsatz_im_kalender.py` (bis 1.11.98 prüfte er die 409 beim Speichern).
+- **Nr. 12, Stundenzettel** (`app/field_timesheet_pdf.py::personalnummer_im_kopf()`): `datev_personnel_number` aus `load_employee_payroll()` (liest nur, Regel
+  23), Leerzeichen am Rand weg, leer keine Zeile. Test `tests/test_v884_stundenzettel_personalnummer.py`.
+- **Nr. 4** bleibt ohne Code (Befund: kein Arbeitspunkt, die Oberfläche lässt diese Eingaben nicht zu; `test_v855` hält den Schlusspunkt per AST).
+
+### Festlegungen 1.11.99 (Bitte bestätigen)
+
+1. Versandverlauf: die Adresse bricht innerhalb ihrer Spalte um; das Kennzeichen bleibt rechts (nicht unter die Zeile).
+2. Plantafel: `color-scheme` wie die übrigen Seiten; jede Seite mit Datums- oder Zeitfeld trägt das dunkle Farbschema (Wächter).
+3. Portal: „Auftrag storniert am TT.MM.JJJJ“ als eigene leise Zeile unter der Adresse an der Gruppe; die Unterlagen bleiben sichtbar (löst 1.11.72-10 ab).
+4. Der Tag ist der jüngste Übergang nach „storniert“ in der Historie, in Europe/Berlin; ohne Historie (vor 1.9.124 storniert) „Auftrag storniert“ ohne Datum.
+5. Nur „heute storniert“ zählt: nach „Storno zurücknehmen“ verschwindet der Hinweis.
+6. Im Portal nur unter Unterlagen und Fotos; die Gruppen unter Rechnungen und Termine bleiben ohne Hinweis (das Schaufenster bleibt unverändert).
+7. Reiter „Im Portal“ der Kundenakte: derselbe Hinweis an der Gruppe des Auftrags -- auch wenn dort nur eine Rechnung steht (anders als im Portal, Nr. 6).
+8. Migration `b3d7f1a9c5e2` löscht `portal_unterlagen()` vor dem Anlegen; bis `portal_rechte.py --setzen` (in update.sh direkt danach) liefert das Portal keine
+   Liste der Unterlagen. Eine künftige Migration, die die Rückgabe einer Funktion des Portals ändert, macht es ebenso.
+9. Büro-Kalender: ein Termin der Plantafel öffnet im Dialog zum Lesen (Überschrift „Termin aus der Plantafel“, Titel, Wann, Ort, Besitzer, Notiz, nur
+   „Schließen“); die Antwort nennt `aus_der_plantafel` (ja/nein), nicht die Kennung des Einsatzes.
+10. Besitzer, den die Auswahl nicht anbietet: „(Monteur)“ für ein aktives Konto der Monteurin (`besitzer_vermerk` vom Server), sonst „(nicht mehr verfügbar)“.
+11. Der Dialog zum Lesen setzt alle Angaben über textContent -- auch für Serientermine (bis 1.11.98 innerHTML mit esc()).
+12. Stundenzettel: „Personalnummer“ ist die Personalnummer für DATEV aus den Lohnstammdaten, ohne Leerzeichen am Rand; leer oder ohne Lohnstammdaten keine Zeile.
+13. Kein eigenes Zeichen für Termine der Plantafel in der Kalenderansicht (die Zeile sieht aus wie bisher).
+
+### Tests und Prüfung (angepasste Erwartungen)
+
+- `test_v579_geraete_postfach::test_die_seite_kennt_den_kran`: alt `ownerOptionsHtml(besitzerWert(e),besitzerName(e))`; neu mit `,e.besitzer_vermerk`.
+- `test_v821_portal_unterlagen::test_pg_gruppe_und_jeder_zweig`: alt die Zeile endet mit der Adresse; neu dazu `False, None` (storniert, storniert_am).
+- `test_v835_portal_bereiche` (Fotos, ganze Gruppe): alt ohne `hinweis`; neu `"hinweis": ""`.
+- `test_v822` Fall `positiv`: neu zusätzlich `(storniert, storniert_am) == (False, None)`; Fall `auftrag_storniert`: neu Hinweis ohne und mit Historie,
+  zurückgenommen.
+- `test_v827::_gruppe_gleich()`: neu vergleicht es auch den Hinweis (ERP `gruppe_hinweis` gegen das Portal).
+- `klicktest_einsatz_im_kalender.py`: alt „Kalender: Speichern abgelehnt mit dem Hinweis auf die Plantafel“ (Dialog „Termin bearbeiten“); neu der Dialog zum
+  Lesen, Löschen über die Schnittstelle 409, dazu ein Termin am Konto „ole“ mit „(Monteur)“.
+
+### Gegenproben 1.11.99
+
+| Nr. | Festlegung | Gegenprobe | Ergebnis |
+|---|---|---|---|
+| G1 | 1 | Regel `min-width:0;overflow-wrap:anywhere` weg | test_v885 rot |
+| G1b | 1 | Spalte wieder `1fr` | test_v885 rot |
+| K1 | 1 | beides zusammen | klicktest_versandverlauf_breite rot: Spalte rollt, „Gesendet“ angeschnitten (hell, dunkel) |
+| G2 | 2 | `color-scheme:dark` in planning.html weg | test_v886 rot |
+| G3 | 3 | `storno_hinweis()` im Portal leer | test_v887 und test_v827 rot (14) |
+| G3b | 3 | portal.js zeigt `g.hinweis` nicht | test_v887 rot |
+| G4 | 4 | Tag ohne Umrechnung nach Berlin (SQL) | test_v822 rot (11 Zeilen der Matrix: 03.12. statt 04.12.) |
+| G4b | 4 | Tag ohne Umrechnung nach Berlin (ERP) | test_v887 rot |
+| G5 | 5 | SQL ohne Bedingung `status = 'storniert'` | test_v822 rot (22: positiv und zurückgenommen) |
+| G5b | 5 | ERP ohne Prüfung des Status | test_v887 rot |
+| G6 | 6 | Gruppen der Rechnungen mit Hinweis | test_v887 rot |
+| G7 | 7 | Kundenakte zeigt `gruppe_hinweis` nicht | test_v887 rot |
+| G7b | 7 | `eintrag()` ohne Hinweis | test_v887 und test_v827 rot (13) |
+| K7 | 7 | wie G7 | klicktest_kundenportal_im_portal rot: Gruppe ohne Hinweis |
+| G8 | 8 | Migration ohne DROP | test_v887 rot: alembic bricht beim CREATE ab (Rückgabe geändert) |
+| G9 | 9 | `openEdit()` ohne frühe Rückkehr | test_v888 rot |
+| G9b | 9 | Antwort `aus_der_plantafel` immer falsch | test_v888 rot |
+| K9 | 9 | wie G9 | klicktest_einsatz_im_kalender rot: Dialog zum Lesen öffnet nicht |
+| G10 | 10 | `besitzer_vermerk()` immer leer | test_v888 rot |
+| G10b | 10 | Seite ohne Vermerk | test_v888 rot |
+| G11 | 11 | Dialog zum Lesen wieder mit innerHTML | test_v888 rot |
+| G12 | 12 | wieder die Mitarbeiternummer | test_v884 rot (4) |
+| – | 13 | keine Gegenprobe: eine Entscheidung, nichts zu bauen (kein Zeichen) | – |
+
+Jede Gegenprobe mit Marker GEGENPROBE, danach byte-genau zurück (SHA-256 verglichen), kein Marker unter `app/` oder `alembic/`.

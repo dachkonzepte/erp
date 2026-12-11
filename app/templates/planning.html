@@ -10,6 +10,9 @@
    Zelle mehr (sie steht am Einsatz). Die Daten rechnet der Server (GET /api/planning); die Seite rechnet nur, wo ein Balken steht. #}
 {% include "_ds_kopf.html" %}
 <style>
+  /* Seit 1.11.99 (Arbeitsliste Nr. 7): Datums- und Uhrfelder im Dunkelmodus mit hellem Kalender- und Uhrsymbol wie auf jeder anderen Seite mit
+     solchen Feldern (tests/test_v886_datumsfelder_dunkel.py) -- fehlte seit dem Umzug der Tafel (1.9.247). */
+  :root{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
   .tafel-main{padding:20px 24px 40px;display:flex;flex-direction:column;gap:14px;min-width:0;max-width:1900px}
   .leiste{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .zeitraum{font-family:var(--ds-schrift-text);font-weight:600;font-size:15px;padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums}

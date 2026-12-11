@@ -82,9 +82,12 @@ async function postEmailDispatch(slot, url, payload, button) {
 .dh{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;width:100%;font-size:13px;color:var(--ink)}
 .dh-head{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
 .dh-head a{color:var(--accent);font-weight:700;text-decoration:none;font-size:12px}
-.dh-row{display:grid;grid-template-columns:minmax(130px,auto) 1fr auto;gap:4px 12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px;align-items:start}
+.dh-row{display:grid;grid-template-columns:minmax(130px,auto) minmax(0,1fr) auto;gap:4px 12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px;align-items:start}
+/* Seit 1.11.99 (Arbeitsliste Nr. 1, N3): eine lange Adresse ohne Umbruchstelle bricht in ihrer Spalte um, statt die Zeile breiter als die Karte zu
+   machen -- bis dahin rollte die schmale Spalte der Rechnung seitlich und schnitt „Gesendet“ ab. */
+.dh-row>div:nth-child(2){min-width:0;overflow-wrap:anywhere}
 .dh-row:last-child{border-bottom:none}
-@media (max-width:640px){.dh-row{grid-template-columns:1fr}.dh-row .dh-end{text-align:left}}
+@media (max-width:640px){.dh-row{grid-template-columns:minmax(0,1fr)}.dh-row .dh-end{text-align:left}}
 .dh-end{text-align:right}
 .dh-doc{font-weight:700;margin-bottom:2px}.dh-doc a{color:var(--accent);text-decoration:none}
 .dh-muted{color:var(--muted);font-size:12px}

@@ -13,6 +13,10 @@ Text kommt vom Server, die Seite setzt ihn nur als Text (textContent). Nichts hi
   Seit 1.11.71 (P2g-N3) ebenso das Kennzeichen „offen“ bzw. „teilweise bezahlt“: in der Signalfarbe nur, wenn „fällig seit …“ darunter steht, sonst
   neutral; der Zähler „N offen“ der Kachel „Rechnungen“ nur, wenn die zuerst fällige Rechnung fällig seit ist (`faellig_seit`).
 - Seit 1.11.68 (P2g-4): „Zuletzt: …“ der Übersicht nennt das Datum nur einmal -- steht es schon im Titel („Pläne vom 03.12.2026“), kein „vom …“ dahinter.
+- Seit 1.11.99 (Arbeitsliste Nr. 9, Entscheidung des Betriebs vom 11.12.2026): jede Gruppe der Unterlagen und Fotos trägt einen Hinweis (`hinweis`,
+  sonst leer) -- an der Gruppe eines heute stornierten Auftrags „Auftrag storniert am TT.MM.JJJJ“ (ohne Historie „Auftrag storniert“,
+  storno_hinweis()); die Unterlagen bleiben sichtbar. Die Spalten storniert und storniert_am liefert nur portal_unterlagen(); die Gruppen der
+  Rechnungen und Termine bleiben ohne den Schlüssel.
 """
 
 from __future__ import annotations
@@ -76,6 +80,14 @@ def gruppe(auftrag: str | None, betreff: str | None, objekt: str | None, allgeme
     return allgemein, OHNE_AUFTRAG
 
 
+def storno_hinweis(auftrag: str | None, storniert: bool | None, am: date | None) -> str:
+    """Seit 1.11.99 (Arbeitsliste Nr. 9): der Hinweis an der Gruppe eines heute stornierten Auftrags -- „Auftrag storniert am 03.12.2026“, ohne Tag (vor
+    1.9.124 storniert, keine Historie) „Auftrag storniert“; sonst leer. Dieselbe Regel im ERP (app/portal_freigaben.py::storno_hinweis(), tests/test_v835)."""
+    if not auftrag or not storniert:
+        return ""
+    return f"Auftrag storniert am {datum(am)}" if am else "Auftrag storniert"
+
+
 def mit_datum(titel: str, tag: date | None) -> str:
     """Seit 1.11.68 (P2g-4): „<Titel> vom <Datum>“ -- außer das Datum steht schon im Titel (die Vorschläge des ERP für Dateien, Fotos, Briefe und Berichte
     lauten „… vom 03.12.2026“) oder es gibt keins; bis 1.11.67 stand es dann zweimal da („Pläne vom 03.12.2026 vom 03.12.2026“)."""
@@ -101,12 +113,16 @@ def tage(von: date, bis: date, *, kurz: bool = False) -> str:
     return f"{tag(von, True)} – {tag(bis, True)}"
 
 
-def _gruppen(zeilen: list[dict], schluessel, allgemein: str = ALLGEMEIN) -> list[dict]:
-    """Zeilen je Gruppe in der Reihenfolge des ersten Auftretens; die allgemeine Gruppe („Allgemeine Unterlagen“ bzw. „Allgemeine Fotos“) am Ende."""
+def _gruppen(zeilen: list[dict], schluessel, allgemein: str = ALLGEMEIN, *, mit_hinweis: bool = False) -> list[dict]:
+    """Zeilen je Gruppe in der Reihenfolge des ersten Auftretens; die allgemeine Gruppe („Allgemeine Unterlagen“ bzw. „Allgemeine Fotos“) am Ende.
+    Seit 1.11.99 mit_hinweis (Unterlagen und Fotos): je Gruppe der Hinweis aus storno_hinweis()."""
     gruppen: dict[tuple, dict] = {}
     for z in zeilen:
         titel, unter = gruppe(z.get("auftrag"), z.get("betreff"), z.get("objekt"), allgemein)
-        gruppen.setdefault((titel, unter), {"titel": titel, "unter": unter, "zeilen": []})["zeilen"].append(schluessel(z))
+        kopf = {"titel": titel, "unter": unter}
+        if mit_hinweis:
+            kopf["hinweis"] = storno_hinweis(z.get("auftrag"), z.get("storniert"), z.get("storniert_am"))
+        gruppen.setdefault(tuple(kopf.values()), {**kopf, "zeilen": []})["zeilen"].append(schluessel(z))
     return sorted(gruppen.values(), key=lambda g: g["titel"] == allgemein)
 
 
@@ -117,12 +133,12 @@ def unterlagen(zeilen: list[dict]) -> dict:
     papier = [z for z in zeilen if z["art"] not in NICHT_UNTER_UNTERLAGEN]
     fotos = [z for z in zeilen if z["art"] == "foto"]
     u = _gruppen(papier, lambda z: {"freigabe": z["freigabe"], "titel": z["titel"], "art": z["art"], "art_text": ART_TEXT.get(z["art"], "Dokument"),
-                                    "datum": datum(z["datum"])})
+                                    "datum": datum(z["datum"])}, mit_hinweis=True)
     for g in u:
         g["zahl_text"] = zahl_text(len(g["zeilen"]), "Unterlage", "Unterlagen")
     f = _gruppen(fotos, lambda z: {"freigabe": z["freigabe"], "titel": z["titel"], "datum": datum(z["datum"]),
                                    "bildtext": " · ".join(t for t in (f"Auftrag {z['auftrag']}" if z.get("auftrag") else "", datum(z["datum"])) if t)},
-                 ALLGEMEIN_FOTOS)
+                 ALLGEMEIN_FOTOS, mit_hinweis=True)
     for g in f:
         g["zahl_text"] = zahl_text(len(g["zeilen"]), "Foto", "Fotos")
     return {"unterlagen": u, "fotos": f}

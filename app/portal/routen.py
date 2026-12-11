@@ -172,6 +172,7 @@ class UnterlageAus(_Aus):
 class UnterlagenGruppe(_Aus):
     titel: str
     unter: str
+    hinweis: str  # seit 1.11.99: „Auftrag storniert am TT.MM.JJJJ“, sonst leer
     zahl_text: str
     zeilen: list[UnterlageAus]
 
@@ -186,6 +187,7 @@ class FotoAus(_Aus):
 class FotoGruppe(_Aus):
     titel: str
     unter: str
+    hinweis: str  # seit 1.11.99, wie UnterlagenGruppe
     zahl_text: str
     zeilen: list[FotoAus]
 

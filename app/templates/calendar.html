@@ -137,8 +137,9 @@
 
 <div id="seriesModal" class="modal-backdrop">
   <div class="modal">
-    <h2><span class="series-mark">↻</span>Serientermin aus Outlook</h2>
-    <div class="hint">Gehört zu einer Terminserie in Outlook und wird hier nur angezeigt. Ändern oder löschen lässt er sich ausschließlich in Outlook.</div>
+    <!-- seit 1.11.99 (Arbeitsliste Nr. 10) auch für Termine aus der Plantafel: Überschrift und Hinweis setzt openSeries() bzw. openPlantafel() -->
+    <h2><span class="series-mark" id="lesenZeichen">↻</span><span id="lesenTitel">Serientermin aus Outlook</span></h2>
+    <div class="hint" id="lesenHinweis">Gehört zu einer Terminserie in Outlook und wird hier nur angezeigt. Ändern oder löschen lässt er sich ausschließlich in Outlook.</div>
     <dl id="seriesDetails" class="series-details"></dl>
     <div class="modal-actions"><span></span><div class="right"><button type="button" class="btn" onclick="closeSeries()">Schließen</button></div></div>
   </div>
@@ -297,9 +298,11 @@ function renderDay(){
 // Seit 1.9.161 auch Geräte mit eigenem Kalender; der Wert sagt, was gemeint ist (k12 ein Konto, g3 ein Gerät).
 function parseId(s){return /^\d+$/.test(s)?Number(s):null}
 function besitzerWert(e){return e.resource_id?`g${e.resource_id}`:e.owner_user_id?`k${e.owner_user_id}`:null}
-function ownerOptionsHtml(gespeichert,ownerName){
+// Seit 1.11.99 (Arbeitsliste Nr. 10): ein Konto der Monteurin steht nicht in der Auswahl -- dahinter „(Monteur)“ statt „(nicht mehr verfügbar)“
+// (besitzer_vermerk vom Server).
+function ownerOptionsHtml(gespeichert,ownerName,vermerk){
   const liste=owners.map(o=>({wert:`k${o.id}`,text:o.display_name})).concat(geraete.map(g=>({wert:`g${g.id}`,text:`${g.name} (Gerät)`})));
-  return auswahlOptionen(liste,gespeichert,x=>x.text,{wert:x=>x.wert,fehlt:()=>`${ownerName||'Bisheriges Konto'} (nicht mehr verfügbar)`});
+  return auswahlOptionen(liste,gespeichert,x=>x.text,{wert:x=>x.wert,fehlt:()=>`${ownerName||'Bisheriges Konto'} (${vermerk||'nicht mehr verfügbar'})`});
 }
 
 function toggleAllDayInputs(){
@@ -377,23 +380,42 @@ function pickLink(h){
   showLinkTag();
 }
 
+// Seit 1.11.99 (Arbeitsliste Nr. 10): der Dialog zum Lesen für Serientermine aus Outlook und Termine aus der Plantafel -- Überschrift, Hinweis und
+// Angaben nur als Text (zeilen: [[Bezeichnung, Wert]], ohne Wert keine Zeile).
+function lesenOeffnen(zeichen,titel,hinweis,zeilen){
+  document.getElementById('lesenZeichen').hidden=!zeichen;document.getElementById('lesenZeichen').textContent=zeichen;
+  document.getElementById('lesenTitel').textContent=titel;document.getElementById('lesenHinweis').textContent=hinweis;
+  const text=(art,inhalt)=>{const x=document.createElement(art);x.textContent=inhalt;return x};
+  document.getElementById('seriesDetails').replaceChildren(...zeilen.filter(z=>z[1]).flatMap(z=>[text('dt',z[0]),text('dd',z[1])]));
+  document.getElementById('seriesModal').classList.add('open');
+}
+// Seit 1.11.99 (Arbeitsliste Nr. 10): ein Termin aus der Plantafel (Einsatz am Gerät oder im Kalender einer Person) öffnet nur lesend -- ändern und
+// löschen nur in der Plantafel (der Server lehnt beides mit 409 ab). Ganztägig: Beginn und Ende sind der erste und der letzte Tag.
+function openPlantafel(e){
+  const tag=d=>`${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()}`;
+  const s=new Date(e.start_at),en=new Date(e.end_at);
+  const tage=toDateStr(s)===toDateStr(en)?tag(s):`${tag(s)} – ${tag(en)}`;
+  const when=e.all_day?`${tage} (ganztägig)`:`${tage} ${timeRangeLabel(e)}`;
+  lesenOeffnen('','Termin aus der Plantafel','Gehört zu einem Einsatz in der Plantafel und wird hier nur angezeigt. Ändern oder löschen lässt er sich ausschließlich in der Plantafel.',
+    [['Titel',e.title],['Wann',when],['Ort',e.location],['Besitzer',besitzerName(e)],['Notiz',e.notes]]);
+}
+
 function openSeries(id){
   const e=events.find(x=>x.series&&x.id===id);
   if(!e||e.title==='Belegt')return;
-  const row=(label,value)=>value?`<dt>${label}</dt><dd>${esc(value)}</dd>`:'';
   const when=e.all_day?new Date(e.start_at).toLocaleDateString('de-DE')+' (ganztägig)'
     :`${new Date(e.start_at).toLocaleDateString('de-DE')} ${timeRangeLabel(e)}`;
-  document.getElementById('seriesDetails').innerHTML=
-    row('Titel',e.title)+row('Wann',when)+row('Ort',e.location)+row('Besitzer',besitzerName(e))
-    +row('Art',e.occurrence_type==='exception'?'Einzeln verschobenes Vorkommen':'Vorkommen der Serie')
-    +row('Notiz',e.notes)+(e.is_private?'<dt>Privat</dt><dd>Ja (für Kollegen nur „Belegt“)</dd>':'');
-  document.getElementById('seriesModal').classList.add('open');
+  lesenOeffnen('↻','Serientermin aus Outlook','Gehört zu einer Terminserie in Outlook und wird hier nur angezeigt. Ändern oder löschen lässt er sich ausschließlich in Outlook.',
+    [['Titel',e.title],['Wann',when],['Ort',e.location],['Besitzer',besitzerName(e)],
+     ['Art',e.occurrence_type==='exception'?'Einzeln verschobenes Vorkommen':'Vorkommen der Serie'],
+     ['Notiz',e.notes],['Privat',e.is_private?'Ja (für Kollegen nur „Belegt“)':'']]);
 }
 function closeSeries(){document.getElementById('seriesModal').classList.remove('open')}
 
 function openEdit(id){
   const e=events.find(x=>!x.series&&x.id===id);
   if(!e||e.title==='Belegt')return; // reduzierter Fremdtermin -- serverseitig ohnehin nicht bearbeitbar sinnvoll dargestellt
+  if(e.aus_der_plantafel){openPlantafel(e);return}  // seit 1.11.99: nur lesend, ohne „Speichern“ und „Löschen“
   resetModal();
   document.getElementById('modalHeading').textContent='Termin bearbeiten';
   document.getElementById('eId').value=e.id;
@@ -408,7 +430,7 @@ function openEdit(id){
   document.getElementById('eLocation').value=e.location||'';
   document.getElementById('eNotes').value=e.notes||'';
   document.getElementById('ePrivate').checked=e.is_private;
-  document.getElementById('eOwner').innerHTML=ownerOptionsHtml(besitzerWert(e),besitzerName(e));
+  document.getElementById('eOwner').innerHTML=ownerOptionsHtml(besitzerWert(e),besitzerName(e),e.besitzer_vermerk);
   if(e.project_id){selectedLink={type:'project',id:e.project_id,label:e.project_name||('Projekt #'+e.project_id)};document.getElementById('eLinkSearch').value=selectedLink.label;showLinkTag()}
   else if(e.quote_id){selectedLink={type:'quote',id:e.quote_id,label:e.quote_number||('Angebot #'+e.quote_id)};document.getElementById('eLinkSearch').value=selectedLink.label;showLinkTag()}
   document.getElementById('deleteBtn').style.display='inline-block';

@@ -11,6 +11,7 @@ mit dem Auftrag der Freigabe einer Projektdatei, nach dem Storno und mit dem Auf
 """
 
 import inspect
+from datetime import datetime
 
 import pytest
 from sqlalchemy import select
@@ -18,8 +19,8 @@ from sqlalchemy.orm import sessionmaker
 
 from app import portal_freigaben as pf
 from app.models import PortalFreigabe
-from app.portal import werte
-from tests.test_v822_portal_unterlagen_matrix import ZELLEN, Bau, _auftrag_in_der_liste, _freigabe, _kunde, welt  # noqa: F401 -- welt: Fixture der Matrix
+from app.portal import bereiche, werte
+from tests.test_v822_portal_unterlagen_matrix import ZELLEN, Bau, _auftrag_in_der_liste, _freigabe, _kunde, _liste, welt  # noqa: F401 -- welt: Fixture der Matrix
 
 
 def test_jede_quelle_hat_ihren_zweig_in_python():
@@ -49,13 +50,18 @@ def _vergleichen(w, q, f, kunde, wann):
 
 
 def _gruppe_gleich(w, sitz, f, wann):
-    """Seit 1.11.72: der Auftrag von eintrag() gleich der Spalte auftrag von portal_unterlagen()."""
+    """Seit 1.11.72: der Auftrag von eintrag() gleich der Spalte auftrag von portal_unterlagen(); seit 1.11.99 ebenso der Hinweis an der Gruppe
+    („Auftrag storniert am …“: gruppe_hinweis gegen storniert und storniert_am, beide über storno_hinweis())."""
     s = sessionmaker(bind=w.engine)()
     try:
-        python = pf.eintrag(s, s.get(PortalFreigabe, f))["auftrag"]
+        e = pf.eintrag(s, s.get(PortalFreigabe, f))
     finally:
         s.close()
-    assert python == _auftrag_in_der_liste(w, sitz, f), f"{wann}: Auftrag im ERP {python!r} gegen das Portal"
+    assert e["auftrag"] == _auftrag_in_der_liste(w, sitz, f), f"{wann}: Auftrag im ERP {e['auftrag']!r} gegen das Portal"
+    (zeile,) = [z for z in _liste(w, sitz) if z[2] == f]
+    portal = bereiche.storno_hinweis(zeile[8], zeile[11], zeile[12])
+    assert e["gruppe_hinweis"] == portal, f"{wann}: Hinweis im ERP {e['gruppe_hinweis']!r} gegen das Portal {portal!r}"
+    return e["gruppe_hinweis"]
 
 
 @pytest.mark.parametrize("zeile, fall", ZELLEN, ids=[f"{z}-{f}" for z, f in ZELLEN])
@@ -77,6 +83,11 @@ def test_python_gleich_sql(welt, zeile, fall):
         w.erp("UPDATE orders SET status = 'storniert' WHERE id = :o", o=q.auftrag_im_projekt)
         assert _vergleichen(w, q, f, kunde, "nach dem Storno") == "sichtbar"
         _gruppe_gleich(w, sitz, f, "nach dem Storno")
+        # seit 1.11.99: mit Historie der Tag in Berlin -- ERP und Portal gleich (23:30 UTC am 03.12. = 04.12.)
+        w.erp("INSERT INTO order_status_changes (order_id, old_status, new_status, without_invoice, changed_at, changed_by_name) "
+              "VALUES (:o, 'laeuft', 'storniert', false, :am, 'Test')", o=q.auftrag_im_projekt, am=datetime(2026, 12, 3, 23, 30))
+        hinweis = _gruppe_gleich(w, sitz, f, "mit Historie")
+        assert hinweis in ("", "Auftrag storniert am 04.12.2026"), hinweis
     elif fall == "fremder_kunde":
         assert vorher == "ruht"
     elif fall == "kopie_nicht_bereit":

@@ -179,6 +179,9 @@ async def pruefen(tab, seed, p):
     await tab.warten(f"document.getElementById('einsatzDialog').open&&!!einsatz&&einsatz.id==={erste[0]}", 10)
     await _gepruft(tab)
     p.pruefe("dunkel: Bearbeiten zeigt 08:00–12:00", await tab.js(FELDER), [True, False, "08:00", "12:00", "Leer = ganztägig."])
+    # seit 1.11.99 (Arbeitsliste Nr. 7): Datums- und Uhrfelder dunkel -- das Kalender- und Uhrsymbol hell
+    p.pruefe("dunkel: Datums- und Uhrfelder mit dunklem Farbschema", await tab.js(
+        "['edVon','edBis','edZeitVon','edZeitBis'].map(i=>getComputedStyle(document.getElementById(i)).colorScheme)"), ["dark"] * 4)
     await tab.bild("dialog_bearbeiten_1440_dunkel")
     await tab.js("einsatzDialog.close()")
     p.pruefe("keine JS-Fehler (Plantafel)", tab.fehler, [])

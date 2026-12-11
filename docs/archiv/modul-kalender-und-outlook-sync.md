@@ -3401,7 +3401,9 @@ laufen lassen, Datei danach byte-gleich zurück (SHA-256 geprüft), am Ende kein
   mehr in diesem Kalender; ein stehen gebliebener vergangener Termin folgte seinem Einsatz nicht mehr (der nächste Abgleich dieses Einsatzes nähme ihn ohnehin
   heraus) und bliebe im Büro-Kalender gesperrt.
 - **Arbeitsliste** (Nebenbefund 1.11.74): ein Termin der Plantafel (Gerät oder Person) öffnet im Büro-Kalender nur lesend, ohne „Speichern“ und „Löschen“; beim
-  Besitzer „(Monteur)“ o. ä. statt „(nicht mehr verfügbar)“ (Archiv „Befund vor dem Echtbetrieb“, „Arbeitsliste“).
+  Besitzer „(Monteur)“ o. ä. statt „(nicht mehr verfügbar)“ (Archiv „Befund vor dem Echtbetrieb“, „Arbeitsliste“). **Gebaut in 1.11.99**: Dialog zum Lesen
+  „Termin aus der Plantafel“ (`aus_der_plantafel` in der Antwort), Vermerk „Monteur“ vom Server (`besitzer_vermerk()`); Archiv „Befund vor dem
+  Echtbetrieb“, „Umsetzung 1.11.99“.
 - Eingespielt wird 1.11.74 nach 1.11.68 bis 1.11.73 und deren Rauchtest (`bildgrundlage/server_schritte_w2_5e3d8021.txt`).
 
 ### Einspielen von 1.11.74 (Betreiberangabe 04.12.2026)

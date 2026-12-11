@@ -56,6 +56,16 @@ def month_date_range(year: int, month: int) -> tuple[date, date]:
     return start, end - timedelta(days=1)
 
 
+def personalnummer_im_kopf(db: Session, employee_id: int) -> str | None:
+    """Die Zeile „Personalnummer“ im Kopf (seit 1.11.99, Arbeitsliste Nr. 12, Entscheidung 11.12.2026): die Personalnummer für DATEV aus den
+    Lohnstammdaten (EmployeePayrollSettings.datev_personnel_number, seit 1.9.230 nur dort); ohne sie keine Zeile. Bis 1.11.98 stand hier die
+    Mitarbeiternummer des ERP (Employee.employee_number) unter „Personalnummer“. Nur lesend (load_employee_payroll(), Regel 23)."""
+    from .time_backoffice import load_employee_payroll  # lokal wie die übrigen Renderer (Regel 3)
+
+    nummer = (load_employee_payroll(db, employee_id).datev_personnel_number or "").strip()
+    return nummer or None
+
+
 def build_field_timesheet_pdf(db: Session, employee_id: int, year: int, month: int) -> bytes:
     employee = db.get(Employee, employee_id)
     if employee is None:
@@ -74,6 +84,7 @@ def build_field_timesheet_pdf(db: Session, employee_id: int, year: int, month: i
     sender_line = " - ".join(x for x in sender_parts if x)
     employee_name = f"{employee.first_name} {employee.last_name}".strip()
     month_label = f"{MONTH_NAMES_DE.get(month, month)} {year}"
+    personalnummer = personalnummer_im_kopf(db, employee_id)
 
     by_day: dict[date, list] = defaultdict(list)
     for r in rows:
@@ -82,8 +93,8 @@ def build_field_timesheet_pdf(db: Session, employee_id: int, year: int, month: i
     def build_story(total_pages: int | None) -> list:
         page_value = f"1 / {total_pages}" if total_pages is not None else "1 / …"
         meta_rows = []
-        if employee.employee_number:
-            meta_rows.append(("Personalnummer", employee.employee_number))
+        if personalnummer:
+            meta_rows.append(("Personalnummer", personalnummer))
         meta_rows += [("Zeitraum", month_label), ("Seite", page_value)]
         story = list(build_din5008_header_block(sender_line, [employee_name], meta_rows, styles, content_width=content_width))
         story.append(Paragraph(f"Stundenzettel {month_label}", h1))

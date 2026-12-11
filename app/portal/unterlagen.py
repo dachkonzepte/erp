@@ -21,12 +21,19 @@ er zum Projekt der Datei gehört (zweite Sicherung neben der Prüfung beim Freig
 Teil der Kette: ein später stornierter Auftrag lässt die Datei stehen, unter seiner Gruppe -- wie jede andere Unterlage eines Auftrags (die Kette prüft den
 Status eines Auftrags nirgends). Migration e9c3b5a7d1f4.
 
+Seit 1.11.99 (Arbeitsliste Nr. 9, Entscheidung des Betriebs vom 11.12.2026): dazu je Zeile, ob der Auftrag der Gruppe heute storniert ist (storniert) und
+seit wann (storniert_am: Tag des jüngsten Übergangs nach „storniert“ in order_status_changes, in Europe/Berlin; leer, wenn der Auftrag vor 1.9.124
+storniert wurde und keine Historie hat). Die Unterlagen bleiben sichtbar; das Portal schreibt an die Gruppe „Auftrag storniert am TT.MM.JJJJ“
+(app/portal/bereiche.py::storno_hinweis()). Die Rückgabe ändert sich -- die Migration b3d7f1a9c5e2 löscht die Funktion vorher (DROP_VORHER), danach
+gibt scripts/portal_rechte.py --setzen das Recht neu (update.sh).
+
 Seit 1.11.32 (Matrix je Quelle × Fall, tests/test_v822_portal_unterlagen_matrix.py): ein Brief ruht, sobald die Unterschrift dahinter verworfen ist (wie
 die Fassung einer Checkliste), ein Foto am Mangel, sobald der Mangel verworfen ist -- portal_quelle() neu in der Migration f2b7d4a9c1e3 (CREATE OR REPLACE).
 
 Grenzen (Bauplan P2, B7): Liste je Sitzung 120 je Stunde; Anfordern je Zugang 300 je Stunde und 1500 je Tag, je Anschluss 300 je Stunde, gesamt 5000 je
 Stunde. Der Text steht wörtlich in den Migrationen: e5c8a1f3b9d2, dazu die neueren mit CREATE OR REPLACE (MIGRATIONEN); tests/test_v821_portal_unterlagen.py
-vergleicht je Funktion die neueste Fassung. Eine Änderung braucht eine neue Migration (CREATE OR REPLACE) und einen Eintrag in MIGRATIONEN. Unter PostgreSQL legt jedes create_all() sie nach denen aus funktionen.py an (app/database.py); unter SQLite gibt es sie nicht.
+vergleicht je Funktion die neueste Fassung. Eine Änderung braucht eine neue Migration (CREATE OR REPLACE; ändert sich die Rückgabe, vorher DROP FUNCTION --
+dann gibt scripts/portal_rechte.py --setzen das Recht neu) und einen Eintrag in MIGRATIONEN. Unter PostgreSQL legt jedes create_all() sie nach denen aus funktionen.py an (app/database.py); unter SQLite gibt es sie nicht.
 """
 
 import re
@@ -140,14 +147,15 @@ _HELFER = (
      "$$"),
 )
 
-_LEER_LISTE = "NULL::integer, NULL::integer, NULL::text, NULL::text, NULL::date, NULL::text, NULL::integer, NULL::text, NULL::text, NULL::text"
+_LEER_LISTE = ("NULL::integer, NULL::integer, NULL::text, NULL::text, NULL::date, NULL::text, NULL::integer, NULL::text, NULL::text, NULL::text, "
+               "NULL::boolean, NULL::date")
 
 # Die Funktionen für den Benutzer des Portals (SECURITY DEFINER): (Name, Argumente, SQL)
 _FUNKTIONEN = (
     ("portal_unterlagen", "p_sitzung text",
      "CREATE OR REPLACE FUNCTION portal_unterlagen(p_sitzung text)\n"
      "RETURNS TABLE (ergebnis text, minuten integer, freigabe integer, art text, titel text, datum date, typ text, groesse integer, auftrag text,\n"
-     f"  betreff text, objekt text) LANGUAGE plpgsql SECURITY DEFINER {_PFAD} AS $$\n"
+     f"  betreff text, objekt text, storniert boolean, storniert_am date) LANGUAGE plpgsql SECURITY DEFINER {_PFAD} AS $$\n"
      "#variable_conflict use_column\n"
      "DECLARE\n"
      "  v_zugang integer;\n"
@@ -169,10 +177,14 @@ _FUNKTIONEN = (
      "  PERFORM portal_protokoll(v_zugang, v_sitzung, 'unterlagen', 'ok');\n"
      "  RETURN QUERY SELECT 'ok'::text, NULL::integer, f.id, f.art::text, f.titel::text, f.datum, f.kopie_typ::text, f.kopie_groesse,\n"
      "           coalesce(q.auftrag, fa.order_number::text),\n"
-     "           (SELECT nullif(btrim(ob.title), '') FROM orders ob WHERE ob.order_number = coalesce(q.auftrag, fa.order_number::text))::text, q.objekt\n"
+     "           (SELECT nullif(btrim(ob.title), '') FROM orders ob WHERE ob.order_number = coalesce(q.auftrag, fa.order_number::text))::text, q.objekt,\n"
+     "           os.id IS NOT NULL,\n"
+     "           (SELECT max(c.changed_at AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Berlin')::date FROM order_status_changes c\n"
+     "             WHERE c.order_id = os.id AND c.new_status = 'storniert')\n"
      "    FROM portal_freigaben f CROSS JOIN LATERAL portal_quelle(f.quelle, f.quelle_id) q\n"
      "    LEFT JOIN orders fa ON fa.id = f.auftrag_id AND f.quelle = 'project_documents'\n"
      "      AND fa.project_id = (SELECT d.project_id FROM project_documents d WHERE d.id = f.quelle_id)\n"
+     "    LEFT JOIN orders os ON os.order_number = coalesce(q.auftrag, fa.order_number::text) AND os.status = 'storniert'\n"
      "    WHERE f.customer_id = v_kunde AND f.zurueckgenommen_am IS NULL AND f.kopie_bereit_am IS NOT NULL AND f.kopie_name IS NOT NULL\n"
      "      AND q.kunde = v_kunde\n"
      "    ORDER BY f.datum DESC, f.id DESC;\n"
@@ -244,8 +256,8 @@ _FUNKTIONEN = (
 )
 
 # Die Migrationen mit dem Text dieser Funktionen, älteste zuerst (seit 1.11.32): e5c8a1f3b9d2 legt alle an, jede weitere ersetzt einzelne
-MIGRATIONEN = ("e5c8a1f3b9d2", "f2b7d4a9c1e3", "f8b2d6a4c9e1", "e9c3b5a7d1f4")  # f8b2d6a4c9e1 seit 1.11.43: der Betreff; e9c3b5a7d1f4 seit 1.11.72:
-# der Auftrag einer Projektdatei aus der Freigabe
+MIGRATIONEN = ("e5c8a1f3b9d2", "f2b7d4a9c1e3", "f8b2d6a4c9e1", "e9c3b5a7d1f4", "b3d7f1a9c5e2")  # f8b2d6a4c9e1 seit 1.11.43: der Betreff;
+# e9c3b5a7d1f4 seit 1.11.72: der Auftrag einer Projektdatei aus der Freigabe; b3d7f1a9c5e2 seit 1.11.99: storniert und storniert_am (mit DROP vorher)
 
 # Name -> Argumente der Funktionen, die der Benutzer des Portals aufrufen darf (app/portal/rechte.py::FUNKTIONEN nimmt diese dazu)
 FUER_DAS_PORTAL = {name: argumente for name, argumente, _sql in _FUNKTIONEN}

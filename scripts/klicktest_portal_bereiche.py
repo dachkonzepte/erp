@@ -19,6 +19,8 @@ eine offen), festen Baustellentagen ab heute und vergangenen, einem PDF der Kund
     Fotos        Vorschauen laden (400 px), ein Foto groß (800 px), weiter und zurück; seit 1.11.68 am Handy (390 px) die Knöpfe unten im Bild und der
                  Fokus auf dem Titel, nicht auf „Schließen“
     Fehlerseite  seit 1.11.68 „Zur Startseite des Portals“ führt angemeldet in die Übersicht
+    Storno       seit 1.11.99 (Arbeitsliste Nr. 9): zuletzt eine Projektdatei unter dem Auftrag freigegeben, der Auftrag storniert (Historie 03.12.2026
+                 23:30 UTC) -- die Unterlage bleibt sichtbar, an ihrer Gruppe „Auftrag storniert am 04.12.2026“ unter der Adresse
     Fuß          seit 1.11.47 in jedem Bereich (1280 und 390 px hell) Impressum und Datenschutz als sichtbare Links auf die Webseite (Pflicht)
     Bilder       jeder Bereich in 1280 px hell und dunkel und 390 px hell; 390 px ohne Überlauf, unten die Leiste der Bereiche; keine Verletzung der CSP
 
@@ -83,7 +85,7 @@ def befuellen(erp, daten: Path) -> dict:
     from app.email_sending import load_smtp_settings, update_graph_settings
     from app.invoices import create_abschlag_pauschal, finalize_and_send_invoice, update_invoice_header
     from app.models import (Customer, CustomerDocument, DocumentCategory, Employee, EnabledModule, Order, OrderItem, PlanningSlot, PlanningSlotEmployee,
-                            PortalFreigabe, PortalZugang, Project, Property, WorkPreparation)
+                            PortalFreigabe, PortalZugang, Project, ProjectDocument, Property, WorkPreparation)
     from app.payments import Line, book_payment
     from app.portal import pruefwerte, rechte
     from app.portal.main import kopf_der_migrationen
@@ -173,9 +175,18 @@ def befuellen(erp, daten: Path) -> dict:
             db.add(f)
             db.flush()
             ids[f"r{r.id}"] = f.id
+        # seit 1.11.99: eine Projektdatei (noch ohne Freigabe -- die gibt pruefen() zuletzt frei, die Bereiche davor bleiben wie bisher)
+        pordner = daten / "project_files" / str(p.id)
+        pordner.mkdir(parents=True, exist_ok=True)
+        inhalt = dateien._pdf()
+        pd = ProjectDocument(project_id=p.id, category_id=kategorie, category="Sonstiges", original_filename="plan.pdf", stored_filename=uuid.uuid4().hex,
+                             content_type="application/pdf", file_size=len(inhalt))
+        (pordner / pd.stored_filename).write_bytes(inhalt)
+        db.add(pd)
         db.commit()
         nummern = [r.invoice_number for r in rechnungen]
-    return {"link": LINK, "ids": ids, "nummern": nummern, "heute": heute}
+        projektdatei, auftrag_id = pd.id, auftrag.id
+    return {"link": LINK, "ids": ids, "nummern": nummern, "heute": heute, "projektdatei": projektdatei, "auftrag": auftrag_id}
 
 
 class Postbote(dateien.Postbote):
@@ -412,6 +423,38 @@ async def pruefen(tab, seed, p):
     p.pruefe("Fehlerseite: angemeldet in die Übersicht", await tab.warten(
         "location.pathname==='/'&&" + seiten.sichtbar("bereich-uebersicht") + "&&document.getElementById('d-gruss').textContent==='Guten Tag Herr Dr. Muster'", 20),
         True)
+
+    # seit 1.11.99 (Arbeitsliste Nr. 9): ein stornierter Auftrag -- die Unterlage bleibt, an der Gruppe „Auftrag storniert am …“
+    from sqlalchemy import text
+    engine = seiten._engine(os.environ["ERP_TEST_POSTGRES_URL"], seed["schema"])
+    try:
+        with engine.begin() as c:
+            c.execute(text("INSERT INTO portal_freigaben (customer_id, art, quelle, quelle_id, titel, datum, freigegeben_am, freigegeben_von_name, auftrag_id) "
+                           "SELECT customer_id, 'dokument', 'project_documents', :d, 'Dachplan', DATE '2026-11-25', now(), 'Klicktest', id FROM orders WHERE id = :o"),
+                      {"d": seed["projektdatei"], "o": seed["auftrag"]})
+            c.execute(text("UPDATE orders SET status = 'storniert' WHERE id = :o"), {"o": seed["auftrag"]})
+            c.execute(text("INSERT INTO order_status_changes (order_id, old_status, new_status, without_invoice, changed_at, changed_by_name) "
+                           "VALUES (:o, 'laeuft', 'storniert', false, TIMESTAMP '2026-12-03 23:30', 'Klicktest')"), {"o": seed["auftrag"]})
+        bereit = False
+        for _ in range(100):  # die Kopie legt der Postbote an (alle 0,3 s)
+            with engine.connect() as c:
+                bereit = bool(c.execute(text("SELECT kopie_bereit_am IS NOT NULL FROM portal_freigaben WHERE quelle = 'project_documents'")).scalar())
+            if bereit:
+                break
+            await asyncio.sleep(0.2)
+    finally:
+        engine.dispose()
+    p.pruefe("Storno: Kopie der Projektdatei bereit", bereit, True)
+    p.pruefe("Storno: Unterlagen geladen, die Datei sichtbar", await reiter(tab, "unterlagen", "document.querySelectorAll('#u-liste .zeile').length===1"), True)
+    p.pruefe("Storno: an der Gruppe „Auftrag storniert am 04.12.2026“ unter der Adresse", await tab.js(GRUPPEN.format(liste="u-liste")),
+             [[f"Auftrag A-2026-0118 · {BETREFF}", "Musterweg 12, 52531 Übach-Palenberg", "Auftrag storniert am 04.12.2026"]])
+    p.pruefe("Storno: der Hinweis leise wie die Adresse", await tab.js(
+        "(()=>{const h=document.querySelector('#u-liste .gruppe-hinweis'),a=h.previousElementSibling;"
+        "return [h.className,getComputedStyle(h).color===getComputedStyle(a).color]})()"), ["leise gruppe-hinweis", True])
+    await tab.bild("unterlagen_auftrag_storniert_1280_hell")
+    await seiten.ansicht(tab, 390, 844, True, "light")
+    p.pruefe("Storno 390 px: nichts läuft über", await tab.ueberlauf(), [])
+    await tab.bild("unterlagen_auftrag_storniert_390_hell")
     p.pruefe("keine Verletzung der CSP", await tab.js("window.__dkErsatz?window.__dkErsatz.csp:0"), 0)
 
 

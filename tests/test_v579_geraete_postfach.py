@@ -276,7 +276,7 @@ def test_die_seite_kennt_den_kran():
     seite = (ROOT / "app" / "templates" / "calendar.html").read_text(encoding="utf-8")
     assert "api('/api/calendar-events/geraete')" in seite
     assert "resource_id:besitzer[0]==='g'?besitzerId:null" in seite
-    assert "ownerOptionsHtml(besitzerWert(e),besitzerName(e))" in seite
+    assert "ownerOptionsHtml(besitzerWert(e),besitzerName(e),e.besitzer_vermerk)" in seite  # seit 1.11.99 mit dem Vermerk („Monteur“)
 
 
 # --- Einsatz ----------------------------------------------------------------------------------------

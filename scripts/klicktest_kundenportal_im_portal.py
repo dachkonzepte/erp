@@ -8,6 +8,8 @@
     Abläufe             Vorschlag freigeben (Dialog mit Titel, danach „Wird vorbereitet“, Vorschlag weg); Zurücknehmen mit Grund (Zeile wandert nach
                         „Zurückgenommen“); seit 1.11.70 „Wieder freigeben“ (Dialog mit dem alten Titel, danach wieder in der Liste, die
                         zurückgenommene Zeile bleibt ohne Knopf); Erneut versuchen (danach „Wird vorbereitet“); im Archiv nur „Zurücknehmen“
+    Storno              seit 1.11.99 (Arbeitsliste Nr. 9): der Auftrag A-2026-0042 storniert (Historie 03.12.2026 23:30 UTC) -- an seiner Gruppe
+                        „Auftrag storniert am 04.12.2026“ unter der Adresse, die Zeilen bleiben; jede andere Gruppe ohne Hinweis
     Sonst               dunkel, 412 px ohne Überlauf, Monteurin 403 an der Schnittstelle, keine JS-Fehler
 
 Alles in der Wegwerf-SQLite dieses Laufs (Regel 16); kein Postbote -- „Wird vorbereitet“ bleibt so. Stehende Uhr 27.11.2026 10:00.
@@ -237,6 +239,23 @@ async def pruefen(tab, seed, p):
     p.pruefe("412 px: nichts ragt über die Gerätebreite", await tab.ueberlauf(), [])
     await _bild(tab, "reiter_im_portal_412")
     await tab.fenster(1440, 1000)
+
+    # seit 1.11.99 (Arbeitsliste Nr. 9): Auftrag storniert -- der Hinweis an seiner Gruppe wie im Portal
+    zeilen_vorher = sorted(await tab.js(ZEILEN))
+    _sql(seed, "UPDATE orders SET status = 'storniert' WHERE order_number = 'A-2026-0042'")
+    _sql(seed, "INSERT INTO order_status_changes (order_id, old_status, new_status, without_invoice, changed_at, changed_by_name) "
+               "SELECT id, 'laeuft', 'storniert', 0, '2026-12-03 23:30:00.000000', 'Klicktest' FROM orders WHERE order_number = 'A-2026-0042'")
+    await _oeffnen(tab, p, seed, "muster", "?storno=1#importal")
+    gruppen = await tab.js("[...document.querySelectorAll('#ipListe .ip-gruppe')].map(g=>[g.firstChild.textContent,"
+                           "(g.querySelector('.ip-gruppe-hinweis')||{}).textContent||''])")
+    print("Gruppen nach dem Storno:", gruppen)
+    p.pruefe("Storno: an der Gruppe des Auftrags „Auftrag storniert am 04.12.2026“, sonst kein Hinweis",
+             [[g[0].startswith("Auftrag A-2026-0042"), g[1]] for g in gruppen],
+             [[g[0].startswith("Auftrag A-2026-0042"), "Auftrag storniert am 04.12.2026" if g[0].startswith("Auftrag A-2026-0042") else ""]
+              for g in gruppen])
+    p.pruefe("Storno: die Gruppe des Auftrags ist da", any(g[0].startswith("Auftrag A-2026-0042") for g in gruppen), True)
+    p.pruefe("Storno: die Zeilen bleiben", sorted(await tab.js(ZEILEN)), zeilen_vorher)
+    await _bild(tab, "reiter_im_portal_auftrag_storniert")
 
     await _oeffnen(tab, p, seed, "archiv", "#importal")
     p.pruefe("Archiv: Hinweis", await tab.js("document.getElementById('ipHinweis').textContent"),

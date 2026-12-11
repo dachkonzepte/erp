@@ -460,6 +460,7 @@
     var links = neu('div', 'gruppe-titel');
     links.append(neu('h2', '', g.titel));
     if (g.unter) links.append(neu('p', 'leise', g.unter));
+    if (g.hinweis) links.append(neu('p', 'leise gruppe-hinweis', g.hinweis));  // seit 1.11.99: „Auftrag storniert am …“ (Text vom Server)
     kopf.append(links);
     if (zahlText) kopf.append(neu('span', 'leise gruppe-zahl', zahlText));
     return kopf;

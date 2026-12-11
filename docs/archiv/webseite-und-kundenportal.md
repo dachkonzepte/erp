@@ -5314,7 +5314,9 @@ nimmt sie im Reiter „Im Portal“ zurück.
 7. Das Feld „Auftrag im Portal“ steht nur bei Projektdateien (Akte → Dateien, Objekt → Dokumente, „Wieder freigeben“), mit dem Hinweis „Darunter sieht der Kunde die Datei im Portal. Ändern später nur über Zurücknehmen und neu freigeben.“; gesendet wird `auftrag_id` nur mit Wahl.
 8. „Wieder freigeben“ einer Projektdatei lädt Liste und Vorbelegung vorher vom Server (Vorbelegung von heute, nicht der alte Auftrag); scheitert das, Meldung im Dialog und kein Freigeben.
 9. Im Portal und im Reiter „Im Portal“ steht eine Projektdatei unter dem Auftrag ihrer Freigabe -- nur, wenn er zum Projekt der Datei gehört, sonst wie bisher ohne Auftrag.
-10. Der Auftrag ist nur die Gruppe, kein Teil der Kette: ein später stornierter Auftrag lässt die Datei sichtbar, unter derselben Gruppe -- wie jede andere Unterlage eines Auftrags (kein Hinweis „storniert“ im Portal).
+10. Der Auftrag ist nur die Gruppe, kein Teil der Kette: ein später stornierter Auftrag lässt die Datei sichtbar, unter derselben Gruppe -- wie jede andere Unterlage eines Auftrags (kein Hinweis „storniert“ im Portal). **Abgelöst seit 1.11.99** (Entscheidung des
+    Betriebs vom 11.12.2026, Arbeitsliste Nr. 9): die Unterlagen bleiben sichtbar, an der Gruppe steht „Auftrag storniert am TT.MM.JJJJ“ (Unterlagen,
+    Fotos, Reiter „Im Portal“; Migration `b3d7f1a9c5e2`) -- Archiv „Befund vor dem Echtbetrieb“, „Umsetzung 1.11.99“.
 11. Die Migration ordnet bestehende Freigaben von Projektdateien -- auch zurückgenommene -- einmal dem einzigen nicht stornierten Auftrag ihres Projekts zu und nennt die Zahlen (F1).
 
 Nachtrag 1.11.73: Festlegung 7 galt auf der Objektseite nicht -- das Feld stand dort trotz `hidden` bei jeder Datei des Objekts (Umsetzung 1.11.73).

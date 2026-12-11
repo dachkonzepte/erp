@@ -294,6 +294,12 @@ def _auftrag_in_der_liste(w, sitz, f):
     return zeile[8]
 
 
+def _storno_in_der_liste(w, sitz, f):
+    """Seit 1.11.99 (Arbeitsliste Nr. 9): (storniert, storniert_am) der Freigabe f in portal_unterlagen()."""
+    (zeile,) = [z for z in _liste(w, sitz) if z[2] == f]
+    return zeile[11], zeile[12]
+
+
 def _nummer(w, auftrag_id):
     return w.erp("SELECT order_number FROM orders WHERE id = :i", i=auftrag_id)[0][0] if auftrag_id else None
 
@@ -317,6 +323,7 @@ def test_matrix(welt, zeile, fall):
     if fall == "positiv":
         f = _freigabe(w, kunde, q)
         assert f in _ids(w, sitz) and f not in _ids(w, sitz2)
+        assert _storno_in_der_liste(w, sitz, f) == (False, None)  # seit 1.11.99
         if q.auftrag:  # seit 1.11.72: die Projektdatei steht unter dem Auftrag der Freigabe
             assert _auftrag_in_der_liste(w, sitz, f) == _nummer(w, q.auftrag)
             assert [z[9] for z in _liste(w, sitz) if z[2] == f] == ["Dach"]  # der Betreff: Titel des Auftrags der Freigabe
@@ -330,6 +337,16 @@ def test_matrix(welt, zeile, fall):
         w.erp("UPDATE orders SET status = 'storniert' WHERE id = :o", o=q.auftrag_im_projekt)
         assert f in _ids(w, sitz), "nach dem Storno des Auftrags nicht mehr sichtbar"
         assert _auftrag_in_der_liste(w, sitz, f) == vorher
+        # seit 1.11.99 (Arbeitsliste Nr. 9): storniert nur, wenn die Gruppe dieser Auftrag ist; ohne Historie (vor 1.9.124) ohne Tag; mit Historie der Tag
+        # des jüngsten Übergangs nach „storniert“ in Berlin (23:30 UTC am 03.12. = 04.12.); zurückgenommen (wieder „läuft“) kein Hinweis mehr
+        gruppe = vorher is not None and vorher == _nummer(w, q.auftrag_im_projekt)
+        assert _storno_in_der_liste(w, sitz, f) == (gruppe, None)
+        for am in (datetime(2026, 11, 30, 8, 0), datetime(2026, 12, 3, 23, 30)):
+            w.erp("INSERT INTO order_status_changes (order_id, old_status, new_status, without_invoice, changed_at, changed_by_name) "
+              "VALUES (:o, 'laeuft', 'storniert', false, :am, 'Test')", o=q.auftrag_im_projekt, am=am)
+        assert _storno_in_der_liste(w, sitz, f) == (gruppe, date(2026, 12, 4) if gruppe else None)
+        w.erp("UPDATE orders SET status = 'laeuft' WHERE id = :o", o=q.auftrag_im_projekt)
+        assert f in _ids(w, sitz) and _storno_in_der_liste(w, sitz, f) == (False, None)
     elif fall == "fremder_kunde":
         f = _freigabe(w, anderer, q)
         assert f not in _ids(w, sitz2), "fremde Freigabe sichtbar"

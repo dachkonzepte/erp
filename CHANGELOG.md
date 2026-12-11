@@ -4,6 +4,24 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.99 – Arbeitsliste: Versandverlauf, Plantafel dunkel, Storno im Portal, Kalender lesend, Personalnummer
+
+Fünf Punkte der Arbeitsliste, eingeordnet im Befund vom 11.12.2026 und vom Betrieb entschieden (Archiv „Befund vor dem Echtbetrieb“, „Umsetzung 1.11.99“).
+Nr. 1: im Versandverlauf bricht eine lange Adresse unter An um -- die mittlere Spalte des Rasters ist `minmax(0,1fr)` mit `overflow-wrap:anywhere`; die
+schmale rechte Spalte der Rechnungsseite rollt nicht mehr seitlich, „Gesendet“ steht ganz da (`_email_dispatch.html`, Klicktest
+`klicktest_versandverlauf_breite.py`). Nr. 7: der Plantafel fehlte als einziger Seite mit Datumsfeldern `color-scheme:dark` -- Kalender- und Uhr-Symbol der
+Felder waren im Dunkelmodus kaum sichtbar; ein Wächter prüft jede Seite mit Datums- oder Zeitfeld (`tests/test_v886_datumsfelder_dunkel.py`). Nr. 12: der
+Stundenzettel der Monteurin druckt unter „Personalnummer“ die Personalnummer für DATEV aus den Lohnstammdaten, ohne sie keine Zeile -- bis 1.11.98 stand dort
+die Mitarbeiternummer des ERP.
+
+Nr. 9: die Unterlagen eines später stornierten Auftrags bleiben im Kundenportal sichtbar; an ihrer Gruppe steht „Auftrag storniert am TT.MM.JJJJ“ (Tag des
+jüngsten Stornos in der Historie, in Berlin; ohne Historie „Auftrag storniert“) -- unter Unterlagen und Fotos und im Reiter „Im Portal“ der Kundenakte.
+`portal_unterlagen()` gibt dafür zwei Spalten mehr zurück; weil sich die Rückgabe ändert, löscht die Migration `b3d7f1a9c5e2` die Funktion vorher, das Recht des
+Portals gibt `scripts/portal_rechte.py --setzen` neu (update.sh). Löst die Festlegung 1.11.72-10 („kein Hinweis im Portal“) ab. Nr. 10: ein Termin der
+Plantafel öffnet im Büro-Kalender nur lesend (Überschrift „Termin aus der Plantafel“, Angaben, nur „Schließen“; die Antwort nennt `aus_der_plantafel`), ein
+Termin am Konto einer Monteurin nennt den Besitzer „(Monteur)“ statt „(nicht mehr verfügbar)“. Neu: `tests/test_v884` bis `test_v888`; die Matrix des
+Portals (`test_v822`) und der Gleichlauf ERP/Portal (`test_v827`) prüfen Storno, Tag in Berlin und „Storno zurücknehmen“.
+
 ## 1.11.98 – Passwort der Datenbank wechseln: Hilfsskript für die Server-Schritte
 
 Befund „Server: Datenbankpasswort ändern“ vom 11.12.2026, Festlegungen DB-1 bis DB-9 bestätigt. Neu `scripts/server/db_passwort.py`, die Hilfe für die

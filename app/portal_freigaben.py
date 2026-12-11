@@ -23,6 +23,8 @@ Modul ist die Seite des ERP dazu:
   Geprüft (_auftrag_der_datei(), Regel 25): Auftrag des Projekts der Datei, fremd wie unbekannt 404, storniert 409. Danach fest (Sperre im Modell);
   ändern nur über Zurücknehmen und „Wieder freigeben“. Nur die Gruppe -- die Kette bleibt; eintrag() nennt denselben Auftrag wie das Portal
   (_auftrag_der_freigabe(), nur wenn er zum Projekt der Datei gehört).
+- Seit 1.11.99 (Arbeitsliste Nr. 9, Entscheidung 11.12.2026): eintrag() nennt mit `gruppe_hinweis` denselben Hinweis wie das Portal an der Gruppe eines
+  heute stornierten Auftrags („Auftrag storniert am TT.MM.JJJJ“, storno_hinweis(); Tag aus order_status_changes wie portal_unterlagen()).
 
 Nichts hier zeigt dem Kunden etwas an -- das tun nur die Funktionen der Datenbank. Wer freigibt und zurücknimmt, steht in der Änderungshistorie
 (PortalFreigabe in app/audit.py, ohne die Felder der Kopie).
@@ -43,7 +45,8 @@ from .auftragsstatus import LAEUFT, NAMEN as AUFTRAG_STATUS_TEXT, STORNIERT
 from .berlin_time import berlin_today, to_berlin, utc_jetzt
 from .models import (
     ChecklistAttachment, ChecklistTemplateVersion, ChecklistVersion, Checklist, Customer, CustomerDocument, Defect, DefectFile, DocumentCategory, Invoice,
-    NoticeLetter, Order, OrderAcceptance, OrderAcceptanceFile, OrderContract, PortalFreigabe, Project, ProjectDocument, Property, PropertyDocument, Quote,
+    NoticeLetter, Order, OrderAcceptance, OrderAcceptanceFile, OrderContract, OrderStatusChange, PortalFreigabe, Project, ProjectDocument, Property,
+    PropertyDocument, Quote,
     Reminder, SentDocument, ServiceReport, ServiceReportPhoto, WebAnfrage,
 )
 from .portal import werte
@@ -522,6 +525,27 @@ def gruppe_text(auftrag: str | None, betreff: str | None, objekt: str | None) ->
     return "Allgemeine Unterlagen", "ohne bestimmten Auftrag"
 
 
+def storno_hinweis(auftrag: str | None, storniert: bool | None, am: date | None) -> str:
+    """Seit 1.11.99 (Arbeitsliste Nr. 9): wie das Portal (app/portal/bereiche.py::storno_hinweis(), tests/test_v835 vergleicht) -- an der Gruppe eines
+    heute stornierten Auftrags „Auftrag storniert am 03.12.2026“, ohne Tag „Auftrag storniert“, sonst leer."""
+    if not auftrag or not storniert:
+        return ""
+    return f"Auftrag storniert am {am.strftime('%d.%m.%Y')}" if am else "Auftrag storniert"
+
+
+def _storniert(db: Session, auftrag: str | None) -> tuple[bool, date | None]:
+    """Seit 1.11.99: ist der Auftrag mit dieser Nummer heute storniert, und seit wann -- Tag des jüngsten Übergangs nach „storniert“ in Europe/Berlin
+    (leer ohne Historie, vor 1.9.124 storniert). Wie portal_unterlagen() in app/portal/unterlagen.py."""
+    if not auftrag:
+        return False, None
+    o = db.scalar(select(Order).where(Order.order_number == auftrag).limit(1))
+    if o is None or o.status != STORNIERT:
+        return False, None
+    am = db.scalar(select(OrderStatusChange.changed_at).where(OrderStatusChange.order_id == o.id, OrderStatusChange.new_status == STORNIERT)
+                   .order_by(OrderStatusChange.changed_at.desc(), OrderStatusChange.id.desc()).limit(1))
+    return True, (to_berlin(am).date() if am is not None else None)
+
+
 def _betreff(db: Session, auftrag: str | None) -> str | None:
     """Der Titel des Auftrags mit dieser Nummer (Nummern sind eindeutig) -- wie die Funktionen der Datenbank (app/portal/unterlagen.py)."""
     if not auftrag:
@@ -545,11 +569,12 @@ def eintrag(db: Session, f: PortalFreigabe) -> dict:
     objekt = _adresse(db, k.objekt_id)
     auftrag = k.auftrag or _auftrag_der_freigabe(db, f)  # seit 1.11.72: bei einer Projektdatei der Auftrag der Freigabe
     gruppe, gruppe_unter = gruppe_text(auftrag, _betreff(db, auftrag), objekt)
+    gruppe_hinweis = storno_hinweis(auftrag, *_storniert(db, auftrag))  # seit 1.11.99
     return {
         "id": f.id, "art": f.art, "art_text": ART_TEXT.get(f.art, f.art), "quelle": f.quelle, "quelle_id": f.quelle_id, "titel": f.titel, "datum": f.datum,
         "automatisch": f.regel is not None, "freigegeben_am": f.freigegeben_am, "freigegeben_von": f.freigegeben_von_name, "zustand": z,
         "zustand_text": ZUSTAND_TEXT[z], "grund": grund, "zurueckgenommen_am": f.zurueckgenommen_am, "zurueckgenommen_von": f.zurueckgenommen_von_name,
-        "auftrag": auftrag, "objekt": objekt, "gruppe": gruppe, "gruppe_unter": gruppe_unter,
+        "auftrag": auftrag, "objekt": objekt, "gruppe": gruppe, "gruppe_unter": gruppe_unter, "gruppe_hinweis": gruppe_hinweis,
     }
 
 

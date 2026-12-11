@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from .auth import resolve_account_display
 from .berlin_time import to_berlin
 from .models import AppUser, CalendarEvent, OperationalResource, Project, Quote
+from .permissions import ROLE_FIELD
 from .telefonbuch import nach_namen
 
 MODULE_KEY = "kalender"
@@ -41,6 +42,13 @@ def _owner_name(db: Session, owner: AppUser | None) -> str | None:
     return resolve_account_display(db, owner)["full_name"]
 
 
+def besitzer_vermerk(owner: AppUser | None) -> str | None:
+    """Seit 1.11.99 (Arbeitsliste Nr. 10): was hinter dem Besitzer steht, wenn die Auswahl ihn nicht anbietet (sie nennt nur aktive Büro-Konten,
+    app/routers/calendar_events.py::_OWNER_ROLES) -- ein aktives Konto der Monteurin „Monteur“ (Termine aus ihrem Postfach und seit 1.11.74 die Einsätze
+    im Kalender der Person), sonst nichts (die Seite schreibt „nicht mehr verfügbar“)."""
+    return "Monteur" if owner is not None and owner.active and owner.role == ROLE_FIELD else None
+
+
 def event_to_dict(db: Session, event: CalendarEvent) -> dict:
     """Volles, ungefiltertes Dict -- Privatsphäre-Redaktion passiert NICHT hier, sondern in
     _redact_if_private() bzw. beim Aufrufer, der weiß, wer gerade liest."""
@@ -54,6 +62,7 @@ def event_to_dict(db: Session, event: CalendarEvent) -> dict:
         "notes": event.notes,
         "owner_user_id": event.owner_user_id,
         "owner_name": _owner_name(db, event.owner),
+        "besitzer_vermerk": besitzer_vermerk(event.owner),  # seit 1.11.99
         "resource_id": event.resource_id,
         "resource_name": event.resource.name if event.resource is not None else None,
         "project_id": event.project_id,
@@ -63,6 +72,9 @@ def event_to_dict(db: Session, event: CalendarEvent) -> dict:
         "is_private": event.is_private,
         "outlook_event_id": event.outlook_event_id,
         "external_source": event.external_source,
+        # seit 1.11.99 (Arbeitsliste Nr. 10): ein Termin eines Einsatzes (Gerät oder Person) -- ändert nur die Plantafel (PUT/DELETE 409), die Seite
+        # öffnet ihn nur lesend
+        "aus_der_plantafel": event.planning_slot_id is not None,
         "created_at": event.created_at,
         "updated_at": event.updated_at,
     }

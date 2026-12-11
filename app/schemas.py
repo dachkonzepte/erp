@@ -1378,6 +1378,7 @@ class PortalFreigabeEintragOut(BaseModel):
     objekt: str | None = None
     gruppe: str = ""  # seit 1.11.38: wie das Portal gruppiert (P2-10); seit 1.11.43 „Auftrag <Nummer> · <Betreff>“
     gruppe_unter: str = ""  # seit 1.11.43: die Zeile darunter (Adresse bzw. „ohne bestimmten Auftrag“)
+    gruppe_hinweis: str = ""  # seit 1.11.99 (Arbeitsliste Nr. 9): „Auftrag storniert am TT.MM.JJJJ“ wie im Portal, sonst leer
     wieder_freigeben: bool = False  # seit 1.11.70 (P2g-13): an einer zurückgenommenen -- „Wieder freigeben“ (app/portal_freigaben.py::wieder_freigeben())
     wieder_grund: str | None = None  # seit 1.11.70: warum nicht (sonst leer)
 

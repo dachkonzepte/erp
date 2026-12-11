@@ -3724,7 +3724,8 @@ Befund steht im Bericht der Runde (`bildgrundlage/`, nicht in Git) -- hier nur, 
 - Nicht anlegbar oder nicht exportiert: die Kürzel AT, EZ, KA, KK, KOL, KU, ZFE, ZN, ZSA, ZSO aus Time 4 (darunter eine Abwesenheit für einen Teil des Tags
   und Zuschläge); der Dateiname (das ERP `DATEV_Lohndaten_JJJJ-MM.txt`, Time 4 `DATEV_LuG_FA_001_JJJJ_MM.txt`); Konten vor 2027 (mit Absicht).
 - Nebenbefund, nicht geändert: der Stundenzettel der Monteurin druckt die Mitarbeiternummer des ERP unter „Personalnummer“ (nicht die Personalnummer für
-  DATEV, die seit 1.9.230 nur in den Lohnstammdaten steht).
+  DATEV, die seit 1.9.230 nur in den Lohnstammdaten steht). **Seit 1.11.99** (Entscheidung des Betriebs vom 11.12.2026): die Personalnummer für DATEV aus
+  den Lohnstammdaten, ohne sie keine Zeile (`app/field_timesheet_pdf.py::personalnummer_im_kopf()`, `tests/test_v884_stundenzettel_personalnummer.py`).
 - Fragen ans Steuerbüro (im Bericht ausführlich): Dateiname, Saison-KUG je Tag statt Monatszeile, Schlechtwetter Sommer und Azubis, Zeilen der Azubis, 0,25 h je
   Tag, die Kürzel aus Time 4 und Zuschläge, unbezahlter Urlaub, Form der Startwerte, Rückdatei, Rundung des anteiligen Urlaubs, S6, S8, S9, S10; zur Kenntnis
   24.12. und 31.12. im Dezember.

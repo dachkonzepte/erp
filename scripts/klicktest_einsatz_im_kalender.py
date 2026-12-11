@@ -10,7 +10,11 @@ Kolonne Nord); in KW 45 hat er Urlaub und steht an keinem Einsatz. Outlook ist n
     an           Konto „tom“: Haken setzen und speichern -> die Liste nennt „Einsätze im Kalender“ unter dem Mitarbeiter; im Kalender des Kontos genau ein
                  Termin, ganztägig 09.–13.11., „<Auftrag> · Am Wasserturm 4“ aus der Plantafel
     Plantafel    „Personen“: Toms Zeile zeigt den Einsatz als Balken, nicht noch einmal als Termin aus dem Kalender
-    Kalender     der Termin geöffnet und gespeichert -> „Dieser Termin kommt aus der Plantafel (Einsatz) – bitte dort ändern oder löschen.“
+    Kalender     seit 1.11.99 (Arbeitsliste Nr. 10): der Termin öffnet nur lesend („Termin aus der Plantafel“, Titel, 09.11.2026 – 13.11.2026
+                 ganztägig, Besitzer; nur „Schließen“, kein „Speichern“ und „Löschen“); der Server lehnt Löschen weiter mit 409 ab (bis 1.11.98:
+                 Dialog „Termin bearbeiten“, Speichern -> „Dieser Termin kommt aus der Plantafel (Einsatz) – bitte dort ändern oder löschen.“).
+                 Ein Termin am Konto „ole“ (Monteur, nicht aus der Plantafel) öffnet zum Bearbeiten -- Besitzer „<Name> (Monteur)“ statt
+                 „(nicht mehr verfügbar)“
     aus          Haken entfernen und speichern -> der Termin ist weg, die Liste nennt nichts mehr
     Bilder       Formular mit Haken, hell und dunkel bei 1440 px, hell bei 412 px; der Termin im Kalender mit der Meldung
     keine JS-Fehler auf jeder Seite
@@ -44,10 +48,17 @@ HAKEN = ("(()=>{const i=document.getElementById('einsaetzeImKalender'),l=i.close
 # je Konto [Benutzername, „Einsätze im Kalender“ sichtbar in der Liste]
 LISTE = ("[...document.querySelectorAll('#rows tr')].map(tr=>{const e=tr.querySelector('[data-einsaetze]');"
          "return [tr.cells[0].textContent.trim(),!!e&&e.offsetParent!==null&&e.textContent.trim()==='Einsätze im Kalender']})")
+# seit 1.11.99: der Dialog zum Lesen [Überschrift, Zeichen ↻ versteckt, Hinweis, Bezeichnungen, Wann, Knöpfe, Dialog zum Bearbeiten offen]
+LESEN_DIALOG = ("(()=>{const m=document.getElementById('seriesModal');return [document.getElementById('lesenTitel').textContent,"
+                "document.getElementById('lesenZeichen').hidden,document.getElementById('lesenHinweis').textContent,"
+                "[...m.querySelectorAll('dt')].map(x=>x.textContent),m.querySelectorAll('dd')[1].textContent,"
+                "[...m.querySelectorAll('button')].map(b=>b.textContent.trim()),document.getElementById('eventModal').classList.contains('open')]})()")
 SERVER_KONTEN = "fetch('/api/users').then(r=>r.json()).then(l=>l.map(u=>[u.username,u.einsaetze_im_kalender]))"
 
 
 def befuellen(db, k):
+    from datetime import datetime
+
     from sqlalchemy import select
 
     from app.models import AppUser, CalendarEvent, Employee
@@ -61,7 +72,12 @@ def befuellen(db, k):
     db.add_all([tom_konto, ole_konto])
     db.commit()
     assert not db.scalars(select(CalendarEvent).where(CalendarEvent.owner_user_id == tom_konto.id)).all()
-    return {**seed, "tom": tom_konto.id, "ole": ole_konto.id}
+    # seit 1.11.99: ein Termin am Konto der Monteurin Ole, nicht aus der Plantafel -- die Auswahl der Besitzer bietet nur Büro-Konten an
+    ole_termin = CalendarEvent(title="Besprechung Ole", start_at=datetime(2026, 11, 10, 8, 0), end_at=datetime(2026, 11, 10, 9, 0), all_day=False,
+                               owner_user_id=ole_konto.id, is_private=False, external_source="erp")
+    db.add(ole_termin)
+    db.commit()
+    return {**seed, "tom": tom_konto.id, "ole": ole_konto.id, "ole_termin": ole_termin.id}
 
 
 def termine_von(konto_id: int) -> str:
@@ -127,17 +143,35 @@ async def pruefen(tab, seed, p):
              [[], True])
     fehler += tab.fehler
 
-    # Kalender: der Termin ändert sich nur in der Plantafel
+    # Kalender: der Termin öffnet nur lesend (seit 1.11.99, Arbeitsliste Nr. 10) -- ändern nur in der Plantafel
     p.pruefe("Kalender: Termin geöffnet", await tab.oeffnen(
         f"/kalender?tag=2026-11-09&termin={termin_id}",
-        f"document.getElementById('eventModal').classList.contains('open')&&document.getElementById('eId').value==='{termin_id}'"), True)
+        "document.getElementById('seriesModal').classList.contains('open')"), True)
     await tab.warte_auf_ruhe()
-    await tab.js("document.querySelector('#eventModal button.primary[onclick=\"saveEvent()\"]').click()")
-    await tab.warten("document.getElementById('modalStatus').textContent.length>0", 10)
-    await tab.warte_auf_ruhe()
-    p.pruefe("Kalender: Speichern abgelehnt mit dem Hinweis auf die Plantafel", await tab.js("document.getElementById('modalStatus').textContent"),
-             "Fehler: " + PLANTAFEL_TERMIN)
+    p.pruefe("Kalender: nur lesend -- Überschrift, Hinweis, Angaben, nur „Schließen“, der Dialog zum Bearbeiten zu", await tab.js(LESEN_DIALOG),
+             ["Termin aus der Plantafel", True, "Gehört zu einem Einsatz in der Plantafel und wird hier nur angezeigt. Ändern oder löschen lässt er sich "
+              "ausschließlich in der Plantafel.", ["Titel", "Wann", "Ort", "Besitzer", "Notiz"], "09.11.2026 – 13.11.2026 (ganztägig)",
+              ["Schließen"], False])
+    p.pruefe("Kalender: der Titel ist der des Einsatzes, Besitzer Tom", await tab.js(
+        "(()=>{const d=[...document.querySelectorAll('#seriesDetails dd')].map(x=>x.textContent);return [d[0].endsWith(' · Am Wasserturm 4'),d[3]]})()"),
+        [True, "Tom Monteur"])
+    p.pruefe("Kalender: Löschen über die Schnittstelle weiter 409 mit dem Hinweis", await tab.js(
+        f"fetch('/api/calendar-events/{termin_id}',{{method:'DELETE'}}).then(async r=>[r.status,(await r.json()).detail])"), [409, PLANTAFEL_TERMIN])
     await tab.bild("einsatz_im_kalender_kalender_1440_hell")
+    fehler += tab.fehler
+
+    # Kalender: Termin am Konto der Monteurin Ole (nicht aus der Plantafel) -- Bearbeiten, Besitzer „… (Monteur)“
+    p.pruefe("Kalender: Termin von Ole zum Bearbeiten geöffnet", await tab.oeffnen(
+        f"/kalender?tag=2026-11-10&termin={seed['ole_termin']}",
+        f"document.getElementById('eventModal').classList.contains('open')&&document.getElementById('eId').value==='{seed['ole_termin']}'"), True)
+    await tab.warte_auf_ruhe()
+    name = await tab.js(f"fetch('/api/calendar-events/{seed['ole_termin']}').then(r=>r.json()).then(e=>[e.owner_name,e.besitzer_vermerk,e.aus_der_plantafel])")
+    p.pruefe("Kalender: Server nennt den Vermerk „Monteur“", name[1:], ["Monteur", False])
+    p.pruefe("Kalender: Besitzer „<Name> (Monteur)“ vorgewählt, „Löschen“ und „Speichern“ da", await tab.js(
+        "(()=>{const s=document.getElementById('eOwner');return [s.options[s.selectedIndex].textContent,"
+        "getComputedStyle(document.getElementById('deleteBtn')).display!=='none',!!document.querySelector('#eventModal button[onclick=\"saveEvent()\"]')]})()"),
+        [f"{name[0]} (Monteur)", True, True])
+    await tab.bild("einsatz_im_kalender_besitzer_monteur_1440_hell")
     fehler += tab.fehler
 
     # Bilder: dunkel 1440, hell 412
