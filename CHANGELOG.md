@@ -4,6 +4,21 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.98 – Passwort der Datenbank wechseln: Hilfsskript für die Server-Schritte
+
+Befund „Server: Datenbankpasswort ändern“ vom 11.12.2026, Festlegungen DB-1 bis DB-9 bestätigt. Neu `scripts/server/db_passwort.py`, die Hilfe für die
+Server-Schritte -- nur Standardbibliothek (`python3 -I` am Server), gibt nie ein Passwort aus. Es erzeugt das neue Passwort in einer Datei (40 Zeichen
+0–9a–f, 600), ersetzt in einer Kopie der `.env` nur die Zeile DATABASE_URL und in einer Kopie der `.pgpass` nur die Zeilen der Rolle (alles andere Byte für
+Byte gleich), schreibt das ALTER ROLE mit dem SCRAM-Prüfwert statt des Passworts -- nur in eine Pipe zu psql, nie aufs Terminal --, gibt den Rückweg mit dem
+gesicherten Prüfwert aus pg_authid und prüft danach, dass das neue Passwort gilt und das alte nicht. Vor dem ALTER ROLE schaltet die Sitzung jedes Protokoll
+der Anweisung ab: log_statement none, log_min_error_statement panic und (Antwort des Betriebs) log_min_duration_statement -1 -- gemessen gegen einen
+Wegwerf-Cluster mit Dauer 0 am Server: ohne diese Zeile stünde die Anweisung samt Prüfwert im Protokoll.
+
+Jede Datei entsteht mit O_EXCL und 600, nie über eine vorhandene; ein Abbruch nennt keinen Inhalt, ein unerwarteter Fehler nur seine Art. Neu:
+`tests/test_v883_db_passwort.py` (65 Tests, darunter die Testwerte aus RFC 7677 und der ganze Ablauf als Kindprozess). Die Server-Schritte (Wechsel nur der
+Rolle erp, postgres ohne Passwort nur nach Prüfung, Anmeldung im Portal mit dem Testkunden) stehen im Bericht; Archiv „Serverbetrieb und
+Anmeldesicherheit“, „Passwort der Datenbank wechseln“.
+
 ## 1.11.97 – Echtprobe Lohn: Werkzeug und Vergleich je Lohnart
 
 Zwei Testwerkzeuge unter `scripts/`, nicht ins Produkt eingebunden (Antworten des Betriebs vom 11.12.2026 zum Befund Lohn und Zeiterfassung).

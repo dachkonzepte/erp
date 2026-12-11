@@ -1829,3 +1829,140 @@ Befund (Betreiberangabe 10.12.2026): update.sh nur mit der erwarteten Meldung zu
 `nginx -t` ok ohne Warnung, Vergleich 13 Dateien, Rückgabe 0; app. mit HTTP/2 200, mit `--http1.1` weiter 1.1 200, die neun Kopfzeilen des Satzes über
 HTTP/2 je einmal, kunde. mit HTTP/2 200. Im Browser: Protokoll h2 bei allen Anfragen an app., Speichern, PDF-Vorschau, „Start“, Hochladen und Löschen, /mobil
 wie bisher. Bestätigt: Festlegung 1.11.96-1.
+
+## Passwort der Datenbank wechseln (seit 1.11.98)
+
+Aufgabe des Betriebs vom 11.12.2026: „Server: Datenbankpasswort ändern“ -- zuerst nur ein Befund (wo wird das Passwort gebraucht, peer oder Passwort, eigene
+Rollen; Plan ohne Anzeige des Passworts, nie in Verlauf, Git, Bericht oder Chat; Neustart, Prüfungen, Rückweg), mit Nachtrag: „In /home/tobias liegen
+.pgpass (14.09.), .psql_history und .bash_history. Nicht öffnen. … Prüfung nur ohne Passwortfeld (z. B. Rechte und Felder 1–4).“ Befund
+`befund_db_passwort_2a540678.txt` (seitdem im Archiv der Berichte); keine Zugangsdaten geöffnet.
+
+### Befund (am Stand 2a540678)
+
+- **Rollen.** `erp` (ERP, Werkzeuge, Migrationen, Sicherung; kein Superuser, S0 vom 25.11.2026), `dkportal` (Portal, eigenes Passwort aus S3, nur in
+  `/etc/dk-portal/portal.env`, nie angezeigt), `postgres` (nur `sudo -u postgres psql` am Socket, peer). Anmeldung per Passwort über TCP
+  (`password_encryption = scram-sha-256`, PostgreSQL nur auf localhost); dkportal mit drei eigenen Zeilen vorn in pg_hba.
+- **Wo das Passwort von erp gebraucht wird.** Aus `.env` (DATABASE_URL): erp.service (EnvironmentFile, Pool -- Neustart nötig), erp-portalpost (dauerhaft --
+  Neustart nötig), erp-webanfragen (alle 5 min), erp-sicherung (stündlich :10), der Outlook-Abgleich (crontab, alle 15 min), update.sh und die Skripte von
+  Hand (je Lauf, folgen von selbst). Aus `~/.pgpass`: backup.sh (`pg_dump -w -h localhost -U erp`, liest .env absichtlich nie) und psql als tobias. Nicht
+  betroffen: erp-portal (eigene Rolle, sieht weder .env noch .pgpass), die Prüfungen ohne Datenbank, die lokale Entwicklung.
+- **Was schwierig ist.** Ein ALTER ROLE mit Klartext landet bei einem Fehler im Protokoll („STATEMENT: …“) und steht in pg_stat_activity; zwischen ALTER
+  ROLE und Neustart scheitern neue Verbindungen; jede Sicherung trägt `.env` (verschlüsselt) -- nach dem Wechsel tragen ältere das alte Passwort, wertlos.
+- **Lokal geprüft** (Wegwerf-Cluster PostgreSQL 17.11, pg_hba scram-sha-256, erfundene Passwörter): Prüfwert angenommen, neues Passwort gilt (psycopg und
+  .pgpass), altes abgelehnt, Rückweg über den gesicherten Prüfwert, ein Fehler im ALTER ROLE ohne Anweisung im Protokoll.
+
+**Festlegungen DB-1 bis DB-9 (bestätigt am 11.12.2026)**
+
+- DB-1 An PostgreSQL geht nur der SCRAM-Prüfwert (4096 Runden, am Server berechnet), nie der Klartext; dazu log_statement none, log_min_error_statement
+  panic (seit 1.11.98 dazu log_min_duration_statement -1, Antwort zu F1).
+- DB-2 Neues Passwort: 40 Zeichen 0–9a–f, entsteht am Server in einer Datei 600, wird nie angezeigt.
+- DB-3 .pgpass bleibt und wird angepasst (nur die Zeilen mit Benutzer erp); geprüft nur über Rechte und Felder 1–4.
+- DB-4 Arbeitsordner /home/tobias/dbpw (700), jede Datei 600, nicht unter backups/; die Kopien der alten .env und .pgpass bleiben bis nach der ersten
+  gelungenen nächtlichen Sicherung, dann wird der Ordner gelöscht.
+- DB-5 Rückweg über den alten Prüfwert aus pg_authid, nicht über das alte Passwort.
+- DB-6 Gewechselt wird nur erp (Antwort zu F2: dkportal bleibt).
+- DB-7 Der Wechsel ist eine Kette mit && (ALTER ROLE, mv .env, mv .pgpass, Neustart erp und erp-portalpost), Abbruch beim ersten Fehler.
+- DB-8 Die Suche nach dem alten Passwort gibt nur Dateinamen aus und lässt .bash_history und .psql_history aus.
+- DB-9 Das Hilfsskript kommt als scripts/server/db_passwort.py ins Repo, mit Tests, in einer eigenen Version.
+
+**Antworten des Betriebs vom 11.12.2026 zu den Fragen.** F1: Skript mit Tests ins Repo („u. a.: gibt nie ein Passwort oder einen Prüfwert aus, sql/zurueck
+brechen am Terminal ab, env/pgpass ändern nur die eine Zeile bzw. die erp-Zeilen, alle Abbruchfälle“); „sql und zurueck zusätzlich: SET
+log_min_duration_statement = -1; Schritt 0 zeigt log_statement, log_min_error_statement und log_min_duration_statement“; „Schritt 4 um hh:22 statt hh:20
+(Webanfragen alle 5 Minuten)“. F2: „dkportal bleibt, Teil B raus.“ F3: „zeigt Schritt 0 für postgres ein Passwort, ein eigener Schritt ALTER ROLE postgres
+PASSWORD NULL (vorher prüfen, dass keine pg_hba-Zeile es für postgres braucht).“ F4: „.psql_history in Schritt 6 leeren, ohne sie zu öffnen (: > Datei).“
+F5: „kein Werkzeug außerhalb des Servers. In Schritt 5 echte Anmeldung im Portal mit dem Testkunden „Rauchtest Portal“ (Code an meine Adresse).“
+
+### Umsetzung 1.11.98
+
+`scripts/server/db_passwort.py` -- nur Standardbibliothek (`python3 -I` am Server), nur `verbinden` braucht psycopg (aus der .venv, Import in der Funktion).
+Befehle: `pruefen` (Felder ohne Passwort: Benutzer, Rechner, Port, Datenbank der DATABASE_URL; Felder 1–4 der .pgpass -- das Passwortfeld liest es nicht),
+`neu` (40 Zeichen 0–9a–f), `alt` (das jetzige Passwort in drei Schreibweisen -- roh, wie in der Adresse, wie in .pgpass -- als Suchmuster für `grep -F -f`),
+`env` (nur die Zeile DATABASE_URL, Anführung, `export` und Zeilenende bleiben, zurückgelesen vor dem Schreiben), `pgpass` (nur die Zeilen der Rolle, Feld 4
+genau gleich), `sql` (die drei SET der Sitzung, dann ALTER ROLE mit dem Prüfwert), `zurueck` (dasselbe mit einem gesicherten Prüfwert aus pg_authid),
+`verbinden` (neues Passwort verbindet nur lesend, nennt Benutzer, Datenbank, Adresse, Revision; mit der Datei des alten muss es scheitern).
+Jede Datei entsteht mit O_EXCL und 600 unter umask 077, nie über eine vorhandene. Rückgabe 0 fertig, 1 Abbruch („Abbruch:“ oder „!!!“), 2 unerwarteter
+Fehler. Keine Ausgabe nach stderr, kein Protokoll.
+
+Die Sitzung des ALTER ROLE (`SITZUNG`): `SET log_statement = 'none'`, `SET log_min_error_statement = 'panic'`, `SET log_min_duration_statement = -1`. Lokal
+gemessen gegen einen Wegwerf-Cluster mit `log_statement=all` und `log_min_duration_statement=0` am Server: mit den drei Zeilen kein ALTER ROLE und kein
+Prüfwert im Protokoll; ohne die dritte steht die Anweisung samt Prüfwert über die Dauer im Protokoll („duration: … statement: ALTER ROLE …“) -- die Zeile
+ist nötig, sobald am Server eine Dauer gesetzt ist.
+
+Die Server-Schritte stehen im Bericht `server_schritte_db_passwort_<commit>.txt` (nach dem Einspielen im Archiv der Berichte): 0 nur lesend (dazu die vier
+Einstellungen des Protokolls, Festlegung 1.11.98-8), 1 Ordner und Sicherung, 2 neue Dateien, 3 Suche nach dem alten Passwort (nur Namen), 4 Wechsel um hh:22,
+5 Prüfungen samt Anmeldung im ERP und im Portal mit „Rauchtest Portal“, 6 postgres ohne Passwort (nur wenn Schritt 0 eins zeigt), 7 Aufräumen samt
+`: > /home/tobias/.psql_history`, R Rückwege.
+
+### Abweichungen
+
+- Schritt 0 zeigt neben den drei verlangten Einstellungen auch `shared_preload_libraries` (Festlegung 1.11.98-8): eine Erweiterung wie pgaudit
+  (Protokoll) oder pg_stat_statements (Text der Anweisung; ob der Prüfwert darin ersetzt wird, ist nicht geprüft) hielte die Anweisung
+  fest, unabhängig von den drei SET.
+- Schritt 4 bleibt um hh:22, dazu vorher ein Blick auf den nächsten Lauf von erp-webanfragen (Festlegung 1.11.98-9): der Timer läuft mit
+  `OnUnitActiveSec=5min`, nicht zur vollen Minute -- hh:22 allein schließt einen Lauf im Wechsel nicht aus.
+- Die Prüfung vor `ALTER ROLE postgres PASSWORD NULL` (F3) prüft mehr als pg_hba (Festlegung 1.11.98-7): auch Verbindungen von postgres über TCP, Zeilen
+  der .pgpass und Dateien, die sich als postgres über TCP anmelden.
+
+**Festlegungen 1.11.98 (Bitte bestätigen)**
+
+1. Rückgabe 0 = fertig, 1 = Abbruch, 2 = unerwarteter Fehler; bei einem unerwarteten Fehler nur seine Art, nie die Meldung (sie könnte Teile einer Datei
+   enthalten); bei einem Fehler des Dateisystems Grund und Dateiname.
+2. `sql` und `zurueck` prüfen das Terminal, bevor sie eine Datei lesen -- nicht erst vor der Ausgabe.
+3. `env` bricht ab, wenn DATABASE_URL kein Passwort trägt (der Entwurf hätte eins hineingeschrieben; dann nutzt das ERP die .pgpass -- anderer Plan).
+4. Ein nicht kodiertes „@“ im Passwort der DATABASE_URL ist ein Abbruch („keine Adresse“), keine Zerlegung mit einem Teil des Passworts im Rechner.
+5. Die Datei für `zurueck` hat genau eine Zeile mit einem Prüfwert (SCRAM-SHA-256 oder md5), sonst Abbruch ohne ihren Inhalt.
+6. `verbinden`: scheitert das neue Passwort, „!!! neues Passwort: keine Verbindung“ mit Art, SQLSTATE und der ersten Zeile der Meldung des Treibers, jedes
+   bekannte Passwort darin durch *** ersetzt, höchstens 200 Zeichen; Rückgabe 1.
+7. Vor `ALTER ROLE postgres PASSWORD NULL` (nur wenn Schritt 0 für postgres „scram“ oder „md5“ zeigt): die erste Zeile in pg_hba für den Socket, die postgres
+   trifft, ist „peer“; keine Zeile nennt postgres ausdrücklich mit Passwort; keine Verbindung von postgres über TCP; keine Zeile der .pgpass mit postgres;
+   keine Datei unter cron, systemd, /usr/local und keine Skripte in /home/tobias melden sich als postgres über TCP an -- sonst nicht ausführen und fragen.
+   Rückweg über den gesicherten Prüfwert (`zurueck postgres …`).
+8. Schritt 0 zeigt die vier Einstellungen log_statement, log_min_error_statement, log_min_duration_statement und shared_preload_libraries; die drei des
+   Protokolls nur zur Kenntnis (die Sitzung setzt sie selbst), steht in shared_preload_libraries etwas (pgaudit, pg_stat_statements …), wird vor Schritt 4
+   gefragt.
+9. Schritt 4 beginnt um hh:22, und nur wenn der nächste Lauf von erp-webanfragen mehr als eine Minute entfernt ist (`systemctl list-timers`); sonst nach dem
+   Lauf.
+10. Die Anmeldung im Portal in Schritt 5 über „Link senden“ in der Kundenakte von „Rauchtest Portal“ an die Adresse des Betriebs, dann „Code senden“ und
+   „Anmelden“ -- der Code kommt vom Postboten (Rolle erp, nach dem Neustart), die Seite vom Portal (Rolle dkportal). Der bisherige Link des Testkunden gilt
+   danach nicht mehr.
+11. `.psql_history` wird in Schritt 7 (Aufräumen, gleich nach den Prüfungen) mit `: > /home/tobias/.psql_history` geleert, ohne sie zu öffnen; geprüft nur
+   Größe und Rechte. `.bash_history` bleibt.
+
+**Tests und Prüfung 1.11.98.** Neu: `tests/test_v883_db_passwort.py` (65 Tests): keine Ausgabe -- auch kein Abbruch, kein unerwarteter Fehler -- mit einem
+Passwort in drei Schreibweisen, einem fremden Passwort oder Teilen eines Prüfwerts; `sql` und `zurueck` am Terminal (auch mit fehlender Datei) nur der
+Abbruch; `env` je LF und CRLF, mit doppelter, einfacher und ohne Anführung, mit und ohne export genau die eine Zeile; `pgpass` je LF und CRLF genau die zwei
+Zeilen von erp, nicht „erp2“ und nicht die Zeile von dkportal; 25 Abbruchfälle mit Rückgabe 1 und unverändertem Ordner; falscher Aufruf nennt die Anleitung;
+der Prüfwert nach den Testwerten von RFC 7677; die drei SET vor dem ALTER ROLE; O_EXCL, 600, umask 077; `verbinden` mit einer Attrappe von psycopg (gilt,
+altes gilt noch, anders abgelehnt, Meldung mit Passwort maskiert, ohne Datei des alten); der ganze Ablauf als Kindprozess mit `python -I` aus einem anderen
+Ordner; nur Standardbibliothek beim Laden (auch in try/if). Angepasste Erwartungen: keine. Lokal gegen einen Wegwerf-Cluster (PostgreSQL 17.11,
+`log_statement=all`, `log_min_duration_statement=0`) der Ablauf der Server-Schritte mit dem Skript aus dem Repo: Schritt 1 bis 5 und R1, im Protokoll kein
+ALTER ROLE, kein Prüfwert, kein Passwort, zwei Ablehnungen von erp (je eine aus `verbinden`), der Fehlerfall nur als „ERROR: role … does not exist“. Nicht
+lokal: PostgreSQL 18.6, sudo, peer, systemd, die Pfade am Server -- dafür die Erwartungen der Schritte.
+
+**Gegenproben 1.11.98.** Je eine Stelle in `scripts/server/db_passwort.py` ausgehebelt, `test_v883` mit FAILED (kein ERROR), danach byte-genau zurück
+(Prüfsumme) -- 20 von 20 wie erwartet. Die erste Runde fand eine Lücke im Test: ein `import psycopg` in einem try auf Modulebene sah er nicht (nur
+`baum.body`); seitdem jeder Import außerhalb von Funktionen und Klassen. Dazu die Dauer im Wegwerf-Cluster (oben). Festlegungen 7 bis 11 sind Server-Schritte
+ohne Code -- keine Gegenprobe möglich, geprüft beim Einspielen über die Erwartungen der Schritte.
+
+| Nr. | Festlegung | ausgehebelt | rot |
+|---|---|---|---|
+| DB-1/F1 | nie ein Passwort | `pgpass` nennt das neue Passwort in der Ausgabe | `test_pgpass_…` (beide), `test_kindprozess_…` |
+| DB-3 | nur Felder 1–4 | `pruefen` zeigt das Passwortfeld der .pgpass | `test_pruefen_nennt_felder_ohne_passwort`, `test_kindprozess_…` |
+| F1 | Terminal (sql) | Prüfung in `sql` entfernt | `test_am_terminal_abbruch[sql-…]` (beide) |
+| F1 | Terminal (zurueck) | Prüfung in `zurueck` entfernt | `test_am_terminal_abbruch[zurueck-…]` (beide) |
+| 2 | vor dem Lesen | `sql` liest die Datei vor der Prüfung | `test_am_terminal_abbruch[sql-gibt-es-nicht]` |
+| F1 | eine Zeile | Zeilenende der Zeile immer LF | `test_env_…` (4 × CRLF) |
+| F1 | eine Zeile | Anführung fällt weg | `test_env_…` (4 mit Anführung) |
+| DB-3 | nur die Rolle | Feld 4 als Teilstring verglichen | `test_pgpass_…` (beide) |
+| F1 | Abbruch | fremder Benutzer durchgelassen | `test_abbruch[env falscher Benutzer]` |
+| F1 | Abbruch | O_TRUNC statt O_EXCL | `test_abbruch[… Ziel vorhanden]` (4), `test_dateien_…`, `test_kindprozess_…` |
+| F1 | Abbruch | Doppelpunkt/Backslash für .pgpass erlaubt | `test_abbruch[pgpass Passwort mit …]` (beide) |
+| F1 | Abbruch | Rolle ungeprüft | `test_abbruch[sql Rolle ungültig]`, `[zurueck Rolle ungültig]` |
+| DB-1 | Dauer | ohne `log_min_duration_statement` | `test_sql_prueft_wert_statt_passwort`, `test_zurueck_…` |
+| DB-1 | Prüfwert | „Client Key“ und „Server Key“ vertauscht | `test_pruefwert_nach_rfc_7677` |
+| 1 | nur die Art | Meldung statt Art | `test_unerwarteter_fehler_nur_die_art` |
+| DB-9 | Standardbibliothek | `import psycopg` in try auf Modulebene | `test_nur_standardbibliothek_auf_modulebene` |
+| 6 | maskiert | Meldung ohne Maskieren | `test_verbinden_neues_scheitert_maskiert` |
+| F1 | altes gilt noch | ohne Abbruch | `test_verbinden_altes_gilt_noch` |
+| DB-2/DB-4 | 600 | 0o644 | `test_dateien_exklusiv_und_600` |
+| DB-4 | umask | ohne `os.umask(0o077)` | `test_dateien_exklusiv_und_600` |
