@@ -4,6 +4,21 @@ Rückwirkend rekonstruiert aus den Entwicklungssitzungen seit Version 1.0.6 (die
 
 Die Versionen 1.0.57–1.0.101 wurden nachträglich aus `seit 1.0.NN`-Vermerken im Code sowie aus dem Gesprächsverlauf der jeweiligen Entwicklungssitzung rekonstruiert, nachdem diese Datei über einen langen Zeitraum nicht mitgepflegt wurde. Für folgende Versionsnummern ließ sich im Code kein zuordenbarer Vermerk mehr finden; damit hier nichts erfunden wird, bleiben sie bewusst ohne eigenen Eintrag: 1.0.60, 1.0.62, 1.0.63, 1.0.72, 1.0.73, 1.0.75–1.0.78, 1.0.80, 1.0.81, 1.0.83, 1.0.85, 1.0.86, 1.0.88, 1.0.89, 1.0.91, 1.0.93, 1.0.95, 1.0.96.
 
+## 1.11.97 – Echtprobe Lohn: Werkzeug und Vergleich je Lohnart
+
+Zwei Testwerkzeuge unter `scripts/`, nicht ins Produkt eingebunden (Antworten des Betriebs vom 11.12.2026 zum Befund Lohn und Zeiterfassung).
+`scripts/echtprobe_time4.py` bucht die Arbeitszeit einer Person aus der Excel der Stundenzettel von Time 4 und ihren Urlaub und ihre Krankheit aus der
+Lohndatei von Time 4 über die normalen Wege des ERP -- eine Wegwerf-Instanz (SQLite und Ablage im Temp-Ordner, wie die Klicktests), direkt angelegt nur das
+Admin-Konto, alles andere über die HTTP-Endpunkte der Seiten mit Anmeldung: Mitarbeiter, Lohnstammdaten, Kunde und Schnellauftrag, je Tag ein Nachtrag mit
+Von und Bis, Abwesenheiten, Berater und Mandant, Abschluss, „Lohndatei erzeugen“, Stundenzettel. Berater und Mandant fragt es verdeckt im Terminal
+(getpass), gibt sie nie aus und schreibt sie nirgends hin außer an den Endpunkt der Einstellungen; die Personalnummer kommt nur aus einer Datei. Ablage mit
+dem Namen des ERP und PROBE_ davor; danach wird die Instanz über ihre PID beendet und ihr Ordner gelöscht.
+
+`scripts/lohnarten_vergleich.py` vergleicht eine Lohndatei des ERP mit der aus Time 4 -- Aufbau (Kodierung, BOM, Zeilenende, Felder, Kopf nur
+„gleich/ungleich“, Reihenfolge, Paare Kennzeichen/Lohnart), Summen je Lohnart und je Person und Tag über `scripts/pruefe_lohndatei.py` -- für eine Auswahl
+aus einer Datei oder alle Personen; Personen heißen „Person 1“ …, keine Personalnummer, kein Kopfwert in der Ausgabe. Wieder nutzbar im Parallellauf
+im Januar 2027. Neu: `tests/test_v882_echtprobe_time4.py` (erfundene Daten, mit einem Lauf von Anfang bis Ende gegen eine Wegwerf-Instanz).
+
 ## 1.11.96 – HTTP/2 für app.
 
 Antwort 3 des Betriebs vom 10.12.2026: „Bitte jetzt http2 für app. als eigenen kleinen Schritt vorbereiten (nur nginx-erp.conf, wie bei kunde. mit

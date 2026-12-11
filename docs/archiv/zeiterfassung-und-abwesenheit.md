@@ -3703,3 +3703,115 @@ Steht im Archiv des Redesigns (`redesign.md`, „Kalender in Stufe 7 (1.9.372)�
 ### Umsetzung 1.9.373 (F1 aus dem Bericht a8d04f7): „Zuständig“ nur, wer die Aufgabe sieht
 
 Steht im Archiv der Aufgaben (`modul-aufgaben.md`, „„Zuständig“ nur, wer die Aufgabe sieht (seit 1.9.373 …)“) mit Festlegungen, Tests und Prüfung.
+
+## Lohn: Befund und Echtprobe November 2026 (ab 1.11.97)
+
+Auftrag des Betriebs (10.12.2026): Befund Lohn und Zeiterfassung gegen die Entscheidungen dieses Archivs, darauf eine Echtprobe November 2026 für eine
+Person, nur lokal, mit den Dateien aus Time 4 unter `bildgrundlage/lohn_echt/` (nicht in Git); daraus eine Lohndatei nur für diese Person, der Stundenzettel
+und die Summen je Lohnart, verglichen mit der Datei aus Time 4. Danach entscheidet der Betrieb, ob der Januar 2027 allein über das ERP oder parallel zu Time 4
+läuft. Das Steuerbüro (10.12.2026): eine Probeabrechnung für einen Mitarbeiter ohne Übernahme geht; Importformat genau wie die Datei aus Time 4. Der
+Befund steht im Bericht der Runde (`bildgrundlage/`, nicht in Git) -- hier nur, was ohne echte Daten festzuhalten ist.
+
+### Befund (10.12.2026, nur gelesen)
+
+- Fertig: Zeitbuchung der Monteurin, Kolonnenführer, Korrekturen des Büros, Pausenregel (Lesart A), Monatsabschluss, Sollzeit nach KW, Feiertage NRW,
+  24.12. und 31.12., Krankheit, Azubis und Berufsschule (offen beim Steuerbüro nur die Sollzeit der Azubis, LB6), Urlaubskonto (ab 2027; die Startwerte kommen
+  Ende Dezember, LB7). Die Lohndatei im Format von Time 4, mehrere Zeilen je Person und Tag, nur ganze abgeschlossene Monate.
+- Teilweise: 0,25 h je Tag (die Zustimmung des Steuerbüros, LB8, ist nicht vermerkt); Zeitarten und Lohnarten (Schlechtwetter Sommer leer, Sonderurlaub trägt
+  der Betrieb ein); Stundenzettel-PDF (beide PDFs des ERP nur Buchungen und Summe -- ohne Soll, Mehrarbeit, Abwesenheit, Summen je Lohnart, Konten; der
+  L2-Vorschlag „Stundenzettel mit U, K, F und Soll“ ist nie gebaut); Arbeitszeitkonto (die Rückdatei des Steuerbüros, L2c-4, fehlt, Format offen);
+  Schlechtwetter (Sommer leer, Azubis offen; Time 4 schrieb 8110 als Monatszeile, das ERP WA / 8195 je Tag nach Angabe des Lohnbüros).
+- Nicht anlegbar oder nicht exportiert: die Kürzel AT, EZ, KA, KK, KOL, KU, ZFE, ZN, ZSA, ZSO aus Time 4 (darunter eine Abwesenheit für einen Teil des Tags
+  und Zuschläge); der Dateiname (das ERP `DATEV_Lohndaten_JJJJ-MM.txt`, Time 4 `DATEV_LuG_FA_001_JJJJ_MM.txt`); Konten vor 2027 (mit Absicht).
+- Nebenbefund, nicht geändert: der Stundenzettel der Monteurin druckt die Mitarbeiternummer des ERP unter „Personalnummer“ (nicht die Personalnummer für
+  DATEV, die seit 1.9.230 nur in den Lohnstammdaten steht).
+- Fragen ans Steuerbüro (im Bericht ausführlich): Dateiname, Saison-KUG je Tag statt Monatszeile, Schlechtwetter Sommer und Azubis, Zeilen der Azubis, 0,25 h je
+  Tag, die Kürzel aus Time 4 und Zuschläge, unbezahlter Urlaub, Form der Startwerte, Rückdatei, Rundung des anteiligen Urlaubs, S6, S8, S9, S10; zur Kenntnis
+  24.12. und 31.12. im Dezember.
+
+### Antworten des Betriebs (11.12.2026, Tobias)
+
+1. „Berater- und Mandantennummer gebe ich verdeckt im Terminal ein (ohne Anzeige, nicht im Verlauf). Das Werkzeug gibt sie nie aus und protokolliert sie
+   nicht; die Wegwerf-Instanz wird danach gelöscht.“
+2. „Dateiname wie im ERP, mit PROBE davor. Liest das Steuerbüro sie wegen des Namens nicht ein, ist das ein Befund.“
+3. „Das Werkzeug unter scripts/ mit Commit, als Testwerkzeug, nicht ins Produkt eingebunden; der Vergleich der Summen je Lohnart mit Time 4 soll im Januar
+   beim Parallellauf wieder nutzbar sein. Keine echten Daten im Repo.“
+
+### Umsetzung 1.11.97: Echtprobe und Vergleich
+
+- `scripts/echtprobe_time4.py --datev … --stundenzettel … --personalnummer-datei … [--blatt N] [--ausgabe ORDNER]`: liest den Monat aus dem Kopf der Datei
+  aus Time 4 (Berater und Mandant liest es dort nicht), die Zeilen der Person (U, K als Abwesenheit; F kennt das ERP selbst; anderes und Monatszeilen genannt) und
+  aus der Excel das Blatt, dessen Ist zu jeder Zeile der Person passt (sonst `--blatt`). Je Tag mit Arbeitszeit ein Nachtrag Beginn–Ende ohne Pause (das ERP
+  rechnet sie nach Lesart A); ein Tag, dessen Ist nicht Ende − Beginn − Pause ist (Lücke zwischen zwei Buchungen), wird genannt. Kürzel-Spalten mit Wert
+  werden genannt, nicht gebucht. Fragt Berater und Mandant über getpass, startet die Wegwerf-Instanz (`cdp_klicktest._isolierte_umgebung()`, eigener Port,
+  Kennung an /health), legt direkt nur das Admin-Konto mit Sitzung an und geht sonst nur über HTTP (Cookie, Origin der Instanz): POST `/api/employees`, PUT
+  `/api/time-backoffice/payroll-employees/{id}`, POST `/api/customers`, POST `/api/quick-service-orders`, POST `/api/time-entries` je Tag, POST
+  `/api/absence-requests` und `…/review`, PUT `/api/time-backoffice/datev-nummern`, PUT `/api/time-backoffice/lock`, POST `/api/time-backoffice/lohndateien`,
+  GET `…/lohndateien/{id}/datei`, GET `/api/time-backoffice/timesheet.pdf`. Eine Ablehnung nennt nur Feld und Meldung, nie den Eingabewert („input“ der 422),
+  die Anfrage mit Berater und Mandant gar keinen Text. Ablage: `PROBE_<Name der Lohndatei>`, `PROBE_<Name des Stundenzettels>`,
+  `PROBE_Summen_je_Lohnart_<JJJJ-MM>.txt`; liegt schon eine Datei der Probe für den Monat da, Abbruch vor dem Start. Danach die Instanz über ihre PID beendet
+  (`cdp_klicktest.beenden()`), der Temp-Ordner gelöscht (sonst eine Warnung mit dem Pfad). `--erfundener-kopf` nur für Tests (1234567;12345, Dateien
+  `PROBE_TEST_…`).
+- `scripts/lohnarten_vergleich.py ERP.txt TIME4.txt [--personalnummern-datei DATEI] [--azubis-datei DATEI] [--bericht DATEI]`: Aufbau, Summen je Lohnart
+  (Kennzeichen, Lohnart, Tag oder Monat: Zeilen, Stunden, Differenz) und je Person und Tag über `pruefe_lohndatei.lesen()`/`vergleichen()` -- Personen als
+  „Person n“ (aufsteigend nach Nummer), der Kopf nur „gleich/ungleich“, Formfehler nur mit Zeile und Art; ein Sicherheitsnetz unterdrückt jede Zeile, die doch
+  eine Personalnummer (5 Stellen) enthielte. Rückgabe 0 nur bei gleichem Aufbau, gleichen Summen und nichts zu klären, 1 bei einem Unterschied, 2 wenn Teil 3
+  ausfällt.
+
+#### Festlegungen 1.11.97 (Bitte bestätigen)
+
+1. Die Echtprobe bucht über die HTTP-Endpunkte einer Wegwerf-Instanz mit Anmeldung; direkt in die Datenbank schreibt sie nur das Admin-Konto mit seiner Sitzung.
+2. Berater und Mandant nur verdeckt über getpass -- nie als Argument, nie in einer Ausgabe, nur an den Endpunkt der Einstellungen, dessen Ablehnung ohne Text.
+3. Personalnummern nehmen beide Werkzeuge nur aus Dateien, nie von der Befehlszeile.
+4. Die Ausgabe beider Werkzeuge nennt Personen als „Person n“, den Kopf nur „gleich/ungleich“ und nie den Inhalt einer Zeile; ein Sicherheitsnetz unterdrückt
+   eine Zeile mit einer Personalnummer.
+5. Die Dateien der Probe heißen wie im ERP mit PROBE_ davor, mit erfundenem Kopf PROBE_TEST_.
+6. Liegt für den Monat schon eine Datei der Probe in der Ablage, bricht die Echtprobe vor dem Start ab.
+7. Die Wegwerf-Instanz wird über ihre PID beendet und ihr Temp-Ordner gelöscht; geht das nicht ganz, eine Warnung mit dem Pfad.
+8. Der Vergleich gibt 0 nur bei gleichem Aufbau, gleichen Summen je Lohnart und nichts zu klären -- ein erklärter Unterschied je Tag mit anderer Summe ist 1.
+9. Quelle der Probe: die Arbeitszeit je Tag aus der Excel (ein Nachtrag Beginn–Ende), U und K aus der Datei aus Time 4, F nicht gebucht; jedes Kürzel mit Wert,
+   jedes andere Kennzeichen, jede Monatszeile und jeder Tag mit Lücke wird genannt.
+10. Das Blatt der Person ist das eine, dessen Ist zu jeder ihrer Zeilen in der Datei aus Time 4 passt; sonst Abbruch mit der Bitte um `--blatt`.
+
+#### Abweichungen
+
+Vom angekündigten Plan im Befund (10.12.2026, „jede „- V“-Zeile als Nachtrag“): gebucht wird je Tag ein Nachtrag von Beginn bis Ende aus der Excel, nicht je
+Einzelbuchung aus dem PDF -- das PDF lässt sich nur als Text ohne feste Spalten lesen, die Excel hat feste Spalten. Für die Lohndatei gleichwertig, solange
+zwischen den Buchungen eines Tags keine Lücke liegt (geprüft je Tag: Ist = Ende − Beginn − Pause, sonst genannt); der Stundenzettel des ERP zeigt dann eine
+Zeile je Tag statt einer je Buchung.
+
+#### Tests und Prüfung 1.11.97
+
+Neu: `tests/test_v882_echtprobe_time4.py` (13 Tests, erfundene Daten mit 0009x und dem erfundenen Kopf): Vergleich gleich (0, Summen), alle Personen mit
+Unterschied (1, „Person 2“), Kopf verschieden (nur ungleich), Formfehler ohne Inhalt (BOM, LF, 10 Felder; 2), Monatszeile gegen WA je Tag, nur die Summen
+abweichend (1), Sicherheitsnetz, Personalnummern nur aus Dateien (AST, beide Werkzeuge), Berater und Mandant nur verdeckt (AST), direkt nur das Konto (AST),
+Quelle und Plan (Blatt, Buchungen, Abwesenheit, Kürzel, Lücke, anderes Kennzeichen), ein Lauf von Anfang bis Ende als Kindprozess (Lohndatei byte-gleich mit
+den Zeilen der Person, drei Dateien PROBE_TEST_…, Ausgabe ohne Nummern und Kopf, Temp-Ordner leer, getpass nie gefragt), Abbruch bei vorhandenen Dateien.
+Angepasste Erwartungen: keine.
+
+#### Gegenproben 1.11.97
+
+Je Stelle ausgehebelt (Marker GEGENPROBE), die genannten Tests FAILED (kein ERROR), danach byte-genau zurück (Prüfsumme) -- 19 von 19 wie erwartet; „Summen
+ungleich“ blieb zuerst grün (im Testfall wichen auch Paare und Zeilenzahl ab), danach `test_nur_die_summen_weichen_ab` und dieselbe Gegenprobe noch einmal: rot.
+
+| Nr. | ausgehebelt | rot |
+|---|---|---|
+| 1 | ein Mitarbeiter direkt in befuellen() | `test_direkt_nur_das_admin_konto` |
+| 1 | Import von SessionLocal | `test_direkt_nur_das_admin_konto` |
+| 2 | input() statt getpass | `test_berater_und_mandant_nur_verdeckt` |
+| 2 | Berater in print() | `test_berater_und_mandant_nur_verdeckt` |
+| 2 | geheim=False an den Einstellungen | `test_berater_und_mandant_nur_verdeckt` |
+| 2 | Argument --berater | `test_personalnummern_nur_aus_dateien` |
+| 3 | Argument --azubis im Vergleich | `test_personalnummern_nur_aus_dateien` |
+| 4 | die Nummer statt „Person n“ | `test_ohne_auswahl_alle_personen_und_unterschiede_ergeben_1` |
+| 4 | die Werte des Kopfs statt gleich/ungleich | `test_kopf_nur_gleich_oder_ungleich` |
+| 4 | Sicherheitsnetz aus | `test_sicherheitsnetz_unterdrueckt_eine_zeile_mit_personalnummer` |
+| 5 | PROBE_ statt PROBE_TEST_ | `test_ende_zu_ende` |
+| 6 | kein Abbruch bei vorhandenen Dateien | `test_vorhandene_dateien_brechen_vor_dem_start_ab` |
+| 7 | Temp-Ordner nicht gelöscht | `test_ende_zu_ende` |
+| 8 | Kopf ungleich kein Unterschied | `test_kopf_nur_gleich_oder_ungleich` |
+| 8 | Summen ungleich kein Unterschied | `test_nur_die_summen_weichen_ab` |
+| 9 | Kürzel nicht genannt | `test_quelle_und_plan`, `test_ende_zu_ende` |
+| 9 | Lücke nicht genannt | `test_quelle_und_plan` |
+| 9 | U nicht als Abwesenheit | `test_quelle_und_plan`, `test_ende_zu_ende` |
+| 10 | immer das erste Blatt | `test_quelle_und_plan` |
