@@ -843,8 +843,9 @@ Archiv kommt, frühestens am 01.01.2030. Gebaut erst nach dem Rechtsberater.
 - **Frist**: 3 Jahre nach Ende des Archivjahres, aber nie vor dem Ende einer gesetzlichen Aufbewahrungsfrist für einen Teil (Befund F12, Abschnitt 3): eine
   Eingangsrechnung an einem Projekt ohne Auftrag ist Buchungsbeleg (8 Jahre ab Ende des Jahres); ein versendetes Angebot je nach Antwort des Rechtsberaters
   (F3 a) keine Pflicht oder 6 Jahre ab Ende des Absendejahres. Gilt eine Frist nur für ein abgelegtes PDF, bleibt nur dieses mit seiner Protokollzeile.
-- **Was bleibt je Vorgang (F7)**: Art bzw. Quelle, PLZ (des Objekts, sonst des Kunden), Monat des Eingangs bzw. der Anlage, Ergebnis (verworfen mit Grund,
-  verloren, abgelehnt, kein Auftrag). **Keine Nummern** -- sie stehen in Mails im Postfach, die Zeile wäre sonst nur pseudonym. Die Angebotssumme nur als
+- **Was bleibt je Vorgang (F7)**: Art bzw. Quelle, bei einer Dach-Anfrage der Dachtyp (seit 11.12.2026, Antwort F4 zum Befund Dachtyp, siehe „Dachtyp der
+  Dach-Anfragen“ unten), PLZ (des Objekts, sonst des Kunden), Monat des Eingangs bzw. der Anlage, Ergebnis (verworfen mit Grund, verloren, abgelehnt, kein
+  Auftrag). **Keine Nummern** -- sie stehen in Mails im Postfach, die Zeile wäre sonst nur pseudonym. Die Angebotssumme nur als
   **Größenklasse** (Klassen festzulegen, z. B. bis 5.000 €, bis 20.000 €, bis 50.000 €, darüber).
 - **Was geht**: Namen, Kontaktdaten, Adressen außer der PLZ, Texte, Umschlag, Dateien (Eingang, Fotokopien am Objekt, Projekt-, Kunden-, Objektdokumente),
   Kalendertermine (mit Löschauftrag an Outlook), Aufgaben, Beteiligte (das Adressbuch bleibt, wenn es anderswo gebraucht wird), Kundenwissen, Kontaktvermerke.
@@ -5478,3 +5479,37 @@ Rauchtest in Edge und Safari auf dem iPhone ohne Befund: Feld „Auftrag im Port
 „(2)“ bei gleichem Titel, Zähler und Kennzeichen grau bis „fällig seit“, Webseite und „Ansehen“ im neuen Tab (auch am iPhone), „Nicht mehr verfügbar“ lädt die
 Liste neu, „Sie sind abgemeldet“ statt JSON, 404 mit „Zur Startseite des Portals“, das Foto groß am iPhone hoch und quer ohne Anschnitt und ohne Fokusrahmen.
 P2g ist damit eingespielt; als Nächstes 1.11.74 (W2, Archiv „Kalender-Modul & Outlook-Synchronisation“).
+
+## Dachtyp der Dach-Anfragen (Befund 11.12.2026, Antworten am selben Tag; nicht gebaut)
+
+**Anlass.** Der Empfangsdienst (Umschlag `dk-anfrage/1`) schickt in Listeneintrag und Einzelanfrage zwei neue Felder neben `art`: `dachtyp`
+("steildach" | "flachdach" bei art "dach", sonst null) und `dachtyp_name` ("Steildach" | "Flachdach" | null). Flachdach-Anfragen kommen als art "dach" mit
+anderem Aufbau von `daten`: `daten.schema` = "dk-flachdach/1", kein `daten.version`, kein haustyp, dachform, fenster.
+
+**Befund** (`befund_dachtyp_f65edd4c.txt`, Archiv der Berichte; Stand f65edd4c -- beim Schreiben committet, eingespielt erst um 17:47, im Befund zuerst
+fälschlich „eingespielt“, korrigiert):
+
+- Der Import verträgt die neuen Felder und die Flachdach-Daten ohne Fehler: aus der Liste liest das ERP je Eintrag nur `nr` (`app/webanfragen.py::abholen()`),
+  aus der Einzelanfrage nur eine feste Auswahl (`_eine_holen()`); der Umschlag wird unverändert mit SHA-256 abgelegt, `dachtyp` darin erhalten. In die
+  Prüfliste kommt eine Anfrage nur bei anderer Fassung des Umschlags oder unbekannter Art -- `dachtyp` wird heute nicht geprüft.
+- `daten.version`, haustyp, dachform, fenster liest kein Code. Jede Anfrage mit art "dach" gilt als Konfigurator: Abschnitt „konfigurator“
+  (`app/webanfrage_angaben.py::abschnitte()`), Adresse nur aus `daten.strasse/plz/ort` (`objekt_adresse()`), „Verbraucher“ fest vorgewählt
+  (`app/webanfrage_uebernahme.py::angaben()`), auf der Seite der Hinweis „Preise und Förderung hat der Konfigurator der Webseite gerechnet“ und `daten` mit rohen
+  Schlüsseln (`allgemein()` in `webanfrage.html`). Felder oben im Umschlag, also auch `dachtyp`, zeigt die Seite nicht; Liste und Widget nur `art_name`.
+- Ein Feld „dachtyp“ oder „dachform“ gibt es in der Datenbank nicht. `RoofArea.roof_type` (Auswahlliste „Dachflächen · Dachtyp“: Steildach, Flachdach,
+  Gründach, Terrasse) ist der Dachtyp einer einzelnen Dachfläche -- eine andere Bedeutung, nicht vermischen.
+- Reihenfolge: technisch muss im ERP nichts vor dem Empfangsdienst eingespielt sein (der Umschlag hält `dachtyp`, eine spätere Version füllt nach).
+- Probe gegen den Import (eigene Arbeitskopie, Wegwerf-Datenbank, Attrappe, erfundene Daten): vier Anfragen art "dach" (Flachdach wie vorgegeben, mit Adresse,
+  Steildach, unbekannter Dachtyp) -- alle abgeholt, keine in der Prüfliste, Umschlag gleich, Übernahme als Anfrage 200.
+
+**Antworten des Betriebs (11.12.2026)**:
+
+- **F1** (wo liegt die Adresse des Objekts in `dk-flachdach/1`) und **F2** (rechnet der Flachdach-Weg Preise oder Förderung, sonst entfällt der Hinweis): klärt
+  der Chat der Webseite.
+- **F3**: bei Flachdach „Verbraucher“ nicht vorwählen (beim Steildach bleibt die Vorwahl).
+- **F4**: Spalte `webanfragen.dachtyp` (neben `art`, beim Abholen gesetzt aus einer festen Liste steildach | flachdach); ein unbekannter Wert kommt in die
+  Prüfliste; der Bestand mit art "dach" wird als "steildach" nachgefüllt -- gemeint ist der Bestand ohne `dachtyp` im Umschlag (die Frage lautete so);
+  trägt der gespeicherte Umschlag schon einen `dachtyp` (abgeholt nach der Umstellung des Dienstes, vor dem Bau), gilt dieser; „Dachtyp“ in die Liste F7 von
+  Stufe 2 (oben eingetragen).
+- Gebaut nach E2/E3, in derselben Version wie der Stundenzettel aus „Zeiten → Monat & Lohn“ mit der Personalnummer (Archiv „Befund vor dem Echtbetrieb“,
+  „Arbeitsliste“).

@@ -5005,7 +5005,14 @@ Vom Betrieb am 11.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.9
 - **Stundenzettel der Monteurin, „Personalnummer“** (Nebenbefund Befund Lohn, 10.12.2026): das PDF aus „Meine Zeiten“ (`app/field_timesheet_pdf.py`) druckt
   unter „Personalnummer“ die Mitarbeiternummer des ERP (`Employee.employee_number`), nicht die Personalnummer für DATEV aus den Lohnstammdaten
   (`EmployeePayrollSettings.datev_personnel_number`, seit 1.9.230 nur dort). Weg z. B.: die Personalnummer aus den Lohnstammdaten, ohne sie keine Zeile -- oder
-  die Zeile „Mitarbeiternummer“ nennen. Archiv „Zeiterfassung und Abwesenheit“, „Lohn: Befund und Echtprobe November 2026“.
+  die Zeile „Mitarbeiternummer“ nennen. Archiv „Zeiterfassung und Abwesenheit“, „Lohn: Befund und Echtprobe November 2026“. **Gebaut in 1.11.99.**
+
+Vom Betrieb am 11.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.99), gebaut mit der Version zum Dachtyp der Dach-Anfragen (nach E2/E3; Archiv
+„Webseite und Kundenportal“, „Dachtyp der Dach-Anfragen“):
+
+- **Stundenzettel aus „Zeiten → Monat & Lohn“, „Personalnummer“**: das PDF (`app/time_backoffice.py::build_timesheet_pdf()`, Link je Person und für alle in
+  „Monat & Lohn“) zeigt im Kopf nur Mitarbeiter und Zeitraum. Wie Nr. 12 (1.11.99) dort die Personalnummer für DATEV aus den Lohnstammdaten ergänzen; ohne
+  Nummer keine Angabe (Vorgabe des Betriebs; Baustein `app/field_timesheet_pdf.py::personalnummer_im_kopf()`).
 
 ## Umsetzung 1.11.99 (Arbeitsliste Nr. 1, 7, 9, 10, 12)
 
@@ -5039,7 +5046,7 @@ keine Entwicklung (Nachtrag mit 1.12.0).
   23), Leerzeichen am Rand weg, leer keine Zeile. Test `tests/test_v884_stundenzettel_personalnummer.py`.
 - **Nr. 4** bleibt ohne Code (Befund: kein Arbeitspunkt, die Oberfläche lässt diese Eingaben nicht zu; `test_v855` hält den Schlusspunkt per AST).
 
-### Festlegungen 1.11.99 (Bitte bestätigen)
+### Festlegungen 1.11.99 (bestätigt am 11.12.2026)
 
 1. Versandverlauf: die Adresse bricht innerhalb ihrer Spalte um; das Kennzeichen bleibt rechts (nicht unter die Zeile).
 2. Plantafel: `color-scheme` wie die übrigen Seiten; jede Seite mit Datums- oder Zeitfeld trägt das dunkle Farbschema (Wächter).
@@ -5097,3 +5104,10 @@ keine Entwicklung (Nachtrag mit 1.12.0).
 | – | 13 | keine Gegenprobe: eine Entscheidung, nichts zu bauen (kein Zeichen) | – |
 
 Jede Gegenprobe mit Marker GEGENPROBE, danach byte-genau zurück (SHA-256 verglichen), kein Marker unter `app/` oder `alembic/`.
+
+### Eingespielt am 11.12.2026 (f65edd4c)
+
+1.11.99 eingespielt, der Server von c0610b2d auf f65edd4c, Datenbank auf `b3d7f1a9c5e2`, die Rechte des Portals gesetzt (Betreiberangabe 11.12.2026, 17:47).
+Rauchtest ohne Befund: Portal mit „Rauchtest Portal“, Büro-Kalender lesend, Plantafel dunkel, Versandverlauf. Bestätigt: Festlegungen 1.11.99-1 bis -13. Der
+Bericht `bericht_11199_f65edd4c.txt` liegt im Archiv der Berichte. Neu auf der Arbeitsliste: der Stundenzettel aus „Zeiten → Monat & Lohn“ mit der
+Personalnummer (oben).
