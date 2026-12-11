@@ -1903,7 +1903,7 @@ Einstellungen des Protokolls, Festlegung 1.11.98-8), 1 Ordner und Sicherung, 2 n
 - Die Prüfung vor `ALTER ROLE postgres PASSWORD NULL` (F3) prüft mehr als pg_hba (Festlegung 1.11.98-7): auch Verbindungen von postgres über TCP, Zeilen
   der .pgpass und Dateien, die sich als postgres über TCP anmelden.
 
-**Festlegungen 1.11.98 (Bitte bestätigen)**
+**Festlegungen 1.11.98 (bestätigt am 11.12.2026)**
 
 1. Rückgabe 0 = fertig, 1 = Abbruch, 2 = unerwarteter Fehler; bei einem unerwarteten Fehler nur seine Art, nie die Meldung (sie könnte Teile einer Datei
    enthalten); bei einem Fehler des Dateisystems Grund und Dateiname.
@@ -1966,3 +1966,21 @@ ohne Code -- keine Gegenprobe möglich, geprüft beim Einspielen über die Erwar
 | F1 | altes gilt noch | ohne Abbruch | `test_verbinden_altes_gilt_noch` |
 | DB-2/DB-4 | 600 | 0o644 | `test_dateien_exklusiv_und_600` |
 | DB-4 | umask | ohne `os.umask(0o077)` | `test_dateien_exklusiv_und_600` |
+
+### Eingespielt am 11.12.2026 (c0610b2d)
+
+1.11.98 eingespielt, der Server von ae47e808 auf c0610b2d (Server-Schritte `server_schritte_db_passwort_c0610b2d.txt`, Bericht `bericht_11198_c0610b2d.txt`,
+seitdem im Archiv der Berichte). Schritte 0 bis 5 und der erste Teil von 7 ohne Befund; Schritt 6 entfiel -- Schritt 0 zeigte für postgres kein Passwort
+(Betreiberangabe 11.12.2026). Wechsel um 13:23 Berliner Zeit: das neue Passwort gilt, das alte wird abgelehnt; Ablehnungen von erp im Protokoll von 0 auf 2,
+nur die beiden aus `verbinden`. ERP, Postbote und die Anmeldung im Portal mit „Rauchtest Portal“ ok; `backup.sh` mit Stempel 20261211-122331, Rückgabe 0; nach
+20 Minuten erp-webanfragen und erp-sicherung je `Result=success`, im Outlook-Abgleich 0 Fehler der Anmeldung. `.psql_history` geleert. Bestätigt: Festlegungen
+1.11.98-1 bis -11.
+
+**Offen:** `/home/tobias/dbpw` am 14.12.2026 nach der nächtlichen Sicherung löschen (Schritt 7, zweiter Teil).
+
+**Nebenbefund beim Einspielen.** In der interaktiven Bash wertet die Shell „!“ in doppelten Anführungszeichen als Verlaufsausdruck aus: aus
+`echo "!!! Wechsel abgebrochen -- Rückweg R1"` in Schritt 4 wurde „sudo -v! Wechsel abgebrochen“ -- „!!“ ist der vorige Befehl, dort `sudo -v` (ebenso stand
+es im Rückweg R1, der nicht gebraucht wurde). Betroffen war nur der Text der Meldung für den Fehlerfall; der Wechsel lief laut Betrieb ohne Befund. Seitdem
+Vorgabe des Betriebs für jeden Server-Schritt: ein Text mit „!“ in einfachen Anführungszeichen
+(CLAUDE.md, „Der Weg einer Änderung auf den Server“). Im Repo betrifft es nichts: Skripte laufen ohne Verlauf, `db_passwort.py` und `pruefe_einheiten.py` geben
+„!!!“ nur aus.
