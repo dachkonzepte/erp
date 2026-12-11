@@ -3758,7 +3758,7 @@ Befund steht im Bericht der Runde (`bildgrundlage/`, nicht in Git) -- hier nur, 
   eine Personalnummer (5 Stellen) enthielte. Rückgabe 0 nur bei gleichem Aufbau, gleichen Summen und nichts zu klären, 1 bei einem Unterschied, 2 wenn Teil 3
   ausfällt.
 
-#### Festlegungen 1.11.97 (Bitte bestätigen)
+#### Festlegungen 1.11.97 (bestätigt am 11.12.2026)
 
 1. Die Echtprobe bucht über die HTTP-Endpunkte einer Wegwerf-Instanz mit Anmeldung; direkt in die Datenbank schreibt sie nur das Admin-Konto mit seiner Sitzung.
 2. Berater und Mandant nur verdeckt über getpass -- nie als Argument, nie in einer Ausgabe, nur an den Endpunkt der Einstellungen, dessen Ablehnung ohne Text.
@@ -3773,7 +3773,7 @@ Befund steht im Bericht der Runde (`bildgrundlage/`, nicht in Git) -- hier nur, 
    jedes andere Kennzeichen, jede Monatszeile und jeder Tag mit Lücke wird genannt.
 10. Das Blatt der Person ist das eine, dessen Ist zu jeder ihrer Zeilen in der Datei aus Time 4 passt; sonst Abbruch mit der Bitte um `--blatt`.
 
-#### Abweichungen
+#### Abweichungen (bestätigt am 11.12.2026)
 
 Vom angekündigten Plan im Befund (10.12.2026, „jede „- V“-Zeile als Nachtrag“): gebucht wird je Tag ein Nachtrag von Beginn bis Ende aus der Excel, nicht je
 Einzelbuchung aus dem PDF -- das PDF lässt sich nur als Text ohne feste Spalten lesen, die Excel hat feste Spalten. Für die Lohndatei gleichwertig, solange
@@ -3815,3 +3815,30 @@ ungleich“ blieb zuerst grün (im Testfall wichen auch Paare und Zeilenzahl ab)
 | 9 | Lücke nicht genannt | `test_quelle_und_plan` |
 | 9 | U nicht als Abwesenheit | `test_quelle_und_plan`, `test_ende_zu_ende` |
 | 10 | immer das erste Blatt | `test_quelle_und_plan` |
+
+### Echtprobe November 2026 gelaufen (11.12.2026)
+
+Der Betrieb hat `scripts/echtprobe_time4.py` mit den Dateien aus Time 4 und dem echten Kopf (verdeckt eingegeben) gestartet; die drei Dateien der Probe liegen
+in `bildgrundlage/lohn_echt/` (nicht in Git). Ergebnis laut `PROBE_Summen_je_Lohnart_2026-11.txt`: „gleich“ (Rückgabe 0) -- Aufbau, Kopf (Berater, Mandant,
+Monat), Summen je Lohnart und jeder Tag stimmen mit der Datei aus Time 4 überein; die Lohndatei der Probe enthält genau eine Person. Die Zahlen je Lohnart
+stehen nur in der Datei der Probe und im Bericht der Runde (`bildgrundlage/`), nicht hier. Festlegungen 1.11.97-1 bis -10 und die Abweichungen bestätigt.
+
+### Befund Oktober 2026: woher die Abweichungen kommen (11.12.2026, nur gelesen)
+
+Frage des Betriebs: der Vergleich aller Personen im Oktober ergab 48 Abweichungen je Tag, davon 21 zu klären -- woher stammen die Daten des ERP, was sind die 21?
+
+- **Herkunft:** `bildgrundlage/lohn_echt/erp_echt_2026_10.txt` hat niemand im ERP gebucht. Sie entstand am 06.11.2026 (Testdatei für das Steuerbüro, Abschnitt
+  „Testdatei für das Steuerbüro (Punkt 0c, nur lokal)“ oben) mit `scripts/vorprobe_time4.py` aus den Einzelbuchungen des Stundenzettels Oktober aus Time 4 und der
+  Datei aus Time 4, beide vom Betrieb bereitgestellt: in einer Wegwerf-SQLite jede Arbeitszeit als Nachtrag mit Von und Bis über die Funktionen des
+  Nachtragswegs, Urlaub und Krankheit als genehmigte Abwesenheit, mit Angabe der Azubis und der Teilzeitkraft.
+- **Heute:** mit dem Code von 1.11.97 neu erzeugt ist die Datei Byte für Byte gleich (206 Zeilen) -- keine Regel des ERP hat sich seitdem ausgewirkt.
+- **Die 21:** alle sind Arbeit (1/1000) zweier Azubis, die nur im ERP steht -- Time 4 gab Azubis nur mit U und K aus (Einstellung in Time 4); 20 Zeilen
+  ganzer Arbeitstage eines Azubis, eine Zeile eines anderen an einem Tag mit Arztbesuch (AT, in Time 4 nicht ausgegeben, im ERP ohne Entsprechung). Ursache:
+  der Export von Time 4, kein Fehler des ERP und keine Buchung. Der Vergleich ohne Angabe der Azubis hält sie für „zu klären“; mit der Datei der Azubis
+  (`lohnarten_vergleich.py --azubis-datei`) sind es 0 zu klären, alle 48 erklärt (Pause nach Lesart A, Rundung, Berufsschule, Mehrarbeit und Arbeit der
+  Azubis) -- wie am 06.11.2026. Die Rückgabe bleibt 1, weil die Summen je Lohnart abweichen (die erklärten Zeilen der Azubis; Festlegung 1.11.97-8).
+- **Zur Klärung vor dem Januar:** beim Steuerbüro, ob die Arbeit der Azubis (1/1000, dazu Mehrarbeit und Berufsschule) ab Januar in der Datei stehen soll
+  und welche Sollzeit für Azubis gilt (sonst ginge ohne Code der Umfang „nur Abwesenheiten“ für die Azubis -- ohne Arbeit und Mehrarbeit; ob die Datei dann
+  wie bei Time 4 aussieht, zeigt erst ein Vergleich); wie ein Arztbesuch für einen Teil des Tags gebucht wird.
+  Beim Betrieb: das Merkmal Azubi in den Lohnstammdaten beider Azubis. Im Parallellauf: `lohnarten_vergleich.py` immer mit `--azubis-datei`.
+- Die Fragen ans Steuerbüro als Seite in einfacher Sprache: `bildgrundlage/fragen_steuerbuero_2026-12.txt` (nicht in Git, ohne echte Daten).

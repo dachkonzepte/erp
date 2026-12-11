@@ -4993,3 +4993,10 @@ Vom Betrieb am 07.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.7
 - **update.sh, eigener Text für den Befund an den Ordnern** (Bericht zu 1.11.75): die Meldungen von `pruefe_einheiten.py` zu erp-data und backups
   (`ordner_pruefen()`) erscheinen in update.sh unter der Überschrift „Einheiten weichen vom Repo ab“ -- sie brauchen einen eigenen Text. update.sh liegt nur
   auf dem Server (die Überschrift steht dort); seit 1.11.77 gilt dasselbe für die Meldung zu age (`age_pruefen()`). Archiv „NAS-Sicherung“, „Umsetzung 1.11.75“.
+
+Vom Betrieb am 11.12.2026 auf die Liste gesetzt (mit der Bestätigung von 1.11.97):
+
+- **Stundenzettel der Monteurin, „Personalnummer“** (Nebenbefund Befund Lohn, 10.12.2026): das PDF aus „Meine Zeiten“ (`app/field_timesheet_pdf.py`) druckt
+  unter „Personalnummer“ die Mitarbeiternummer des ERP (`Employee.employee_number`), nicht die Personalnummer für DATEV aus den Lohnstammdaten
+  (`EmployeePayrollSettings.datev_personnel_number`, seit 1.9.230 nur dort). Weg z. B.: die Personalnummer aus den Lohnstammdaten, ohne sie keine Zeile -- oder
+  die Zeile „Mitarbeiternummer“ nennen. Archiv „Zeiterfassung und Abwesenheit“, „Lohn: Befund und Echtprobe November 2026“.
